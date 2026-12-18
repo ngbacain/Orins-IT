@@ -5,21 +5,26 @@ import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseEnv } from 'node:util';
+import { deploymentHost, deploymentSubnets, portalHost } from './portal-network.mjs';
 
 export const managedCollectorUrl = url => url || 'http://127.0.0.1:8080';
+export const portalProbeHost = host => host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
+export const portalUrl = (host, port) => `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
 
 export function runtimeId(directory) {
   const path = realpathSync(directory);
   return createHash('sha256').update(process.platform === 'win32' ? path.toLowerCase() : path).digest('hex');
 }
 
-function controlTask(command, directory, name) {
+function controlTask(command, directory, name, network) {
   const script = readFileSync(new URL('orins-task.ps1', import.meta.url), 'utf8');
   const encoded = Buffer.from(script, 'utf16le').toString('base64');
   const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', encoded], {
     windowsHide: true, encoding: 'utf8',
     env: { ...process.env, ORINS_TASK_COMMAND: command, ORINS_TASK_DIRECTORY: directory,
-      ORINS_TASK_NAME: name, ORINS_TASK_NODE: process.execPath },
+      ORINS_TASK_NAME: name, ORINS_TASK_NODE: process.execPath,
+      ORINS_TASK_HOST: network?.host, ORINS_TASK_PORT: network?.port,
+      ORINS_TASK_SUBNETS: network && deploymentSubnets.join(',') },
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {
@@ -28,9 +33,9 @@ function controlTask(command, directory, name) {
   }
 }
 
-function listenerExists(port) {
+function listenerExists(host, port) {
   return new Promise(resolve => {
-    const socket = createConnection({ host: '127.0.0.1', port });
+    const socket = createConnection({ host, port });
     const finish = listening => { socket.destroy(); resolve(listening); };
     socket.once('connect', () => finish(true));
     socket.once('error', () => finish(false));
@@ -80,15 +85,20 @@ export async function deployWindows() {
   const config = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
   const port = Number(process.env.OPS_PORT || config.OPS_PORT || 3000);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('OPS_PORT di .env harus berupa port antara 1 dan 65535.');
-  const health = `http://127.0.0.1:${port}/api/health`;
+  const host = portalProbeHost(portalHost(process.env.OPS_HOST || config.OPS_HOST));
+  const address = portalUrl(host, port);
+  const health = `${address}/api/health`;
   const current = await readJson(health);
-  if ((!current?.managed || current.checkout !== id) && await listenerExists(port)) {
+  const previous = host !== '127.0.0.1' && await readJson(`${portalUrl('127.0.0.1', port)}/api/health`);
+  const owns = status => status?.managed && status.checkout === id;
+  if ((!owns(current) && await listenerExists(host, port)) ||
+      (host !== '127.0.0.1' && !owns(previous) && await listenerExists('127.0.0.1', port))) {
     throw new Error(`Port ${port} masih dipakai proses di luar task ${name}. Jika portal masih dijalankan lewat npm.cmd start, tutup proses lama sekali lalu klik tombol lagi.`);
   }
 
   console.log(`Menyiapkan autostart Windows: ${name}.`);
   controlTask('Stop', directory, name);
-  if (!(await waitFor(async () => !(await listenerExists(port)), 15000))) {
+  if (!(await waitFor(async () => !(await listenerExists(host, port)), 15000))) {
     throw new Error(`Port ${port} belum bebas setelah task Orins IT dihentikan.`);
   }
   installDependencies(directory);
@@ -96,17 +106,30 @@ export async function deployWindows() {
   controlTask('Start', directory, name);
   if (!(await waitFor(async () => {
     const ready = await readJson(health);
-    return ready?.checkout === id && ready.managed && ready.boot !== current?.boot;
+    return owns(ready) && ready.boot !== current?.boot && ready.boot !== previous?.boot;
   }, 30000))) throw new Error(`Portal belum merespons. Periksa Last Run Result task ${name} di Task Scheduler.`);
 
-  console.log(`Orins IT aktif di http://127.0.0.1:${port}. Autostart terpasang.`);
+  console.log(`Orins IT aktif di ${address}. Autostart terpasang.`);
+  const ready = await readJson(health);
+  if (ready?.dataImported === false) console.log('Data aset dan outlet belum diimpor. Pulihkan cadangan SQLite beserta kuncinya ke server.');
+  let firewallError;
+  if (host === deploymentHost) {
+    try {
+      controlTask('Firewall', directory, name, { host, port });
+      console.log('Aturan Windows Firewall untuk VLAN 1, 10, 20, 30, 40, 50, dan 60 sudah terpasang.');
+    } catch (error) { firewallError = error; }
+  }
   const monitor = URL.parse(managedCollectorUrl(process.env.OPS_MONITOR_URL || config.OPS_MONITOR_URL));
   if (monitor?.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(monitor.hostname) && monitor.port) {
     const collectorReady = await waitFor(async () => {
       const data = await readJson(new URL('/api/data', monitor));
       return Boolean(data?.isp && Number.isFinite(Number(data.ts)));
     }, 30000);
-    if (!collectorReady) throw new Error('Portal aktif, tetapi collector lokal belum mengirim data. Periksa Python, folder Infrastruktur, dan OPS_AUTOSTART_COLLECTOR di .env.');
-    console.log('Collector lokal sudah mengirim data.');
+    if (collectorReady) console.log('Collector lokal sudah mengirim data.');
+    else {
+      console.error('Portal aktif, tetapi collector lokal belum mengirim data. Periksa Python, folder Infrastruktur, dan OPS_AUTOSTART_COLLECTOR di .env.');
+      process.exitCode = 1;
+    }
   } else if (monitor) console.log('Portal memakai collector yang dikonfigurasi di OPS_MONITOR_URL.');
+  if (firewallError) throw firewallError;
 }

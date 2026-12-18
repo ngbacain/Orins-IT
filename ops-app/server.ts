@@ -9,7 +9,8 @@ import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
 import { superviseCollector } from './collector.ts';
-import { managedCollectorUrl, runtimeId } from './windows-runtime.mjs';
+import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './windows-runtime.mjs';
+import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 import { assetAttentionStatus, Operations } from './operations.ts';
 import { handlingStatuses, outletOpeningStatus, parseOutletDate } from './model.ts';
 import type { EventId, Source, Status, Summary } from './model.ts';
@@ -337,7 +338,11 @@ const uiAssets = new Map([
   ['/ui/Phosphor.woff2', '@phosphor-icons/web/src/regular/Phosphor.woff2'],
 ]);
 
+const host = portalHost(process.env.OPS_HOST);
 export const server = createServer(async (req, res) => {
+  if (host === deploymentHost && !deploymentClientAllowed(req.socket.remoteAddress)) {
+    return json(res, 403, { ok: false });
+  }
   const { pathname: path, searchParams } = new URL(req.url || '/', 'http://localhost');
   const htmlType = 'text/html; charset=utf-8';
   const jsType = staticTypes['.js'];
@@ -345,7 +350,7 @@ export const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET') {
       if (path === '/') return respond(res, 200, html, htmlType);
-      if (path === '/api/health') return json(res, 200, health);
+      if (path === '/api/health') return json(res, 200, { ...health, dataImported: records.ready() });
       if (path === '/style.css') return respond(res, 200, css, staticTypes['.css']);
       if (path === '/client.js') return respond(res, 200, client, jsType);
       if (path === '/animation.js') return respond(res, 200, animation, jsType);
@@ -472,7 +477,7 @@ server.on('error', async (error: NodeJS.ErrnoException) => {
     process.exitCode = 1;
     return;
   }
-  const address = `http://127.0.0.1:${port}`;
+  const address = portalUrl(portalProbeHost(host), port);
   try {
     const response = await fetch(address, { signal: AbortSignal.timeout(2000), redirect: 'error' });
     if (response.ok && /<title>Summary Board · Orins (?:IT|Ops)<\/title>/.test(await response.text())) {
@@ -485,9 +490,9 @@ server.on('error', async (error: NodeJS.ErrnoException) => {
   console.error(`Port ${port} sedang dipakai aplikasi lain. Ubah OPS_PORT di .env lalu jalankan npm.cmd start lagi.`);
   process.exitCode = 1;
 });
-server.listen(port, '127.0.0.1', () => {
+server.listen(port, host, () => {
   const address = server.address();
-  if (address && typeof address === 'object') console.log(`Orins IT: http://127.0.0.1:${address.port}`);
+  if (address && typeof address === 'object') console.log(`Orins IT: ${portalUrl(portalProbeHost(host), address.port)}`);
   if (!import.meta.main) return;
   const sample = () => {
     void summarizeNetwork().catch(() => console.error('Network trend update failed.'));

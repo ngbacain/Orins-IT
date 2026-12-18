@@ -9,6 +9,16 @@ import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
+import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
+
+test('Deployment host binds locally and limits direct access to the selected VLANs', () => {
+  assert.equal(portalHost(undefined, { Ethernet: [{ address: deploymentHost }] }), deploymentHost);
+  assert.equal(portalHost(undefined, { Ethernet: [{ address: '10.10.60.27' }] }), '127.0.0.1');
+  assert.equal(portalHost('127.0.0.1', { Ethernet: [{ address: deploymentHost }] }), '127.0.0.1');
+  for (const vlan of [1, 10, 20, 30, 40, 50, 60]) assert.equal(deploymentClientAllowed(`10.10.${vlan}.27`), true);
+  assert.equal(deploymentClientAllowed('10.10.70.27'), false);
+  assert.equal(deploymentClientAllowed(''), false);
+});
 
 test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
   let monitorHealthy = true;

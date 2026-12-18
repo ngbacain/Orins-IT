@@ -31,6 +31,12 @@ Di server, klik dua kali **Tarik dari GitHub.cmd**. Tombol memperbarui `master` 
 
 Di server non-Windows, jalankan `node ops-app/github-pull.mjs` dari root proyek untuk menarik kode, lalu kelola startup lewat service yang tersedia di server.
 
+### Akses dari VLAN lain
+
+Checkout yang berjalan di host dengan IP `10.10.1.20` otomatis bind ke IP itu. Buka `http://10.10.1.20:3000` sesuai `OPS_PORT`. Akses langsung dibatasi ke `10.10.1.0/24` dan `10.10.{10,20,30,40,50,60}.0/24`. Saat pertama memasang aturan Windows Firewall, jalankan **Tarik dari GitHub.cmd** sebagai administrator bila akun biasa tidak punya izin mengubah firewall. Routing dan izin trafik TCP antar-VLAN tetap mengikuti konfigurasi jaringan. Host lain memakai `127.0.0.1` secara bawaan. `OPS_HOST` dapat dipakai untuk memilih bind secara eksplisit, termasuk `127.0.0.1` bila portal berada di belakang reverse proxy lokal.
+
+Git membawa kode. Untuk memindahkan data SQLite yang sudah dipakai, salin cadangan database yang konsisten dan file `.key` dari instalasi yang sama. Jika `OPS_DB` diisi, tempatkan kedua file di path itu. Pastikan akun yang menjalankan portal dapat membaca kunci dan menulis database. Untuk Infrastruktur, siapkan juga file modul dan collector di server. Periksa `OPS_MONITOR_URL` dan pastikan `api/data` collector merespons dari server.
+
 | Sumber | Cara menghubungkan | Isi ringkasan |
 | --- | --- | --- |
 | Infrastruktur | Untuk collector lokal, isi `OPS_MONITOR_URL=http://127.0.0.1:8080` dan jalankan `npm.cmd start`. Portal menyalakan collector jika port masih kosong dan mencoba lagi jika collector berhenti. Jika collector lokal dikelola terpisah, isi `OPS_AUTOSTART_COLLECTOR=0` dan jalankan `npm.cmd run collector` secara manual atau melalui service. Untuk host lain, ikuti panduan `Collector-Standalone.md` di folder Infrastruktur. | Jalur internet berstatus aktif dan jumlah peringatan router dari collector. |
@@ -43,7 +49,7 @@ Board menyimpan data master hasil impor, agregat, dan kejadian aktivitas di `dat
 
 Untuk pindah server, pulihkan cadangan SQLite bersama kuncinya. Jika mulai dari database kosong, atur sumber impor di `.env` dengan `OPS_ASSETS_URL` dan `OPS_OUTLET_URL`, jalankan portal, lalu jalankan `npm.cmd run import-data` satu kali dari folder `ops-app`. Gunakan portal untuk perubahan selanjutnya.
 
-SQLite cocok untuk satu instance portal internal. Jalankan server pada satu host dan letakkan reverse proxy internal dengan HTTPS dan autentikasi organisasi di depannya agar pimpinan dapat mengakses URL yang sama. Aplikasi mendengarkan di loopback dan tidak menyediakan login bawaan. Jika pimpinan hanya diberi akses board, izinkan `/`, `/style.css`, `/client.js`, `/animation.js`, `/model.js`, `/module-theme.css`, `/brand.png`, `/static/favicon.png`, aset `/ui/*`, `GET /api/summary`, dan `GET /api/attention/history`. Atur izin `POST /api/attention` untuk pengguna yang boleh mengubah PIC, status, dan catatan. Formulir yang memakai master outlet perlu akses `GET /api/outlet-master` dan `/bridge.js`. Pertahankan header Host asli untuk akses modul dan API tulis. Cadangkan SQLite melalui mekanisme backup SQLite, atau saat server berhenti.
+SQLite cocok untuk satu instance portal internal. Jalankan server pada satu host dan letakkan reverse proxy internal dengan HTTPS dan autentikasi organisasi di depannya agar pimpinan dapat mengakses URL yang sama. Bind bawaan adalah loopback. Aplikasi tidak menyediakan login bawaan. Jika pimpinan hanya diberi akses board, izinkan `/`, `/style.css`, `/client.js`, `/animation.js`, `/model.js`, `/module-theme.css`, `/brand.png`, `/static/favicon.png`, aset `/ui/*`, `GET /api/summary`, dan `GET /api/attention/history`. Atur izin `POST /api/attention` untuk pengguna yang boleh mengubah PIC, status, dan catatan. Formulir yang memakai master outlet perlu akses `GET /api/outlet-master` dan `/bridge.js`. Pertahankan header Host asli untuk akses modul dan API tulis. Cadangkan SQLite melalui mekanisme backup SQLite, atau saat server berhenti.
 
 Needs Attention menyimpan waktu pertama masalah terdeteksi oleh portal. Riwayat operasional mulai terisi saat fitur berjalan. Durasi gangguan dihitung dari sampel collector yang berurutan, dan hari tanpa sampel ditandai sebagai data belum tersedia.
 
