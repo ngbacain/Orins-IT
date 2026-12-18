@@ -122,8 +122,10 @@ export async function deployWindows() {
   const monitor = URL.parse(managedCollectorUrl(process.env.OPS_MONITOR_URL || config.OPS_MONITOR_URL));
   if (monitor?.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(monitor.hostname) && monitor.port) {
     const collectorReady = await waitFor(async () => {
-      const data = await readJson(new URL('/api/data', monitor));
-      return Boolean(data?.isp && Number.isFinite(Number(data.ts)));
+      const payload = await readJson(new URL('/api/data', monitor));
+      const timestamp = Number(payload?.data?.ts);
+      return Boolean(!payload?.error && payload?.data?.isp && Number.isFinite(timestamp) &&
+        Date.now() / 1000 - timestamp <= Math.max(30, (Number(payload.poll) || 5) * 4));
     }, 30000);
     if (collectorReady) console.log('Collector lokal sudah mengirim data.');
     else {
