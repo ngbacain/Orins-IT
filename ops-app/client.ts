@@ -196,9 +196,9 @@ function card(id: string, name: string, iconName: string, source: Source | undef
   const status = source?.status;
   const badge = reference ? 'CSV archive' : status ? statusText[status] : 'Loading';
   const date = source?.at ? time.format(new Date(source.at)) + ' WIB' : '';
-  return `<article class="card"><header>${icon(iconName)}<span class="badge ${reference ? 'reference' : status || ''}">${badge}</span></header>
-    <h3>${name}</h3><p class="metric">${value}</p><p class="metric-label">${label}</p>
-    <footer><span>${sub}${date ? `<small>${date}</small>` : ''}</span><a href="#/${id}" aria-label="Open ${name}">${arrow}</a></footer></article>`;
+  return `<a class="card" href="#/${id}" aria-label="Open ${name}" aria-describedby="metric-${iconName} label-${iconName} status-${iconName}"><header>${icon(iconName)}<span id="status-${iconName}" class="badge ${reference ? 'reference' : status || ''}">${badge}</span></header>
+    <h3>${name}</h3><p id="metric-${iconName}" class="metric">${value}</p><p id="label-${iconName}" class="metric-label">${label}</p>
+    <footer><span>${sub}${date ? `<small>${date}</small>` : ''}</span><span class="card-arrow">${arrow}</span></footer></a>`;
 }
 
 function renderSources(summary?: Summary) {
@@ -231,23 +231,47 @@ function renderSources(summary?: Summary) {
   }
 }
 
+const activityDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short' });
+let selectedActivityDate = '';
+const activityChart = select('chart');
+function showActivityDay(days: Summary['activity']) {
+  const today = days.at(-1);
+  const selected = days.find(day => day.date === selectedActivityDate) ?? today;
+  const isToday = selected === today;
+  select('activity-day-title').textContent = isToday ? 'Today' : 'Daily activity';
+  select('activity-day-date').textContent = isToday ? 'Activity since 00:00 WIB' :
+    activityDate.format(new Date(`${selected!.date}T12:00:00+07:00`)) + ' · WIB';
+  select('daily').innerHTML = eventInfo.map(([key, label, href]) =>
+    `<li><a href="#/${href}">${label}</a><strong>${format(selected ? selected.counts[key] || 0 : undefined)}</strong></li>`).join('');
+  activityChart.querySelectorAll<HTMLButtonElement>('[data-activity-date]').forEach(button =>
+    button.setAttribute('aria-pressed', String(button.dataset.activityDate === selected?.date)));
+}
+
+activityChart.addEventListener('click', event => {
+  const button = (event.target as Element)?.closest<HTMLButtonElement>('[data-activity-date]');
+  if (!button || !lastSummary) return;
+  selectedActivityDate = button.dataset.activityDate === lastSummary.activity.at(-1)?.date ? '' : button.dataset.activityDate || '';
+  showActivityDay(lastSummary.activity);
+});
+
 function renderActivity(summary?: Summary) {
   const days = summary?.activity || [];
-  const today = days.at(-1)?.counts;
-  select('daily').innerHTML = eventInfo.map(([key, label, href]) =>
-    `<li><a href="#/${href}">${label}</a><strong>${format(today ? today[key] || 0 : undefined)}</strong></li>`).join('');
+  const focusedDate = activityChart.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.activityDate : '';
   const totals = days.map(day => Object.values(day.counts).reduce((sum, n) => sum + n, 0));
   select('week-total').textContent = totals.length ? format(totals.reduce((sum, n) => sum + n, 0)) : '—';
   if (!days.length) {
     select('chart').innerHTML = '<p class="chart-empty">The chart will appear when data loads.</p>';
+    showActivityDay(days);
     return;
   }
   const max = Math.max(1, ...totals);
   select('chart').innerHTML = days.map((day, index) => {
     const label = dayName.format(new Date(day.date + 'T12:00:00+07:00'));
-    return `<div class="day"${totals[index] === 0 ? ' data-empty' : ''} aria-label="${label}, ${totals[index]} ${totals[index] === 1 ? 'activity' : 'activities'}">
-      <span>${format(totals[index])}</span><div class="track"><i style="height:${totals[index] / max * 100}%"></i></div><span>${label}</span></div>`;
+    return `<button class="day" type="button" data-activity-date="${day.date}" aria-controls="daily"${totals[index] === 0 ? ' data-empty' : ''} aria-label="${activityDate.format(new Date(day.date + 'T12:00:00+07:00'))}, ${totals[index]} ${totals[index] === 1 ? 'activity' : 'activities'}">
+      <span>${format(totals[index])}</span><span class="track"><i style="height:${totals[index] / max * 100}%"></i></span><span>${label}</span></button>`;
   }).join('');
+  showActivityDay(days);
+  if (focusedDate) [...activityChart.querySelectorAll('button')].find(button => button.dataset.activityDate === focusedDate)?.focus({ preventScroll: true });
   animateActivity(days.map((day, index) => `${day.date}:${totals[index]}`).join('|'));
 }
 
@@ -400,7 +424,10 @@ function renderTrends(summary?: Summary) {
     { title: 'Asset Inventory', tone: 'asset', key: 'assetsPending', label: 'Assets needing attention', fact: `${format(sum('assetsAdded'))} added · ${format(sum('assetsRepaired'))} repaired`, metric: latest('assetsPending'), unit: '' },
     { title: 'Outlet readiness', tone: 'outlet', key: 'upcoming', label: 'Launches due in the next 14 days', fact: `${format(latest('ready'))} ready`, metric: latest('upcoming'), unit: '' },
   ] as const;
-  select('operations-trends').innerHTML = cards.map(card => {
+  const trends = select('operations-trends');
+  const expanded = new Set([...trends.querySelectorAll<HTMLDetailsElement>('details[open]')].map(item => item.dataset.trend));
+  const focused = trends.contains(document.activeElement) ? document.activeElement?.closest<HTMLDetailsElement>('details')?.dataset.trend : '';
+  trends.innerHTML = cards.map(card => {
     const max = Math.max(1, ...days.map(day => day[card.key] ?? 0));
     return `<article class="panel trend-card" data-tone="${card.tone}">
       <h3>${card.title}</h3><strong>${format(card.metric)}${card.metric === undefined ? '' : card.unit}</strong>
@@ -411,8 +438,13 @@ function renderTrends(summary?: Summary) {
           return `<span ${v === null ? 'data-gap' : ''} title="${day.day} · ${v === null ? 'No sample' : format(v)}">
             <i style="--bar:${v === null ? 0 : Math.max(5, v * 100 / max)}%"></i></span>`;
         }).join('')}
-      </div><p class="trend-fact">${card.fact}</p></article>`;
+      </div><p class="trend-fact">${card.fact}</p>
+      <details class="trend-details" data-trend="${card.tone}"${expanded.has(card.tone) ? ' open' : ''}>
+        <summary aria-label="Daily values for ${card.title}">Daily values</summary>
+        <dl>${days.map(day => `<div><dt>${activityDate.format(new Date(day.day + 'T12:00:00+07:00'))}</dt><dd>${day[card.key] === null ? 'No sample' : format(day[card.key]) + card.unit}</dd></div>`).join('')}</dl>
+      </details></article>`;
   }).join('');
+  if (focused) trends.querySelector<HTMLElement>(`[data-trend="${CSS.escape(focused)}"] summary`)?.focus({ preventScroll: true });
 }
 document.querySelectorAll<HTMLButtonElement>('[data-days]').forEach(button => button.addEventListener('click', () => {
   trendDays = Number(button.dataset.days);
