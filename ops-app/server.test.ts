@@ -185,6 +185,8 @@ test('Needs Attention links, ownership, history and outlet inventory use measure
     assert.equal(ops.updateAttention('outlet:opening:001', '', undefined, undefined, undefined, ''), 'saved');
     ops.openings(start);
     assert.equal(ops.attention().find(item => item.id === 'outlet:opening:001')?.pic, '');
+    assert.equal(records.outletMaster(new Date('2026-12-19T16:59:59Z'))[0].status, 'Upcoming');
+    assert.equal(records.outletMaster(new Date('2026-12-19T17:00:00Z'))[0].status, 'Aktif');
     assert.equal(ops.trends(start).at(-1)?.ready, 1);
     assert.equal(ops.trends(start)[0].assetsPending, null);
     const seconds = start.getTime() / 1000;
