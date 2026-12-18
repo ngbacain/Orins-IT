@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { runInNewContext } from 'node:vm';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
@@ -139,6 +140,23 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
     const topology = await (await get('/static/topology.js')).text();
     assert.doesNotMatch(topology, /\b(?:\d{1,3}\.){3}\d{1,3}\b/);
     assert.equal((await get('/brand.png')).headers.get('content-type'), 'image/png');
+    const favicon = await get('/favicon.ico');
+    assert.equal(favicon.headers.get('content-type'), 'image/x-icon');
+    const icon = Buffer.from(await favicon.arrayBuffer());
+    assert.equal(icon.readUInt16LE(2), 1);
+    assert.equal(icon.readUInt32LE(14), icon.length - 22);
+    assert.match(await (await get('/modul/outlet/')).text(), /href="\/static\/favicon\.png\?v=2"/);
+
+    // The portal is also served over HTTP on private LAN addresses.
+    const window = { addEventListener() {}, dispatchEvent() {} } as { opsEvent?: (kind: string) => Promise<void> };
+    let tracked = '';
+    runInNewContext(await (await get('/bridge.js')).text(), {
+      window, document: { addEventListener() {} },
+      crypto: { getRandomValues: (bytes: Uint8Array) => crypto.getRandomValues(bytes) },
+      fetch: async (_url: string, request: RequestInit) => { tracked = JSON.parse(String(request.body)).id; return { ok: true }; },
+    });
+    await window.opsEvent!('label_print');
+    assert.match(tracked, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.match(await (await get('/ui/xlsx.js')).text(), /xlsx\.js/);
     assert.equal((await get('/modul/outlet/assets/logo.png')).status, 200);
     assert.equal((await get('/.env')).status, 404);

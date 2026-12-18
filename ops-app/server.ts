@@ -18,6 +18,10 @@ import type { EventId, Source, Status, Summary } from './model.ts';
 const app = import.meta.dirname;
 const managed = process.argv.includes('--managed-windows');
 const health = { checkout: runtimeId(app), boot: randomUUID(), managed };
+const faviconPng = readFileSync(join(app, 'infrastructure', 'favicon.png'));
+const faviconHeader = Buffer.from([0, 0, 1, 0, 1, 0, faviconPng.readUInt32BE(16), faviconPng.readUInt32BE(20), 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 22, 0, 0, 0]);
+faviconHeader.writeUInt32LE(faviconPng.length, 14);
+const favicon = Buffer.concat([faviconHeader, faviconPng]);
 const root = resolve(app, '..');
 const database = process.env.OPS_DB || join(app, 'data', 'ops.sqlite');
 if (database !== ':memory:') mkdirSync(resolve(database, '..'), { recursive: true });
@@ -319,7 +323,16 @@ async function opsSend(path, data) {
   } catch {}
 }
 window.opsEvent = async kind => {
-  if (await opsSend('/api/activity', {kind, id: crypto.randomUUID()})) window.opsChanged('activity');
+  let id;
+  if (typeof crypto.randomUUID === 'function') id = crypto.randomUUID();
+  else {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+    id = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+  }
+  if (await opsSend('/api/activity', {kind, id})) window.opsChanged('activity');
 };
 `;
 let workbookScript: string | undefined;
@@ -350,6 +363,7 @@ export const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET') {
       if (path === '/') return respond(res, 200, html, htmlType);
+      if (path === '/favicon.ico') return respond(res, 200, favicon, 'image/x-icon');
       if (path === '/api/health') return json(res, 200, { ...health, dataImported: records.ready() });
       if (path === '/style.css') return respond(res, 200, css, staticTypes['.css']);
       if (path === '/client.js') return respond(res, 200, client, jsType);

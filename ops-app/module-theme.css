@@ -14,11 +14,13 @@
 }
 
 @media screen {
-  :root[data-module="infrastruktur"],
-  :root:is([data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"]) body,
+  :root:is([data-module="infrastruktur"], [data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"]),
   :root[data-module="outlet"] .blobs {
     background: var(--outlet-canvas);
     background-attachment: fixed;
+  }
+  :root:is([data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"]) body {
+    background: transparent;
   }
 
   :root[data-module="aset"]:not([data-theme="dark"]) :is(.r1, .nav, .st:not([aria-pressed="true"]), .panel, #dr, dialog),

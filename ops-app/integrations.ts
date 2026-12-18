@@ -26,7 +26,7 @@ export async function legacyPage(root: string, id: string, sqlite = false) {
   html = html.replace(/<link\b[^>]*\brel\s*=\s*["'](?:shortcut )?icon["'][^>]*>/gi, '');
   replace(/<head(?:\s[^>]*)?>/i, '<head><script src="/bridge.js"></script>' +
     (localized ? '<script type="module" src="/module-language.js"></script>' : ''));
-  replace('</head>', '<link rel="icon" type="image/png" sizes="64x64" href="/static/favicon.png">' +
+  replace('</head>', '<link rel="icon" type="image/png" sizes="64x64" href="/static/favicon.png?v=2">' +
     '<link rel="stylesheet" href="/module-theme.css"></head>');
   switch (id) {
     case 'infrastruktur':
@@ -57,6 +57,9 @@ export async function legacyPage(root: string, id: string, sqlite = false) {
         .replace('https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js', '/ui/motion.js');
       break;
     case 'telekomunikasi':
+      html = html.replace('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js', '/ui/gsap.js')
+        .replace('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js', '/ui/scroll-trigger.js')
+        .replace('https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js', '/ui/lenis.js');
       replace("P.save('permintaan-nomor-'+nm+'.pdf')",
         "P.save('permintaan-nomor-'+nm+'.pdf');window.opsEvent('form_pdf')");
       break;
