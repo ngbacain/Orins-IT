@@ -39,7 +39,7 @@ function confirmUpload(message) {
 }
 
 function upload({ preview = false } = {}) {
-  if (git('branch', '--show-current').trim() !== 'master') throw new Error('Buka branch master untuk memakai tombol ini.');
+  if (git('branch', '--show-current').trim() !== 'main') throw new Error('Buka branch main untuk memakai tombol ini.');
   const destination = git('remote', 'get-url', '--push', '--all', 'origin').trim();
   if (!target.test(destination) || !target.test(git('remote', 'get-url', 'origin').trim())) {
     throw new Error('Remote origin harus mengarah ke ngbacain/Orins-IT.');
@@ -60,12 +60,12 @@ function upload({ preview = false } = {}) {
     return;
   }
 
-  console.log('Memeriksa branch master di GitHub...');
-  git('fetch', '--no-tags', 'origin', 'refs/heads/master');
+  console.log('Memeriksa branch main di GitHub...');
+  git('fetch', '--no-tags', 'origin', 'refs/heads/main');
   const remoteCommit = git('rev-parse', 'FETCH_HEAD').trim();
   const localCommit = git('rev-parse', 'HEAD').trim();
   const [behind, ahead] = git('rev-list', '--left-right', '--count', `${remoteCommit}...${localCommit}`).trim().split(/\s+/).map(Number);
-  if (behind) throw new Error('GitHub punya commit baru. Sinkronkan master lokal sebelum mengunggah.');
+  if (behind) throw new Error('GitHub punya commit baru. Sinkronkan main lokal sebelum mengunggah.');
   if (!files.length && !ahead) {
     console.log('Sudah sinkron. Belum ada perubahan kode untuk diunggah.');
     return;
@@ -78,12 +78,12 @@ function upload({ preview = false } = {}) {
   const more = files.length > 18 ? `\n... dan ${files.length - 18} file lain (lihat jendela terminal).` : '';
   const commits = ahead ? `\n${ahead} commit lokal yang belum terkirim juga akan diunggah.` : '';
   const omitted = skipped ? `\n${skipped} perubahan di luar cakupan dilewati.` : '';
-  if (!confirmUpload(`Tujuan: ngbacain/Orins-IT (master)\n\n${files.length} file untuk commit baru.${list ? `\n${list}${more}` : ''}${commits}${omitted}\n\nLanjut upload?`)) {
+  if (!confirmUpload(`Tujuan: ngbacain/Orins-IT (main)\n\n${files.length} file untuk commit baru.${list ? `\n${list}${more}` : ''}${commits}${omitted}\n\nLanjut upload?`)) {
     console.log('Upload dibatalkan.');
     return;
   }
 
-  if (git('rev-parse', 'HEAD').trim() !== localCommit || git('branch', '--show-current').trim() !== 'master') {
+  if (git('rev-parse', 'HEAD').trim() !== localCommit || git('branch', '--show-current').trim() !== 'main') {
     throw new Error('Branch lokal berubah saat dialog terbuka. Jalankan tombol lagi.');
   }
   if (staged().some(path => !files.includes(path))) throw new Error('Daftar stage berubah. Jalankan tombol lagi untuk meninjaunya.');
@@ -97,8 +97,8 @@ function upload({ preview = false } = {}) {
   if (git('remote', 'get-url', '--push', '--all', 'origin').trim() !== destination) {
     throw new Error('Tujuan push berubah. Periksa remote sebelum menjalankan tombol lagi.');
   }
-  git('push', 'origin', 'HEAD:refs/heads/master');
-  console.log(`Berhasil. GitHub master sekarang di commit ${git('rev-parse', '--short', 'HEAD').trim()}.`);
+  git('push', 'origin', 'HEAD:refs/heads/main');
+  console.log(`Berhasil. GitHub main sekarang di commit ${git('rev-parse', '--short', 'HEAD').trim()}.`);
 }
 
 try {

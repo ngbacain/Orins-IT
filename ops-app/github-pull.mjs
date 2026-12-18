@@ -14,18 +14,18 @@ function git(...args) {
 }
 
 async function pull() {
-  if (git('branch', '--show-current') !== 'master') throw new Error('Checkout server harus memakai branch master.');
+  if (git('branch', '--show-current') !== 'main') throw new Error('Checkout server harus memakai branch main.');
   if (!target.test(git('remote', 'get-url', 'origin'))) throw new Error('Remote origin harus mengarah ke ngbacain/Orins-IT.');
   const changes = git('status', '--porcelain=v1', '--untracked-files=no', '--ignore-submodules=all');
   if (changes) throw new Error(`Ada perubahan lokal di file Git. Selesaikan perubahan ini sebelum menarik update:\n${changes}`);
   if (process.argv.includes('--preview')) {
-    console.log('Branch master dan remote origin siap. Mode preview tidak mengambil commit dari GitHub.');
+    console.log('Branch main dan remote origin siap. Mode preview tidak mengambil commit dari GitHub.');
     return;
   }
 
   const before = git('rev-parse', 'HEAD');
-  console.log('Mengambil master dari GitHub...');
-  git('fetch', '--no-tags', '--no-recurse-submodules', 'origin', 'refs/heads/master');
+  console.log('Mengambil main dari GitHub...');
+  git('fetch', '--no-tags', '--no-recurse-submodules', 'origin', 'refs/heads/main');
   const incoming = git('rev-parse', 'FETCH_HEAD');
   const [ahead] = git('rev-list', '--left-right', '--count', `${before}...${incoming}`).split(/\s+/).map(Number);
   if (ahead) throw new Error('Master lokal punya commit sendiri. Periksa perbedaannya sebelum menarik update di server.');
