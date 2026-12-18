@@ -1,0 +1,510 @@
+import { createServer } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { readFileSync, mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join, resolve, extname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { stripTypeScriptTypes } from 'node:module';
+import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
+import { formatOutletSource, formatPostalCode, Records } from './records.ts';
+import { superviseCollector } from './collector.ts';
+import { assetAttentionStatus, Operations } from './operations.ts';
+import { handlingStatuses, outletOpeningStatus, parseOutletDate } from './model.ts';
+import type { EventId, Source, Status, Summary } from './model.ts';
+
+const app = import.meta.dirname;
+const root = resolve(app, '..');
+const database = process.env.OPS_DB || join(app, 'data', 'ops.sqlite');
+if (database !== ':memory:') mkdirSync(resolve(database, '..'), { recursive: true });
+const db = new DatabaseSync(database);
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
+  CREATE TABLE IF NOT EXISTS snapshots (
+    source TEXT PRIMARY KEY, recorded_at TEXT NOT NULL, metrics TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS activity (
+    id TEXT PRIMARY KEY, kind TEXT NOT NULL, day TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS activity_day ON activity(day);
+`);
+const records = new Records(db, database);
+const operations = new Operations(db, records);
+
+const html = readFileSync(join(app, 'index.html'), 'utf8');
+const css = readFileSync(join(app, 'style.css'), 'utf8');
+const client = stripTypeScriptTypes(readFileSync(join(app, 'client.ts'), 'utf8'));
+const animation = stripTypeScriptTypes(readFileSync(join(app, 'animation.ts'), 'utf8'));
+const moduleLanguage = stripTypeScriptTypes(readFileSync(join(app, 'module-language.ts'), 'utf8'));
+const moduleTheme = readFileSync(join(app, 'module-theme.css'), 'utf8');
+const model = stripTypeScriptTypes(readFileSync(join(app, 'model.ts'), 'utf8'));
+const directory = phoneDirectory(root).catch(() => null);
+const assetsUrl = process.env.OPS_ASSETS_URL;
+const assetsToken = process.env.OPS_ASSETS_TOKEN ?? '';
+const monitorUrl = process.env.OPS_MONITOR_URL;
+const outletUrl = process.env.OPS_OUTLET_URL;
+const outletCsvUrls = process.env.OPS_OUTLET_CSV_URL ? [process.env.OPS_OUTLET_CSV_URL] : [];
+const events: readonly EventId[] = ['form_pdf', 'billing_pdf', 'billing_xlsx', 'label_print'];
+const jakartaDate = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric',
+});
+
+function respond(res: ServerResponse, status: number, body: string | Buffer, type: string) {
+  res.writeHead(status, {
+    'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "frame-ancestors 'self'",
+    'Referrer-Policy': 'same-origin',
+  });
+  res.end(body);
+}
+const json = (res: ServerResponse, status: number, body: unknown) =>
+  respond(res, status, JSON.stringify(body), 'application/json; charset=utf-8');
+
+async function requestBody(req: IncomingMessage) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 262144) throw new Error('Body terlalu besar');
+  }
+  return JSON.parse(body);
+}
+
+function save(source: string, values: Record<string, number>, at = new Date().toISOString()) {
+  db.prepare(`INSERT INTO snapshots VALUES (?, ?, ?) ON CONFLICT(source) DO UPDATE
+    SET recorded_at=excluded.recorded_at, metrics=excluded.metrics
+    WHERE excluded.recorded_at >= snapshots.recorded_at`).run(source, at, JSON.stringify(values));
+}
+
+function snapshot(source: string, state: Status, maxAge: number): Source {
+  const row = db.prepare('SELECT recorded_at, metrics FROM snapshots WHERE source=?').get(source);
+  if (!row) return { status: state === 'live' ? 'waiting' : state, at: null, values: {} };
+  const at = String(row.recorded_at);
+  const recent = Date.now() - Date.parse(at) <= maxAge;
+  return { status: state === 'live' && recent ? 'live' : 'stale', at, values: JSON.parse(String(row.metrics)) };
+}
+
+async function readJson(url: URL, options: RequestInit = {}) {
+  const result = await fetch(url, { ...options, signal: AbortSignal.timeout(6500) });
+  if (!result.ok) throw new Error('Sumber tidak merespons');
+  return result.json();
+}
+
+async function assetSource(params: URLSearchParams, body?: Record<string, unknown>) {
+  if (records.ready()) {
+    if (body) return records.assetWrite(body);
+    if (params.get('action') === 'sheets') return { ok: true, sheets: records.assetSheets() };
+    return records.assetList(params.get('gid') || '', params.get('rev') || undefined);
+  }
+  if (!assetsUrl) throw new Error('Sumber aset belum dikonfigurasi');
+  const url = new URL(assetsUrl);
+  if (body) return readJson(url, {
+    method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({ ...body, token: assetsToken }),
+  });
+  for (const [key, val] of params) url.searchParams.set(key, val);
+  url.searchParams.set('token', assetsToken);
+  return readJson(url);
+}
+
+let assetResult: Source | undefined;
+let assetChecked = 0;
+let assetPending: Promise<Source> | undefined;
+function summarizeAssets() {
+  if (records.ready()) return collectAssets();
+  if (assetPending) return assetPending;
+  if (assetResult && Date.now() - assetChecked < 30_000) return Promise.resolve(assetResult);
+  assetPending = collectAssets().then(value => {
+    assetResult = value;
+    assetChecked = Date.now();
+    return value;
+  }).finally(() => { assetPending = undefined; });
+  return assetPending;
+}
+
+async function collectAssets() {
+  if (!assetsUrl && !records.ready()) return snapshot('assets', 'unconfigured', 120_000);
+  try {
+    const response = await assetSource(new URLSearchParams({ action: 'sheets' }));
+    if (!response.ok || !Array.isArray(response.sheets)) throw new Error('Daftar sheet tidak valid');
+    let total = 0;
+    let attention = 0;
+    let withoutStatus = 0;
+    let statusSheets = 0;
+    // Limit concurrency for the existing Apps Script quota.
+    for (let offset = 0; offset < response.sheets.length; offset += 4) {
+      const results = await Promise.all(response.sheets.slice(offset, offset + 4).map(({ gid }: { gid: string }) =>
+        assetSource(new URLSearchParams({ action: 'list', gid: String(gid), rev: '' }))));
+      for (const sheet of results) {
+        if (!sheet.ok || !Array.isArray(sheet.headers) || !Array.isArray(sheet.rows)) throw new Error('Data aset tidak lengkap');
+        total += sheet.rows.length;
+        const col = sheet.headers.findIndex((header: string) => /^status$/i.test(header.trim()));
+        if (col < 0) continue;
+        statusSheets++;
+        for (const row of sheet.rows) {
+          const value = String(row.v[col] || '').trim();
+          if (!value) withoutStatus++;
+          else if (assetAttentionStatus.test(value)) attention++;
+        }
+      }
+    }
+    const values: Record<string, number> = { total };
+    if (statusSheets || total === 0) Object.assign(values, { attention, withoutStatus, statusSheets });
+    save('assets', values);
+    return snapshot('assets', 'live', 120_000);
+  } catch {
+    return snapshot('assets', 'offline', 120_000);
+  }
+}
+
+const monitor = () => readJson(new URL('/api/data', monitorUrl));
+
+async function summarizeOutlets() {
+  const maxAge = 15 * 60_000;
+  if (records.ready()) {
+    const outlets = records.outlets();
+    const today = jakartaDate.format(new Date());
+    const values = { total: outlets.size, active: 0, upcoming: 0, inactive: 0, newOpening: 0 };
+    for (const outlet of outlets.values()) {
+      const status = outletOpeningStatus(outlet.status, parseOutletDate(outlet.open), today);
+      if (status === 'Upcoming') values.upcoming++;
+      else if (status === 'Non Aktif') values.inactive++;
+      else {
+        values.active++;
+        if (status === 'New Opening') values.newOpening++;
+      }
+    }
+    save('outlets', values);
+    return snapshot('outlets', 'live', maxAge);
+  }
+  if (!outletUrl && !outletCsvUrls.length) return snapshot('outlets', 'live', maxAge);
+  try {
+    const rows = await readOutletRows();
+    const heading = rows.findIndex(row => row.includes('Outlet') && row.includes('Alamat'));
+    if (heading < 0) throw new Error('Kolom outlet tidak lengkap');
+    const col = rows[heading].indexOf('Outlet');
+    const status = rows[heading].indexOf('Status');
+    if (status < 0) throw new Error('Kolom status outlet tidak tersedia');
+    const unique = new Map<number, string>();
+    for (const row of rows.slice(heading + 1)) {
+      const label = String(row[col] || '');
+      const code = label.match(/MPO-?\s*(\d+)/i) || label.match(/^\s*(\d{1,3})\b/);
+      if (code) unique.set(Number(code[1]), String(row[status] || '').trim());
+    }
+    const values = { total: unique.size, active: 0, upcoming: 0, inactive: 0 };
+    for (const value of unique.values()) {
+      if (/up/i.test(value)) values.upcoming++;
+      else if (/non/i.test(value)) values.inactive++;
+      else values.active++;
+    }
+    save('outlets', values);
+    return snapshot('outlets', 'live', maxAge);
+  } catch {
+    if (!outletUrl) {
+      const fallback = snapshot('outlets', 'live', maxAge);
+      if (fallback.at) return fallback;
+    }
+    return snapshot('outlets', 'offline', maxAge);
+  }
+}
+
+async function readOutletRows(): Promise<string[][]> {
+  if (outletUrl) {
+    const endpoint = new URL(outletUrl);
+    endpoint.searchParams.set('action', 'read');
+    const data = await readJson(endpoint);
+    if (!data.ok || !Array.isArray(data.info)) throw new Error('Daftar outlet tidak valid');
+    return data.info;
+  }
+  for (const endpoint of outletCsvUrls) {
+    try {
+      const response = await fetch(endpoint, { signal: AbortSignal.timeout(6000) });
+      if (!response.ok) continue;
+      const rows = csvRows(await response.text());
+      if (rows.some(row => row.includes('Outlet') && row.includes('Alamat') && row.includes('Status'))) return rows;
+    } catch {
+      // Try the other export route already used by the Outlet module.
+    }
+  }
+  throw new Error('Google Sheet Outlet tidak dapat dibaca');
+}
+
+async function summarizeNetwork() {
+  if (!monitorUrl) return snapshot('network', 'unconfigured', 30_000);
+  try {
+    const payload = await monitor();
+    const { data } = payload;
+    if (!data && !payload.error) return snapshot('network', 'waiting', 30_000);
+    const ts = Number(data?.ts);
+    if (!Number.isFinite(ts) || !data.isp || !Array.isArray(data.alerts)) throw new Error('Data collector tidak lengkap');
+    const links = Object.values(data.isp) as Array<{state: string}>;
+    const values = {
+      active: links.filter(link => link.state === 'aktif').length,
+      total: links.length,
+      alerts: data.alerts.filter((alert: {level: string}) => alert.level === 'crit' || alert.level === 'warn').length,
+    };
+    save('network', values, new Date(ts * 1000).toISOString());
+    const maxAge = Math.max(30, Number(payload.poll || 5) * 4) * 1000;
+    const state = snapshot('network', payload.error ? 'offline' : 'live', maxAge);
+    operations.network(state.status === 'live' ? data : null);
+    return state;
+  } catch {
+    operations.network(null);
+    return snapshot('network', 'offline', 30_000);
+  }
+}
+
+async function summary(): Promise<Summary> {
+  const [network, assets, outlets, archivedPhones] = await Promise.all([summarizeNetwork(), summarizeAssets(), summarizeOutlets(), directory]);
+  const outletData = records.ready() ? records.outletData() : undefined;
+  const outletPhones = outletData
+    ? summarizePhoneDirectory(outletData.source.phone, new Set(records.outlets().keys()), outletData.changes)
+    : null;
+  const phones = outletPhones ? { ...outletPhones, source: 'outlets' as const } : archivedPhones;
+  const now = new Date();
+  operations.inventory(now);
+  operations.openings(now);
+  const activity = Array.from({ length: 7 }, (_, index) => ({
+    date: jakartaDate.format(now.getTime() - (6 - index) * 86400000),
+    counts: {} as Partial<Record<EventId, number>>,
+  }));
+  const aggregate = db.prepare('SELECT day, kind, COUNT(*) as n FROM activity WHERE day >= ? GROUP BY day, kind').all(activity[0].date);
+  for (const day of activity) {
+    for (const row of aggregate.filter(row => row.day === day.date)) day.counts[row.kind as EventId] = Number(row.n);
+  }
+  const organization = operations.organization.read();
+  return {
+    generatedAt: now.toISOString(), network, assets, directory: phones,
+    outlets, activity, attention: operations.attention(organization.members), trends: operations.trends(now), organization,
+  };
+}
+
+const bridge = `
+const recordsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orins-it:records') : null;
+window.opsChanged = section => recordsChannel?.postMessage(section);
+window.opsOutletMaster = async () => {
+  const response = await fetch('/api/outlet-master', {cache:'no-store', signal: AbortSignal.timeout(8000)});
+  if (!response.ok) throw new Error('Outlet master unavailable');
+  return (await response.json()).outlets;
+};
+async function updateOutletLists() {
+  const lists = document.querySelectorAll('datalist[data-outlet-list]');
+  if (!lists.length) return;
+  try {
+    const outlets = await window.opsOutletMaster();
+    for (const list of lists) {
+      const values = list.dataset.outletList === 'company' ? [...new Set(outlets.map(item => item.company).filter(Boolean))].sort() :
+        outlets.map(item => item.name);
+      list.replaceChildren(...values.map(value => new Option(value)));
+    }
+  } catch {}
+}
+document.addEventListener('DOMContentLoaded', updateOutletLists);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) void updateOutletLists(); });
+window.addEventListener('message', event => {
+  if (event.origin === location.origin && event.source === window.parent && event.data === 'orins:module-visible') void updateOutletLists();
+});
+recordsChannel?.addEventListener('message', event => {
+  window.dispatchEvent(new CustomEvent('orins:records-changed', { detail: event.data }));
+  if (event.data === 'outlets') void updateOutletLists();
+});
+async function opsSend(path, data) {
+  try {
+    const response = await fetch(path, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data), keepalive:true});
+    return response.ok;
+  } catch {}
+}
+window.opsEvent = async kind => {
+  if (await opsSend('/api/activity', {kind, id: crypto.randomUUID()})) window.opsChanged('activity');
+};
+`;
+let workbookScript: string | undefined;
+const staticTypes: Record<string, string> = {
+  '.png': 'image/png', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.woff2': 'font/woff2',
+};
+const uiAssets = new Map([
+  ['/ui/jakarta.woff2', '@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2'],
+  ['/ui/gsap.js', 'gsap/dist/gsap.min.js'],
+  ['/ui/scroll-trigger.js', 'gsap/dist/ScrollTrigger.min.js'],
+  ['/ui/lenis.js', 'lenis/dist/lenis.min.js'],
+  ['/ui/lenis.css', 'lenis/dist/lenis.css'],
+  ['/ui/motion.js', 'motion/dist/motion.js'],
+  ['/ui/phosphor.css', '@phosphor-icons/web/src/regular/style.css'],
+  ['/ui/Phosphor.woff2', '@phosphor-icons/web/src/regular/Phosphor.woff2'],
+]);
+
+export const server = createServer(async (req, res) => {
+  const { pathname: path, searchParams } = new URL(req.url || '/', 'http://localhost');
+  const htmlType = 'text/html; charset=utf-8';
+  const jsType = staticTypes['.js'];
+  if (req.headers['sec-fetch-site'] === 'cross-site' && path.startsWith('/api/')) return json(res, 403, { ok: false });
+  try {
+    if (req.method === 'GET') {
+      if (path === '/') return respond(res, 200, html, htmlType);
+      if (path === '/style.css') return respond(res, 200, css, staticTypes['.css']);
+      if (path === '/client.js') return respond(res, 200, client, jsType);
+      if (path === '/animation.js') return respond(res, 200, animation, jsType);
+      if (path === '/module-language.js') return respond(res, 200, moduleLanguage, jsType);
+      if (path === '/module-theme.css') return respond(res, 200, moduleTheme, staticTypes['.css']);
+      const uiAsset = uiAssets.get(path);
+      if (uiAsset) return respond(res, 200, await readFile(join(app, 'node_modules', uiAsset)), staticTypes[extname(path)]);
+      if (path === '/model.js') return respond(res, 200, model, jsType);
+      if (path === '/bridge.js') return respond(res, 200, bridge, jsType);
+      if (path === '/ui/xlsx.js') {
+        workbookScript ??= (await readFile(join(root, files.tagihan), 'utf8'))
+          .match(/<script>(\/\*! xlsx\.js[\s\S]*?)<\/script>/)?.[1];
+        if (!workbookScript) return respond(res, 404, '', jsType);
+        return respond(res, 200, workbookScript, jsType);
+      }
+      if (path === '/api/summary') return json(res, 200, await summary());
+      if (path === '/api/data') {
+        if (!monitorUrl) return json(res, 503, { error: 'The infrastructure collector is not configured.' });
+        try {
+          const data = await monitor();
+          if (typeof data.error === 'string' && /AuthError|\b401\b|\b403\b/.test(data.error)) {
+            data.error = 'MikroTik rejected REST authentication. Check the collector account.';
+          }
+          return json(res, 200, data);
+        } catch {
+          return json(res, 503, { error: 'The infrastructure collector did not respond.' });
+        }
+      }
+      if (path === '/api/assets') {
+        if (!['sheets', 'list'].includes(searchParams.get('action') || '')) return json(res, 400, { ok: false });
+        return json(res, 200, await assetSource(searchParams));
+      }
+      if (path === '/api/outlet-records') {
+        if (!records.ready()) return json(res, 503, { ok: false, error: 'Outlet database has not been imported.' });
+        const { source, changes } = records.outletData();
+        return json(res, 200, { source: formatOutletSource(source),
+          changes: changes.map(change => typeof change.fields.pos === 'string'
+            ? { ...change, fields: { ...change.fields, pos: formatPostalCode(change.fields.pos) } }
+            : change) });
+      }
+      if (path === '/api/outlet-assets') {
+        const code = searchParams.get('code') || '';
+        if (!/^\d{3,}$/.test(code) || !records.ready() || !records.outlets().has(code)) return json(res, 404, { ok: false });
+        return json(res, 200, { categories: operations.relatedAssets(code) });
+      }
+      if (path === '/api/outlet-master') {
+        return records.ready() ? json(res, 200, { outlets: records.outletMaster() })
+          : json(res, 503, { ok: false, error: 'Outlet master has not been imported.' });
+      }
+      if (path === '/api/attention/history') {
+        const before = searchParams.get('before');
+        if (before !== null && (!Number.isSafeInteger(Number(before)) || Number(before) < 1)) return json(res, 400, { ok: false });
+        return json(res, 200, operations.history(before === null ? undefined : Number(before)));
+      }
+      const id = /^\/modul\/([a-z]+)\/$/.exec(path)?.[1];
+      if (id && Object.hasOwn(files, id)) return respond(res, 200, await legacyPage(root, id, records.ready()), htmlType);
+      const file = /^\/static\/([a-z]+\.(?:css|js|png|json))$/.exec(path)?.[1];
+      if (file) return respond(res, 200, await readFile(join(root, 'OrinsCorp Infrastructure/static', file)), staticTypes[extname(file)]);
+      if (path === '/brand.png') return respond(res, 200, await readFile(join(root, 'OrinsCorp Infrastructure/static/logo.png')), 'image/png');
+      if (path === '/modul/outlet/logo.png' || path === '/modul/outlet/assets/logo.png') {
+        return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
+      }
+    }
+    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization'].includes(path)) {
+      const expected = path === '/api/assets' || path === '/api/outlet-records' ? 'text/plain' : 'application/json';
+      const origin = req.headers.origin;
+      if (!req.headers['content-type']?.startsWith(expected) ||
+          (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { ok: false });
+      const body = await requestBody(req).catch(() => null);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false });
+      if (path === '/api/organization') {
+        const result = operations.organization.save(body);
+        return json(res, result.status, result.body);
+      }
+      if (path === '/api/attention') {
+        if (typeof body.id !== 'string' || !body.id || body.id.length > 240 ||
+            (body.picId === undefined ? typeof body.pic !== 'string' || body.pic.length > 80 :
+              body.picId !== '' && !operations.organization.read().members.some(member => member.id === body.picId)) ||
+            (body.status !== undefined && !handlingStatuses.includes(body.status as typeof handlingStatuses[number])) ||
+            (body.notes !== undefined && (typeof body.notes !== 'string' || body.notes.length > 1200)) ||
+            (body.version !== undefined && (!Number.isSafeInteger(body.version) || Number(body.version) < 0))) {
+          return json(res, 400, { ok: false });
+        }
+        const result = operations.updateAttention(body.id, typeof body.pic === 'string' ? body.pic.trim() : '',
+          body.status as typeof handlingStatuses[number] | undefined, (body.notes as string | undefined)?.trim(),
+          body.version as number | undefined, body.picId as string | undefined);
+        return json(res, result === 'saved' ? 200 : result === 'conflict' ? 409 : 404, { ok: result === 'saved' });
+      }
+      if (path === '/api/outlet-records') return json(res, records.ready() ? 200 : 503,
+        records.ready() ? records.outletWrite(body) : { ok: false, error: 'Outlet belum diimpor.' });
+      if (path === '/api/activity') {
+        if (!events.includes(body.kind) || !/^[\da-f-]{36}$/i.test(body.id)) return json(res, 400, { ok: false });
+        db.prepare('INSERT OR IGNORE INTO activity VALUES (?, ?, ?)').run(body.id, body.kind, jakartaDate.format(new Date()));
+        return json(res, 200, { ok: true });
+      }
+      if (path === '/api/outlets') {
+        if (outletUrl || records.ready()) return json(res, 200, { ok: true });
+        const { total, active, upcoming, inactive } = body;
+        if (![total, active, upcoming, inactive].every(v => Number.isSafeInteger(v) && v >= 0 && v <= 100000) ||
+            active + upcoming + inactive !== total) return json(res, 400, { ok: false });
+        save('outlets', { total, active, upcoming, inactive });
+        return json(res, 200, { ok: true });
+      }
+      if (!['add', 'update', 'delete'].includes(body.action)) return json(res, 400, { ok: false });
+      const result = await assetSource(new URLSearchParams(), body);
+      if (result.ok) {
+        assetChecked = 0;
+        try { operations.assetWrite(body); } catch { console.error('Asset trend update failed.'); }
+      }
+      return json(res, 200, result);
+    }
+    return json(res, 404, { ok: false, message: 'Halaman tidak ditemukan' });
+  } catch (error) {
+    const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
+    if (path.startsWith('/api/')) return json(res, 503, { ok: false, message: 'Sumber belum tersedia atau tidak dapat dijangkau' });
+    return json(res, missing ? 404 : 500, { ok: false, message: missing ? 'Berkas tidak ditemukan' : 'Modul gagal dimuat' });
+  }
+});
+
+const port = Number(process.env.OPS_PORT || 3000);
+server.on('error', async (error: NodeJS.ErrnoException) => {
+  if (error.code !== 'EADDRINUSE') {
+    console.error('Orins IT gagal dijalankan.', error.message);
+    process.exitCode = 1;
+    return;
+  }
+  const address = `http://127.0.0.1:${port}`;
+  try {
+    const response = await fetch(address, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+    if (response.ok && /<title>Summary Board · Orins (?:IT|Ops)<\/title>/.test(await response.text())) {
+      console.log(`Orins IT sudah berjalan. Buka ${address}`);
+      return;
+    }
+  } catch {
+    // A different service may be listening without serving HTTP.
+  }
+  console.error(`Port ${port} sedang dipakai aplikasi lain. Ubah OPS_PORT di .env lalu jalankan npm.cmd start lagi.`);
+  process.exitCode = 1;
+});
+server.listen(port, '127.0.0.1', () => {
+  const address = server.address();
+  if (address && typeof address === 'object') console.log(`Orins IT: http://127.0.0.1:${address.port}`);
+  if (!import.meta.main) return;
+  const sample = () => {
+    void summarizeNetwork().catch(() => console.error('Network trend update failed.'));
+    try {
+      operations.inventory();
+      operations.openings();
+    } catch { console.error('Operations trend update failed.'); }
+  };
+  sample();
+  const samples = setInterval(sample, 30000).unref();
+  server.once('close', () => clearInterval(samples));
+  const stopCollector = superviseCollector(monitorUrl);
+  if (!stopCollector) return;
+  const shutdown = () => {
+    stopCollector();
+    server.close();
+  };
+  process.once('SIGINT', shutdown);
+  process.once('SIGTERM', shutdown);
+  server.once('close', () => {
+    stopCollector();
+    process.off('SIGINT', shutdown);
+    process.off('SIGTERM', shutdown);
+  });
+});

@@ -1,0 +1,260 @@
+/* Shared glass surfaces and Orins palette for the portal and its modules. */
+:root {
+  --outlet-gradient: linear-gradient(100deg, #5b338a 12%, #b91877 90%);
+  --outlet-glass: linear-gradient(143deg, #ffffffc4 2%, #fff9fd69 100%);
+  --glass-raised: linear-gradient(155deg, #fffffff0, #f8edface);
+  --glass-edge: #ffffffbf;
+  --glass-filter: blur(18px) saturate(140%);
+  --outlet-shadow: 0 16px 40px -22px #41246d53, 0 4px 10px #4b2a6914, inset 0 1px 0 #fff;
+  --outlet-canvas:
+    radial-gradient(ellipse at 12% 6%, #ffe5aa 0%, transparent 43%),
+    radial-gradient(ellipse at 90% 12%, #efb6d8 0%, transparent 49%),
+    radial-gradient(ellipse at 22% 95%, #cfbbea 0%, transparent 59%),
+    linear-gradient(145deg, #f8f3ff 12%, #f5eaf7 58%, #e5d7f4 100%);
+}
+
+@media screen {
+  :root[data-module="infrastruktur"],
+  :root:is([data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"]) body,
+  :root[data-module="outlet"] .blobs {
+    background: var(--outlet-canvas);
+    background-attachment: fixed;
+  }
+
+  :root[data-module="aset"]:not([data-theme="dark"]) :is(.r1, .nav, .st:not([aria-pressed="true"]), .panel, #dr, dialog),
+  :root[data-module="outlet"] :is(nav.glass, .stat, .card:not(.up, .new), .sa, .fbar, .outlet-list, #modal .box),
+  :root[data-module="telekomunikasi"] .card.glass,
+  :root[data-module="tagihan"] .card,
+  :root[data-module="label"] .side {
+    background: var(--outlet-glass);
+    border-color: var(--glass-edge);
+    box-shadow: var(--outlet-shadow);
+    backdrop-filter: var(--glass-filter);
+  }
+
+  :root[data-module="aset"]:not([data-theme="dark"]) :is(#dr, dialog),
+  :root[data-module="outlet"] #modal .box { background: var(--glass-raised); }
+  :root[data-module="outlet"] :is(.card.up, .card.new) {
+    background-image: var(--glass-raised), linear-gradient(125deg, #6d4198, #ffc700, #df488d);
+    backdrop-filter: var(--glass-filter);
+    box-shadow: var(--outlet-shadow);
+  }
+  :root[data-module="infrastruktur"] .fnav { border-radius: 999px; }
+
+  :root[data-module="aset"]:not([data-theme="dark"]) .b.p,
+  :root[data-module="telekomunikasi"] .btn:not(.alt),
+  :root[data-module="tagihan"] .btn.primary,
+  :root[data-module="label"] :is(.btn.primary, .btn.print) {
+    background: var(--outlet-gradient);
+    border-color: transparent;
+    border-radius: 999px;
+    color: white;
+  }
+
+  :root[data-module="label"] .side { margin: 12px; max-height: calc(100dvh - 24px); }
+  :root[data-module="tagihan"] body::before { display: none; }
+  :root[data-module="tagihan"] #drop:not(.over) {
+    background: var(--outlet-glass);
+    border-radius: 24px;
+    box-shadow: var(--outlet-shadow);
+    backdrop-filter: var(--glass-filter);
+  }
+
+  @supports (background-clip: text) {
+    :root[data-module="telekomunikasi"] .hero h1,
+    :root[data-module="tagihan"] .top h1,
+    :root[data-module="label"] .brand h1 {
+      background: var(--outlet-gradient);
+      background-clip: text;
+      color: transparent;
+    }
+  }
+}
+
+@media screen and (max-width: 820px) {
+  :root[data-module="aset"]:not([data-theme="dark"]) .panel { backdrop-filter: none; }
+}
+
+:root[data-module="infrastruktur"] {
+  --bg: #faf9fb;
+  --ink: #24212b;
+  --muted: #655d70;
+  --g-brd: var(--glass-edge);
+  --g-bg: var(--outlet-glass);
+  --g-bg2: #fbfafc;
+  background: var(--outlet-canvas);
+  background-attachment: fixed;
+}
+
+:root[data-module="infrastruktur"]::before { display: none; }
+
+:root[data-module="infrastruktur"] {
+  & .hero {
+    color: var(--ink);
+    background: var(--outlet-glass);
+    border: 1px solid var(--g-brd);
+    border-radius: 24px;
+    box-shadow: var(--outlet-shadow);
+    backdrop-filter: var(--glass-filter);
+  }
+  & .attention-target {
+    outline: 2px solid #ad6fca;
+    outline-offset: 3px;
+  }
+  & .top h1 { color: var(--ink); }
+  @supports (background-clip: text) {
+    & .top h1 { background: var(--outlet-gradient); background-clip: text; color: transparent; }
+  }
+  & .top .meta, & .conn { color: var(--muted); }
+  & .logo { filter: none; }
+  & #calmBtn, & #fsBtn, & #tvBtn {
+    color: #593981;
+    background: #fff;
+    border-color: #e5dbef;
+  }
+  & #calmBtn:hover, & #fsBtn:hover, & #tvBtn:hover {
+    color: #4e2d72;
+    background: #f7f0fb;
+  }
+  & .ovstrip {
+    background: var(--glass-raised);
+    border: 1px solid #ede7f3;
+    border-radius: 15px;
+  }
+  & .ovs-r2 { border-color: #eae4f0; }
+  & .ovs-i small, & .tev, & .tev span, & .ck { color: var(--muted); }
+  & .ovs-i b, & .tev b { color: var(--ink); }
+  & #jsErr { color: #824a05 !important; }
+  & .alert.crit { background: #fef2f4; color: #952537; border-color: #f4d8df; }
+  & .nchip {
+    background: #fff;
+    border-color: #e6deed;
+    color: #513669;
+  }
+  & .nchip span { color: #665873; }
+  & .nchip.ok i { background: #21825d; }
+  & .nchip.warn i { background: #b5740b; }
+  & .nchip.crit i { background: #bc485e; }
+  & main section, & .grid2 > section {
+    background: var(--outlet-glass);
+    border: 1px solid var(--g-brd);
+    border-radius: 24px;
+    box-shadow: var(--outlet-shadow);
+    backdrop-filter: var(--glass-filter);
+  }
+  & main h2 { color: var(--ink); }
+  & main h2::before { width: 3px; background: #77509e; }
+  & .fnav {
+    background: var(--outlet-glass);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--outlet-shadow);
+    backdrop-filter: var(--glass-filter);
+  }
+  & .fnav a {
+    color: #574d62;
+    transition: color .3s ease, background-color .3s ease, translate .3s ease;
+  }
+  & .fnav a > span { display: inline-block; }
+  & .fnav a:is(:hover, :active, .on) { color: #56317c; }
+  & .fnav a:active { background: #e9ddf3; }
+  & .fnav a:focus-visible { outline-color: #77509e; }
+  & .fnav-ind { background: #efe7f7; }
+  & .fnav-bar { height: 2px; background: linear-gradient(90deg, #705096, #ba6193); }
+  & :is(.plot, .qcard, .ap, .physdoc, .vp-bars) {
+    background: var(--glass-raised);
+    border-color: #eae4ef;
+    box-shadow: 0 3px 10px #3220420a;
+  }
+  & .chip:not(.warn, .crit), & .apps span { background: #f5eff9; border-color: #e9def2; }
+  & tbody tr:hover { background: #f8f4fa; }
+  & :is(#vpop, #notif) { background: #251d3440; backdrop-filter: blur(4px); }
+  & :is(.vp-card, .np-card) {
+    color: var(--ink);
+    background: var(--glass-raised);
+    border: 1px solid var(--glass-edge);
+    box-shadow: 0 20px 50px #251d3433;
+    backdrop-filter: var(--glass-filter);
+    scrollbar-color: #cbb9db transparent;
+  }
+  & :is(.vp-h span, .vp-card h3 small, .vp-kv dt, .vp-kv dd small, .vp-axis, .np-muted .nt) { color: var(--muted); }
+  & :is(.vp-x, .np-x):hover { background: #eadef4; }
+  & :is(.vp-x, .np-x):focus-visible { outline: 2px solid #77509e; outline-offset: 2px; }
+  & .topo2 { --ink: #24212b; --ink2: #51475d; --ink3: #655d70; --hair: #e8e0f0; }
+  & .topo2 .t2-panel { background: #faf9fc; }
+  & .topo2 .t2-g { background: #fff; border-color: var(--hair); box-shadow: 0 5px 14px #32204210; }
+  & .topo2 .t2-g::before { opacity: .08; }
+  & #ov {
+    --ink: #25212d;
+    --ink2: #51475d;
+    --ink3: #665b73;
+    --hair: #e8e0f0;
+    --c1: #674293;
+  }
+  & #ov .t2-g, & .mc {
+    color: var(--ink);
+    background: var(--glass-raised);
+    border: 1px solid #eae3ef;
+    box-shadow: 0 6px 16px #3220420b;
+  }
+  & #ov .t2-g::before { opacity: .065; }
+  & #ov .ov-rt { box-shadow: 0 5px 20px #42245e14 !important; }
+  & #ov .ov-nm, & #ov .ov-big, & #ov .ov-rtn, & #ov .ov-rc b, & #ov .ov-ct,
+  & #ov .ov-tn, & #ov .ov-sub b, & #ov .ov-cap b, & #ov .ov-row b, & #ov .ov-hc b {
+    color: var(--ink);
+  }
+  & #ov .ov-kd, & #ov .ov-hc h4, & #ov .ov-tuh, & .mc-vh, & .mc-uh { color: #674293; }
+  & #ov .ov-st, & .mc-st { color: #39313f; box-shadow: none; }
+  & #ov .ov-stl, & #ov .ov-dot, & .mc-d { box-shadow: none; }
+  & #ov .ov-gw text { fill: var(--ink); }
+  & #ov .ov-gt, & #ov .ov-rtk { stroke: #ece7f0; }
+  & #ov .ov-spk, & .mc-spk { background: #f8f6fa; }
+  & #ov .ov-spk .av { stroke: #a69ab1; }
+  & #ov .ov-hv { background: #fffffff7; box-shadow: 0 3px 10px #34244819; }
+  & #ov .ov-isp.hv .ov-hv { opacity: 1; }
+  & #ov .ov-vp, & .mc-vr, & .mc-more {
+    color: var(--ink);
+    background: #faf8fc;
+    border-color: #ede6f1;
+  }
+  & #ov .ov-vp:hover, & .mc-vr:active { background: #f4edf8; border-color: #e0d3eb; }
+  & #ov .ov-vc, & .mc-cn { background: #f0e8f7; color: #52396b; }
+  & #ov .t2-bar, & #ov .ov-vb, & .mc-vb, & .mc-bar { background: #eee7f2; }
+  & #ov .ov-tu { border-color: #eee7f2; }
+  & #ov .ov-node { fill: #fff; }
+  & #ov .ov-lbl { color: #44364f; background: #fff; }
+  & .mc-sm, & .mc-big small, & .mc-sub, & .mc-q, & .mc-vr em, & .mc-none, & .mc-note,
+  & .mc-dt, & .mc-kv { color: var(--muted); }
+  & .mc-dt b, & .mc-kv b, & .mc-un { color: var(--ink); }
+}
+
+@media (hover: hover) {
+  :root[data-module="infrastruktur"] .fnav a:hover:not(.on) { background: #f5eff9; }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  :root[data-module="infrastruktur"] .fnav a:hover { translate: 0 -2px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-module="infrastruktur"] :is(#vpop, #notif):not([hidden]) { animation: infra-overlay-in .32s ease-out; }
+}
+
+@keyframes infra-overlay-in { from { opacity: 0; } }
+
+:root[data-module="aset"]:not([data-theme="dark"]) body::before { opacity: .24; }
+:root[data-module="outlet"] .blobs i { opacity: .06; }
+:root[data-module="outlet"] #directory { scroll-margin-top: 94px; }
+:root[data-module="telekomunikasi"] .bl { opacity: .08; }
+:root[data-module="label"] { --bg: #faf9fb; }
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --outlet-canvas: #f5edf9;
+    --outlet-glass: #fff;
+    --glass-raised: #fff;
+    --glass-edge: #e5dcee;
+    --glass-filter: none;
+  }
+  :root[data-module="infrastruktur"] .fnav { background: #fff; backdrop-filter: none; }
+  :root[data-module="infrastruktur"] :is(#vpop, #notif) { background: #302839a6; backdrop-filter: none; }
+}

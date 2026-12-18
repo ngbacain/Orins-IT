@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f1e9f8">
+  <title>Summary Board · Orins IT</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/static/favicon.png">
+  <link rel="preload" href="/ui/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/ui/lenis.css">
+  <link rel="stylesheet" href="/ui/phosphor.css">
+  <link rel="stylesheet" href="/module-theme.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/ui/gsap.js" defer></script>
+  <script src="/ui/scroll-trigger.js" defer></script>
+  <script src="/ui/lenis.js" defer></script>
+  <script src="/ui/motion.js" defer></script>
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to main content</a>
+  <div class="layout">
+    <aside class="sidebar" data-lenis-prevent>
+      <a class="brand" href="#/" aria-label="Orins Information Technology, return to Summary Board">
+        <img src="/brand.png" alt="Orins" width="300" height="180">
+        <span>Information Technology</span>
+      </a>
+      <button id="menu" type="button" aria-controls="nav" aria-expanded="false"><i class="ph ph-list" aria-hidden="true"></i> Menu</button>
+      <nav id="nav" aria-label="Main navigation"></nav>
+    </aside>
+    <main id="main" tabindex="-1">
+      <header class="topbar">
+        <nav id="breadcrumb" aria-label="Breadcrumb"><a href="#/">Orins IT</a> <span aria-hidden="true">/</span> <strong id="current-page" aria-current="page">Summary Board</strong></nav>
+        <a id="standalone" hidden target="_blank" rel="noopener">Open full page <i class="ph ph-arrow-up-right" aria-hidden="true"></i></a>
+        <button id="refresh" type="button"><i class="refresh-icon ph ph-arrow-clockwise" aria-hidden="true"></i> Refresh</button>
+      </header>
+      <div id="board" class="board">
+        <header class="intro" data-reveal>
+          <div class="intro-art" aria-hidden="true"></div>
+          <div class="intro-copy"><h1>Summary Board</h1><p>Monitor IT team activity.</p></div>
+          <p id="updated" role="status">Loading summary…</p>
+        </header>
+        <section class="panel attention" aria-labelledby="attention-title" data-reveal>
+          <header>
+            <div><h2 id="attention-title">Needs Attention</h2><p>Open issues and upcoming launches. Age starts when first detected.</p></div>
+            <span id="attention-count" class="badge" role="status">Loading</span>
+          </header>
+          <div id="attention-list"><p class="attention-empty">Checking operational data…</p></div>
+          <details id="attention-history" class="attention-history">
+            <summary>Handling history</summary>
+            <div id="attention-history-list" aria-live="polite"></div>
+            <button id="attention-history-more" type="button" hidden>Load more</button>
+          </details>
+        </section>
+        <section aria-labelledby="ops-title">
+          <div class="section-heading" data-reveal><h2 id="ops-title">Ops. &amp; Maintenance</h2></div>
+          <div id="sources" class="sources" aria-busy="true" data-reveal></div>
+          <section class="trends" aria-labelledby="trend-title" data-reveal>
+            <div class="trend-header">
+              <div><h2 id="trend-title">Operational trends</h2><p>Recorded daily · WIB</p></div>
+              <div class="range-buttons" role="group" aria-label="Trend range">
+                <button type="button" data-days="7" aria-pressed="true">7 days</button>
+                <button type="button" data-days="30" aria-pressed="false">30 days</button>
+              </div>
+            </div>
+            <div class="trend-grid" id="operations-trends"></div>
+          </section>
+          <div class="insights">
+            <article class="panel activity" data-reveal>
+              <header><div><h3>Document activity</h3><p>Last 7 days · WIB</p></div><div class="chart-total"><strong id="week-total">—</strong><span>Total activity</span></div></header>
+              <div id="chart" class="chart" aria-label="Daily activity"></div>
+            </article>
+            <article class="panel today" data-reveal>
+              <header><div><h3>Today</h3><p>Activity since 00:00 WIB</p></div></header>
+              <ul id="daily"></ul>
+              <p class="footnote">Label activity is recorded when the print dialog opens.</p>
+            </article>
+          </div>
+          <div class="section-heading module-heading" data-reveal><h3>Operations modules</h3></div>
+          <div id="modules" class="modules" data-reveal></div>
+        </section>
+        <section class="panel organization" aria-labelledby="organization-title" data-reveal>
+          <div class="organization-header">
+            <div class="section-heading"><h2 id="organization-title">IT Organization</h2></div>
+            <button id="organization-add" type="button" disabled><i class="ph ph-plus" aria-hidden="true"></i> Add member</button>
+          </div>
+          <p id="organization-status" role="status"></p>
+          <div id="organization-tree">Loading IT Organization…</div>
+        </section>
+      </div>
+      <section id="workspace" class="workspace" aria-labelledby="current-page" hidden><div id="frame-place"></div></section>
+    </main>
+  </div>
+  <dialog class="panel pic-dialog" id="pic-dialog" aria-labelledby="pic-title">
+    <form id="pic-form">
+      <h2 id="pic-title">Update handling</h2>
+      <p id="pic-problem"></p>
+      <label for="pic-value">Person in charge</label>
+      <select id="pic-value" aria-describedby="pic-role"></select>
+      <p id="pic-role" aria-live="polite"></p>
+      <label for="pic-status">Handling status</label>
+      <select id="pic-status"><option>Open</option><option>In Progress</option><option>Done</option></select>
+      <label for="pic-notes">Follow-up notes</label>
+      <textarea id="pic-notes" rows="4" maxlength="1200"></textarea>
+      <p id="pic-error" role="alert"></p>
+      <div class="pic-actions"><button type="button" id="pic-cancel">Cancel</button><button type="submit" id="pic-save">Save update</button></div>
+    </form>
+  </dialog>
+  <dialog class="panel pic-dialog" id="organization-dialog" aria-labelledby="organization-dialog-title">
+    <form id="organization-form">
+      <h2 id="organization-dialog-title">Add team member</h2>
+      <label for="organization-name">Full name</label>
+      <input id="organization-name" maxlength="120" autocomplete="off" required>
+      <label for="organization-roles">Job titles</label>
+      <textarea id="organization-roles" rows="3" maxlength="968" aria-describedby="organization-roles-help" required></textarea>
+      <p id="organization-roles-help">Enter one job title per line.</p>
+      <label for="organization-manager">Reports to</label>
+      <select id="organization-manager"></select>
+      <p id="organization-error" role="alert"></p>
+      <div class="pic-actions"><button id="organization-cancel" type="button">Cancel</button><button id="organization-save" type="submit">Save member</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

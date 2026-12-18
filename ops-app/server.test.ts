@@ -1,0 +1,328 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { test } from 'node:test';
+import { modules, outletOpeningStatus, outletOperatingStatus, parseOutletDate } from './model.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { formatOutletSource, Records } from './records.ts';
+import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
+import { resolve } from 'node:path';
+import { Operations } from './operations.ts';
+
+test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
+  let monitorHealthy = true;
+  let assetWrite = false;
+  let outletHealthy = false;
+  const mock = createServer(async (req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (url.pathname === '/outlets.csv') {
+      res.writeHead(outletHealthy ? 200 : 503, { 'Content-Type': 'text/csv' });
+      res.end('Outlet,Alamat,Status\nMPO-1,"Jalan, satu",Aktif\nMPO-2,Jalan Dua,Upcoming\nMPO-3,Jalan Tiga,Non Aktif');
+      return;
+    }
+    res.setHeader('Content-Type', 'application/json');
+    if (url.pathname === '/api/data') {
+      const alerts = [{ level: 'warn' }];
+      const data = { ts: Date.now() / 1000, alerts, isp: { a: { state: 'aktif' }, b: { state: 'failover' } } };
+      res.end(JSON.stringify({ data, error: monitorHealthy ? null : 'connection lost', poll: 5 }));
+      return;
+    }
+    if (req.method === 'POST') {
+      let text = '';
+      for await (const chunk of req) text += chunk;
+      const body = JSON.parse(text);
+      assetWrite = body.token === 'fixture-token' && body.action === 'update';
+      res.end(JSON.stringify({ ok: assetWrite }));
+      return;
+    }
+    assert.equal(url.searchParams.get('token'), 'fixture-token');
+    const response = url.searchParams.get('action') === 'sheets'
+      ? { ok: true, sheets: [{ gid: '1' }] }
+      : { ok: true, headers: ['Status'], rows: [{ v: ['rusak'] }, { v: ['Active'] }, { v: [''] }] };
+    res.end(JSON.stringify(response));
+  });
+  mock.listen(0, '127.0.0.1');
+  await once(mock, 'listening');
+  t.after(() => mock.close());
+  const upstream = 'http://127.0.0.1:' + (mock.address() as AddressInfo).port;
+  Object.assign(process.env, {
+    OPS_PORT: '0', OPS_DB: ':memory:', OPS_MONITOR_URL: upstream,
+    OPS_ASSETS_URL: upstream + '/assets', OPS_ASSETS_TOKEN: 'fixture-token', OPS_OUTLET_URL: '',
+    OPS_OUTLET_CSV_URL: upstream + '/outlets.csv',
+  });
+  const { server } = await import('./server.ts');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+  const get = (path: string) => fetch(base + path);
+  const post = (path: string, data: unknown, type = 'application/json') => fetch(base + path, {
+    method: 'POST', headers: { 'Content-Type': type, Origin: base }, body: JSON.stringify(data),
+  });
+  const summary = async () => (await get('/api/summary')).json();
+  await t.test('sumber aktual, arsip, kondisi kosong, dan data monitoring lama', async () => {
+    const first = await summary();
+    assert.equal(first.network.status, 'live');
+    assert.deepEqual(first.network.values, { active: 1, total: 2, alerts: 1 });
+    assert.deepEqual(first.assets.values, { total: 3, attention: 0, withoutStatus: 1, statusSheets: 1 });
+    assert.ok(first.directory.numbers > 0);
+    assert.equal(first.outlets.status, 'offline');
+    assert.equal(first.activity.length, 7);
+    assert.deepEqual(first.activity[6].counts, {});
+    assert.equal(first.attention[0].source, 'Infrastructure');
+    assert.equal(first.trends.length, 30);
+    monitorHealthy = false;
+    const stale = await summary();
+    assert.equal(stale.network.status, 'stale');
+    assert.equal(stale.network.values.active, 1);
+    const issue = first.attention[0];
+    const handling = { id: issue.id, picId: 'iwan-surjadi', status: 'In Progress', notes: 'Checking router', version: issue.version };
+    assert.equal((await post('/api/attention', { ...handling, status: 'Invalid' })).status, 400);
+    assert.equal((await post('/api/attention', { ...handling, picId: 'not-on-the-roster' })).status, 400);
+    assert.equal((await post('/api/attention', handling)).status, 200);
+    const assigned = (await summary()).attention.find(item => item.id === issue.id);
+    assert.equal(assigned.pic, 'Iwan Surjadi');
+    assert.equal(assigned.picId, 'iwan-surjadi');
+    assert.deepEqual(assigned.picRoles, ['IT Department Head', 'IT Developer Section Head']);
+    assert.equal((await post('/api/attention', handling)).status, 409);
+    assert.equal((await post('/api/attention', { ...handling, status: 'Done', version: issue.version + 1 })).status, 200);
+    const archive = await (await get('/api/attention/history')).json();
+    assert.deepEqual(archive.entries.map(({ item }) => [item.id, item.status, item.notes]), [[issue.id, 'Done', handling.notes]]);
+    assert.deepEqual(archive.entries[0].item.picRoles, assigned.picRoles);
+    assert.equal((await summary()).attention.some(item => item.id === issue.id), false);
+  });
+  await t.test('IT Organization can add members and edit reporting lines', async () => {
+    const before = (await summary()).organization;
+    assert.equal(before.members.length, 8);
+    const created = await post('/api/organization', { revision: before.revision, name: 'New IT member', roles: ['Tech Support'], manager: 'chaerul-rachman' });
+    assert.equal(created.status, 200);
+    const { members, revision } = await created.json();
+    const member = members.find(person => person.name === 'New IT member');
+    const change = { id: member.id, revision, name: member.name, roles: ['Dev Ops', 'Tech Support'], manager: 'iwan-surjadi' };
+    assert.equal((await post('/api/organization', { ...change, revision: before.revision })).status, 409);
+    assert.equal((await post('/api/organization', { ...change, manager: member.id })).status, 400);
+    assert.equal((await post('/api/organization', { ...change, id: 'iwan-surjadi', manager: member.id })).status, 400);
+    assert.equal((await post('/api/organization', { ...change, manager: 'no-such-manager' })).status, 400);
+    assert.equal((await post('/api/organization', change)).status, 200);
+    assert.deepEqual((await summary()).organization.members.find(person => person.id === member.id),
+      { id: member.id, name: member.name, roles: change.roles, manager: change.manager });
+  });
+  await t.test('halaman detail, aset statis, dan proxy sumber', async () => {
+    assert.match(await (await get('/')).text(), /Ops\. &amp; Maintenance/);
+    for (const module of modules) {
+      const response = await get('/modul/' + module.id + '/');
+      assert.equal(response.status, 200, module.id);
+      const page = await response.text();
+      assert.match(page, /\/bridge\.js/);
+      if (module.id === 'aset') {
+        assert.match(page, /const API_URL='\/api\/assets'/);
+        assert.match(page, /const TOKEN=''/);
+      }
+    }
+    assert.equal((await get('/static/topology.js')).status, 200);
+    assert.match(await (await get('/ui/xlsx.js')).text(), /xlsx\.js/);
+    assert.equal((await get('/modul/outlet/assets/logo.png')).status, 200);
+    assert.equal((await get('/.env')).status, 404);
+    assert.equal((await get('/Outlet/Phone_Numbers.csv')).status, 404);
+    const update = await post('/api/assets', { action: 'update', token: 'discard' }, 'text/plain');
+    assert.equal(update.status, 200);
+    assert.equal(assetWrite, true);
+  });
+  await t.test('validasi dan deduplikasi aktivitas serta agregat outlet', async () => {
+    const id = crypto.randomUUID();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.equal((await post('/api/activity', { id, kind: 'form_pdf' })).status, 200);
+    }
+    assert.equal((await post('/api/activity', { id, kind: 'unknown' })).status, 400);
+    assert.equal((await post('/api/outlets', { total: 3, active: 1, upcoming: 0, inactive: 1 })).status, 400);
+    assert.equal((await post('/api/outlets', { total: 3, active: 1, upcoming: 1, inactive: 1 })).status, 200);
+    const result = await summary();
+    assert.equal(result.activity[6].counts.form_pdf, 1);
+    assert.equal(result.outlets.values.active, 1);
+    assert.equal(result.outlets.status, 'live');
+  });
+  await t.test('Outlet dapat disinkronkan langsung dari CSV sumber', async () => {
+    outletHealthy = true;
+    const result = await summary();
+    assert.equal(result.outlets.status, 'live');
+    assert.deepEqual(result.outlets.values, { total: 3, active: 1, upcoming: 1, inactive: 1 });
+  });
+});
+
+test('Needs Attention links, ownership, history and outlet inventory use measured data', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const records = new Records(db, ':memory:');
+    records.import([{ gid: 'a', name: 'Router', headers: ['Name', 'Outlet', 'Status'], calc: [false, false, false], readonly: false,
+      rows: [{ row: 2, v: ['Router fixture', 'MPO-001 Test', 'In Repair'] }, { row: 3, v: ['Unlinked', 'Office', 'Active'] },
+        { row: 4, v: ['Missing device', 'Office', 'Lost'] }, { row: 5, v: ['Damaged device', 'Office', 'Broken'] }] }],
+    { info: [['Outlet', 'Alamat', 'Status', 'Opening Date'], ['MPO-001 Test', 'Test Street', 'Upcoming', '20 December 2026']],
+      jam: [['MPO-001 Test', '09:00', '21:00', '09:00', '21:00']], spv: [['1', '', '', 'MPO-001 Test', 'Area lead']], phone: [], pos: [] });
+    const ops = new Operations(db, records);
+    const start = new Date('2026-12-18T09:00:00+07:00');
+    ops.inventory(start);
+    ops.openings(start);
+    const asset = ops.attention().find(item => item.id === 'asset:a:2');
+    assert.equal(asset?.route, '#/aset?gid=a&v=att&row=2');
+    assert.deepEqual(ops.attention().filter(item => item.source === 'Asset Inventory').map(item => item.id), ['asset:a:2']);
+    assert.equal(asset?.status, 'Open');
+    assert.equal(ops.updateAttention('asset:a:2', 'IT Support', 'In Progress', 'Awaiting spare parts', asset?.version), 'saved');
+    assert.equal(ops.updateAttention('asset:a:2', 'Other PIC', 'Done', '', asset?.version), 'conflict');
+    const active = ops.attention().find(item => item.id === 'asset:a:2')!;
+    assert.equal(active.notes, 'Awaiting spare parts');
+    assert.equal(active.status, 'In Progress');
+    assert.equal(ops.updateAttention(active.id, active.pic, 'Done', undefined, active.version), 'saved');
+    ops.inventory(start);
+    assert.equal(ops.attention().some(item => item.id === active.id), false);
+    const archived = ops.history().entries[0];
+    assert.equal(archived.item.pic, 'IT Support');
+    assert.equal(archived.item.notes, 'Awaiting spare parts');
+    assert.equal(archived.item.status, 'Done');
+    assert.equal(archived.automatic, false);
+    assert.equal(ops.updateAttention('invalid', 'IT Support'), 'missing');
+    assert.deepEqual(ops.relatedAssets('001'), [{ gid: 'a', name: 'Router', count: 1 }]);
+    assert.equal(ops.attention().find(item => item.id === 'outlet:opening:001')?.pic, 'Area lead');
+    assert.equal(ops.updateAttention('outlet:opening:001', '', undefined, undefined, undefined, ''), 'saved');
+    ops.openings(start);
+    assert.equal(ops.attention().find(item => item.id === 'outlet:opening:001')?.pic, '');
+    assert.equal(ops.trends(start).at(-1)?.ready, 1);
+    assert.equal(ops.trends(start)[0].assetsPending, null);
+    const seconds = start.getTime() / 1000;
+    ops.network({ ts: seconds, isp: { hypernet: { state: 'aktif' } } }, start);
+    const failover = { from: 'hypernet', to: 'indibiz', status: 'ok', vlans: ['Office'] };
+    for (const offset of [30, 60]) {
+      ops.network({ ts: seconds + offset, isp: { hypernet: { state: 'failover' } }, failover }, new Date(start.getTime() + offset * 1000));
+    }
+    assert.equal(ops.attention().find(item => item.id === 'network:link:hypernet')?.impact, 'Rerouted VLANs: Office');
+    assert.equal(ops.trends(start).at(-1)?.disruptionMinutes, .5);
+    assert.equal(ops.trends(start).at(-1)?.failovers, 1);
+    ops.network(null, start);
+    assert.equal(ops.attention().find(item => item.id === 'network:link:hypernet')?.stale, true);
+    assert.ok(ops.attention().some(item => item.id === 'collector:offline'));
+    const update = { action: 'update', gid: 'a', row: 2, orig: ['Router fixture', 'MPO-001 Test', 'In Repair'], data: ['Router fixture', 'MPO-001 Test', 'In Stock'] };
+    assert.equal(records.assetWrite(update).ok, true);
+    ops.assetWrite(update, start);
+    ops.inventory(start);
+    assert.equal(ops.trends(start).at(-1)?.assetsRepaired, 1);
+    assert.equal(ops.trends(start).at(-1)?.assetsPending, 0);
+    assert.equal(ops.attention().some(item => item.id === 'asset:a:2'), false);
+    assert.equal(records.assetWrite({ ...update, orig: update.data, data: update.orig }).ok, true);
+    const later = new Date(start.getTime() + 180_000);
+    ops.inventory(later);
+    const reopened = ops.attention().find(item => item.id === active.id);
+    assert.equal(reopened?.status, 'Open');
+    assert.equal(reopened?.firstSeen, later.toISOString());
+    assert.equal(reopened?.notes, '');
+    const team = ops.organization.read();
+    const person = team.members.find(member => member.id === 'agung-permana')!;
+    assert.equal(ops.updateAttention(active.id, '', 'In Progress', '', reopened?.version, person.id), 'saved');
+    assert.equal(ops.organization.save({ ...person, revision: team.revision, roles: ['IT Support Lead'] }).status, 200);
+    assert.deepEqual(ops.attention().find(item => item.id === active.id)?.picRoles, ['IT Support Lead']);
+    assert.equal(records.assetWrite(update).ok, true);
+    ops.inventory(new Date(later.getTime() + 60_000));
+    assert.equal(ops.history().entries[0].automatic, true);
+  } finally { db.close(); }
+});
+
+test('Outlet master connects inventory by code and refreshes company and name', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const records = new Records(db, ':memory:');
+    records.import([{ gid: 'a', name: 'Inventory', headers: ['Outlet', 'Nama CV', 'Status'], calc: [false, false, false], readonly: false,
+      rows: [{ row: 2, v: ['MPO-001 Old name', 'Old copy', 'Active'] }, { row: 3, v: ['Main Office', 'Legacy CV', 'Active'] }] }],
+    { info: [['Outlet', 'Alamat', 'Status', 'Nama CV'], ['MPO-001 Original', 'Street', 'Aktif', 'Original CV']],
+      jam: [], spv: [], phone: [], pos: [] });
+    const before = records.assetList('a');
+    assert.deepEqual(before.rows[0].v, ['MPO-001 Original', 'Original CV', 'Active']);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Original', fields: { name: 'MPO-001 Revised', cv: 'Revised CV' } }).ok, true);
+    assert.deepEqual(records.outletMaster()[0], { code: '001', name: 'MPO-001 Revised', company: 'Revised CV', status: 'Aktif' });
+    const after = records.assetList('a');
+    assert.notEqual(before.rev, after.rev);
+    assert.deepEqual(after.rows[0].v, ['MPO-001 Revised', 'Revised CV', 'Active']);
+    assert.equal(records.assetWrite({ action: 'add', gid: 'a', data: ['Fake', 'Revised CV', 'Active'] }).ok, false);
+    assert.equal(records.assetWrite({ action: 'add', gid: 'a', data: ['MPO-001 Revised', '', 'Active'] }).ok, true);
+    assert.deepEqual(records.assetList('a').rows.at(-1)?.v, ['MPO-001 Revised', 'Revised CV', 'Active']);
+    const legacy = after.rows[1];
+    assert.equal(records.assetWrite({ action: 'update', gid: 'a', row: legacy.row, orig: legacy.v, data: ['Main Office', 'Legacy CV', 'Broken'] }).ok, true);
+  } finally { db.close(); }
+});
+
+test('Impor atomik, SQLite sebagai sumber utama dan perubahan tersimpan', async () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    const records = new Records(db, ':memory:');
+    const sheet = { gid: '1', name: 'Inventory', headers: ['Name', 'Password'], calc: [false, false], readonly: false,
+      rows: [{ row: 2, v: ['Fixture', 'fixture-secret'] }] };
+    const outlet = { info: [['Outlet','Alamat','Status'],['MPO-001 Contoh','Jalan','Aktif']],
+      jam: [['Jadwal']], spv: [['Supervisor']], phone: [['Phone']], pos: [['POS']] };
+    assert.throws(() => records.import([sheet, { ...sheet, gid: '2', calc: [false, true] }], outlet));
+    assert.equal(records.ready(), false);
+    assert.deepEqual(records.assetSheets(), []);
+    records.import([sheet], outlet);
+    assert.equal(records.ready(), true);
+    assert.throws(() => records.import([sheet], outlet));
+    assert.doesNotMatch(String(db.prepare('SELECT cells FROM ops_asset_row').get()?.cells), /fixture-secret/);
+    assert.equal(records.assetWrite({ action: 'update', gid: '1', row: 2, orig: ['wrong'], data: ['New',''] }).error, 'conflict');
+    assert.equal(records.assetWrite({ action: 'update', gid: '1', row: 2, orig: sheet.rows[0].v, data: ['New',''] }).ok, true);
+    assert.equal(records.assetWrite({ action: 'add', gid: '1', data: ['Added',''] }).row, 3);
+    assert.equal(records.assetWrite({ action: 'delete', gid: '1', row: 2, orig: ['New',''] }).ok, true);
+    assert.deepEqual(records.assetList('1').rows, [{ row: 3, v: ['Added',''] }]);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Contoh', fields: { status: 'Upcoming' } }).ok, true);
+    assert.equal(records.outlets().get('001')?.status, 'Upcoming');
+    assert.equal(records.outletWrite({ action: 'delete', outlet: 'MPO-001 Contoh', kode: '001' }).ok, true);
+    assert.equal(records.outlets().size, 0);
+    assert.equal(records.outletWrite({ action: 'create', fields: { name: 'MPO-001 Baru', kode: '001', status: 'Aktif' } }).ok, true);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { status: 'Non Aktif' } }).ok, true);
+    assert.equal(records.outlets().get('001')?.name, 'MPO-001 Baru');
+    assert.equal(records.outlets().get('001')?.status, 'Non Aktif');
+    const phone = [['Outlet Code', 'Phone Number', 'Review'], ['001', '8.123456789E10', 'Check'],
+      ['MPO-001', '6281234567890', ''], ['999', '08123456789', '']];
+    assert.equal(records.refreshOutletSource({ ...outlet, phone }), 1);
+    assert.equal(records.outlets().get('001')?.status, 'Non Aktif');
+    assert.deepEqual(summarizePhoneDirectory(records.outletData().source.phone, new Set(records.outlets().keys())),
+      { numbers: 1, outlets: 1, review: 1 });
+    const formatted = formatOutletSource({ ...outlet,
+      info: [['Outlet', 'Alamat', 'Status', 'Telepon', 'Kode Pos'], ['MPO-001 Contoh', 'Jalan', 'Aktif', '8.123456789E10', '10330.0']], phone });
+    assert.equal(formatted.phone[1][1], '081234567890');
+    assert.equal(formatted.phone[2][1], '081234567890');
+    assert.equal(formatted.info[1][3], '081234567890');
+    assert.equal(formatted.info[1][4], '10330');
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { pos: '10330.0' } }).ok, false);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { pos: '[object Object]' } }).ok, false);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { pos: '01234' } }).ok, true);
+    assert.equal(records.outletData().changes.find(row => row.code === '001')?.fields.pos, '01234');
+    const contacts = {
+      phones: [{ num: '0812-5555-1234', provider: 'XL', type: 'platform', tags: ['GoFood', 'GrabFood'], review: false }],
+      logins: [{ user: 'test-cashier', pass: 'test-pos-pass', pin: '0042', emp: 'Cashier', role: 'Operator' }],
+    };
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: contacts }).ok, true);
+    assert.equal(records.outletData().changes[0].fields.phones?.[0].num, '081255551234');
+    assert.equal(records.outletData().changes[0].fields.logins?.[0].pin, '0042');
+    assert.doesNotMatch(String(db.prepare('SELECT fields FROM ops_outlet_change').get()?.fields), /test-pos-pass/);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { logins: [{ user: '' }] } }).ok, false);
+    const managedDirectory = () => summarizePhoneDirectory(phone, new Set(records.outlets().keys()), records.outletData().changes);
+    assert.deepEqual(managedDirectory(), { numbers: 1, outlets: 1, review: 0 });
+    assert.equal(records.outletWrite({ action: 'create', fields: { kode: '002', name: 'MPO-002 Baru', status: 'Aktif',
+      phones: [{ ...contacts.phones[0], num: '081255551235', type: 'CCTV', tags: [] }], logins: contacts.logins } }).ok, true);
+    assert.equal(managedDirectory()?.numbers, 2);
+    assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { phones: [], logins: [] } }).ok, true);
+    assert.equal(managedDirectory()?.numbers, 1);
+    assert.deepEqual(records.outletData().changes.find(row => row.code === '001')?.fields.logins, []);
+    assert.throws(() => records.refreshOutletSource({ ...outlet, info: [outlet.info[0]] }));
+    assert.deepEqual(records.outletData().source.phone, phone);
+    const root = resolve(import.meta.dirname, '..');
+    const page = await legacyPage(root, 'outlet', true);
+    assert.match(page, /const apiUrl=\(\)=>"\/api\/outlet-records"/);
+    assert.match(page, /const \{source,changes\}=await response\.json\(\)/);
+    assert.doesNotMatch(page, /docs\.google\.com|script\.google\.com/);
+    assert.equal(outletOpeningStatus('Upcoming', parseOutletDate('18 Desember 2026'), '2026-12-17'), 'Upcoming');
+    assert.equal(outletOpeningStatus('Upcoming', '2026-12-18', '2026-12-18'), 'New Opening');
+    assert.equal(outletOpeningStatus('Aktif', '2026-12-18', '2026-12-31'), 'New Opening');
+    assert.equal(outletOpeningStatus('Upcoming', '2026-12-18', '2027-01-01'), 'Aktif');
+    assert.equal(outletOpeningStatus('Non Aktif', '2026-12-18', '2026-12-19'), 'Non Aktif');
+    assert.equal(outletOperatingStatus('Upcoming', '2026-12-18', '2026-12-18'), 'Aktif');
+    assert.equal(outletOperatingStatus('Upcoming', '2026-12-18', '2026-12-17'), 'Upcoming');
+    assert.equal(outletOperatingStatus('Upcoming', '', '2026-12-18'), 'Upcoming');
+    assert.equal(outletOperatingStatus('Non Aktif', '2026-12-18', '2026-12-18'), 'Non Aktif');
+  } finally { db.close(); }
+});

@@ -1,0 +1,36 @@
+# Orins IT
+
+Portal TypeScript untuk Dept Head, Div Head, dan tim IT. Summary Board menempatkan enam modul di bagian **Ops. & Maintenance**. Buka kartu atau pilih modul dari menu untuk melihat detail dan memakai fungsi yang sudah ada.
+
+## Jalankan di Windows
+
+Butuh Node.js 24.12 atau lebih baru. Jalankan dari folder portal.
+
+```powershell
+cd ops-app
+Copy-Item .env.example .env
+npm.cmd ci
+npm.cmd start
+```
+
+Buka [http://127.0.0.1:3000](http://127.0.0.1:3000). Aplikasi dapat langsung menampilkan ringkasan CSV dan mulai mencatat aktivitas. Jika port terpakai, ganti `OPS_PORT` di `.env`.
+
+| Sumber | Cara menghubungkan | Isi ringkasan |
+| --- | --- | --- |
+| Infrastruktur | Untuk collector lokal, isi `OPS_MONITOR_URL=http://127.0.0.1:8080` dan jalankan `npm.cmd start`. Portal menyalakan collector jika port masih kosong dan mencoba lagi jika collector berhenti. Jika collector lokal dikelola terpisah, isi `OPS_AUTOSTART_COLLECTOR=0` dan jalankan `npm.cmd run collector` secara manual atau melalui service. Untuk host lain, ikuti panduan `Collector-Standalone.md` di folder Infrastruktur. | Jalur internet berstatus aktif dan jumlah peringatan router dari collector. |
+| Data Aset | Setelah impor, portal membaca dan menyimpan perubahan di SQLite. | Jumlah aset dan baris berstatus rusak, hilang, atau dalam servis pada kategori dengan kolom Status. |
+| Outlet | Setelah impor, portal membaca direktori, jadwal, supervisor, nomor, dan data POS dari SQLite. Gunakan menu Outlet untuk mengubah data outlet. | Outlet aktif, upcoming, dan total dari SQLite. |
+| Direktori telekomunikasi | Portal membaca nomor dari SQLite setelah impor. CSV lokal dipakai sebagai arsip saat database belum berisi direktori. | Nomor unik, cakupan outlet, dan entri yang ditandai cek. |
+| Permintaan Nomor, Generator Tagihan, Label Aset | Pakai fungsi ekspor dan cetak dari modul di portal. | Ekspor PDF form, ekspor PDF/XLSX tagihan, dan pembukaan dialog cetak label. Aktivitas dihitung sejak portal digunakan, dengan periode WIB. |
+
+Board menyimpan data master hasil impor, agregat, dan kejadian aktivitas di `data/ops.sqlite`. Nilai baris aset dan rincian outlet dienkripsi dengan kunci lokal `data/ops.sqlite.key`. Dokumen dan isi formulir aktivitas tetap di masing-masing modul. Fitur modul yang memakai CDN tetap memerlukan akses ke CDN tersebut.
+
+Untuk pindah server, pulihkan cadangan SQLite bersama kuncinya. Jika mulai dari database kosong, atur sumber impor di `.env` dengan `OPS_ASSETS_URL` dan `OPS_OUTLET_URL`, jalankan portal, lalu jalankan `npm.cmd run import-data` satu kali dari folder `ops-app`. Gunakan portal untuk perubahan selanjutnya.
+
+SQLite cocok untuk satu instance portal internal. Jalankan server pada satu host dan letakkan reverse proxy internal dengan HTTPS dan autentikasi organisasi di depannya agar pimpinan dapat mengakses URL yang sama. Aplikasi mendengarkan di loopback dan tidak menyediakan login bawaan. Jika pimpinan hanya diberi akses board, izinkan `/`, `/style.css`, `/client.js`, `/animation.js`, `/model.js`, `/module-theme.css`, `/brand.png`, `/static/favicon.png`, aset `/ui/*`, `GET /api/summary`, dan `GET /api/attention/history`. Atur izin `POST /api/attention` untuk pengguna yang boleh mengubah PIC, status, dan catatan. Formulir yang memakai master outlet perlu akses `GET /api/outlet-master` dan `/bridge.js`. Pertahankan header Host asli untuk akses modul dan API tulis. Cadangkan SQLite melalui mekanisme backup SQLite, atau saat server berhenti.
+
+Needs Attention menyimpan waktu pertama masalah terdeteksi oleh portal. Riwayat operasional mulai terisi saat fitur berjalan. Durasi gangguan dihitung dari sampel collector yang berurutan, dan hari tanpa sampel ditandai sebagai data belum tersedia.
+
+Artefak HTML dan collector asli tetap dipakai untuk fungsi detail, termasuk impor, ekspor, dan cetak. Portal menyajikan modul tersebut dari satu alamat dan menghubungkannya ke Summary Board. Sumber operasional masing-masing modul tetap mengikuti konfigurasi di atas.
+
+Jalankan `npm test` dari folder portal untuk menguji API, agregasi, proxy, dan penyajian keenam modul dengan sumber simulasi.
