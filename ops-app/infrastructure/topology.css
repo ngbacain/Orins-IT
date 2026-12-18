@@ -1,0 +1,141 @@
+/* Panel topologi (desain Topologi Jaringan). Semua class berawalan t2- supaya tidak bentrok dengan style.css. */
+.topo2{--ink:#2A1745;--ink2:#4A3A63;--ink3:#6B5A82;--hair:rgba(91,51,138,.2);--c1:#12A4D0;--c2:#7B55D8;--c3:#E0309C;--amber:#E0A100;--ok:#14A06A;
+  --fd:"Sora",var(--font);--fm:"JetBrains Mono",ui-monospace,SFMono-Regular,Consolas,monospace;
+  position:relative;color:var(--ink);font-family:var(--fd)}
+.topo2 *{box-sizing:border-box}
+.t2s-ok{--st:#3fe0a0}.t2s-warn{--st:#ffc94a}.t2s-crit{--st:#ff5470}.t2s-na{--st:#8a82ad}
+
+/* kontrol */
+.t2-ctrl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.t2-leg{display:flex;flex-wrap:wrap;gap:6px 16px;font:400 11.5px var(--fm);color:var(--ink2)}
+.t2-leg span{display:inline-flex;align-items:center;gap:7px}.t2-leg i{width:8px;height:8px;border-radius:50%}
+.t2-btns{display:flex;gap:8px;flex-wrap:wrap}
+.t2-btn{font:500 12px var(--fm);color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--hair);border-radius:99px;padding:7px 14px;cursor:pointer}
+.t2-btn:hover{background:rgba(255,255,255,.15)}.t2-btn:focus-visible{outline:2px solid var(--c1);outline-offset:2px}
+.t2-note{margin:6px 4px 2px;font:400 11px var(--fm);color:var(--ink3)}
+
+/* panggung */
+.t2-view{overflow-x:auto;overflow-y:hidden}
+.t2-holder{position:relative;margin:0 auto}
+.t2-stage{position:absolute;left:0;top:0;transform-origin:0 0}
+.t2-stage>*{position:absolute}
+.t2-lines{left:0;top:0;z-index:1;overflow:visible;pointer-events:none}
+.t2-panel{z-index:0;border-radius:28px;border:1px solid var(--hair);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012))}
+.t2-plabel{position:absolute;left:20px;top:15px;font:500 11px var(--fm);letter-spacing:.2em;text-transform:uppercase;color:var(--ink2)}
+.t2-pcount{position:absolute;right:18px;top:11px;font:500 11px var(--fm);color:var(--ink);background:rgba(255,255,255,.1);border-radius:99px;padding:3px 10px}
+
+/* kartu kaca (tanpa backdrop-filter: ringan untuk PC lemah) */
+.t2-g{z-index:2;position:absolute;border-radius:22px;border:1px solid rgba(255,255,255,.18);background:linear-gradient(150deg,rgba(255,255,255,.13),rgba(255,255,255,.04));
+  box-shadow:0 24px 50px -24px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.2);overflow:hidden;white-space:nowrap;--g:var(--c2)}
+.t2-g::before{content:"";position:absolute;inset:0;background:radial-gradient(110% 100% at 0% 0%,var(--g),transparent 62%);opacity:.3;pointer-events:none}
+.t2-g::after{content:"";position:absolute;left:12%;right:12%;top:0;height:1px;background:linear-gradient(90deg,transparent,var(--g),transparent);opacity:.9}
+.t2-g>*{position:relative}
+.t2-kd{font:500 10px var(--fm);letter-spacing:.17em;text-transform:uppercase;color:var(--g)}
+.t2-st{position:absolute!important;width:8px;height:8px;border-radius:50%;background:var(--st,var(--ok))}
+.t2-st::after{content:"";position:absolute;inset:0;border-radius:50%;border:1.5px solid var(--st,var(--ok));animation:t2ring 2.4s ease-out infinite}
+@keyframes t2ring{0%{transform:scale(1);opacity:.9}100%{transform:scale(3.2);opacity:0}}
+.t2-pill{position:absolute!important;display:inline-flex;align-items:center;gap:8px;font:500 11.5px var(--fm);color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--st,var(--ok));border-radius:999px;padding:4px 11px 4px 10px}
+.t2-pill .t2-st{position:relative!important}
+
+/* kartu ISP */
+.t2-isp{width:410px;height:136px;top:90px;padding:22px 26px;--g:var(--amber);transition:top .65s cubic-bezier(.2,.8,.2,1),height .65s cubic-bezier(.2,.8,.2,1)}
+.t2-ipshow .t2-isp{top:28px;height:198px}
+.t2-isp .t2-kd{position:absolute;left:26px;top:26px}
+.t2-isp .t2-pill{right:22px;top:18px}
+.t2-isp .t2-nm{position:absolute;left:26px;top:44px;font-size:34px;font-weight:600;letter-spacing:-.03em}
+.t2-spd{position:absolute;right:26px;top:58px;font:500 17px var(--fm);color:var(--c1)}
+.t2-kv{position:absolute;left:26px;font:400 12px var(--fm);line-height:1}
+.t2-kv .k{color:var(--ink3);margin-right:8px}.t2-kv .v{color:var(--ink)}
+.t2-fix{top:96px;transition:top .65s cubic-bezier(.2,.8,.2,1)}
+.t2-ipshow .t2-fix{top:var(--to)}
+.t2-sec{opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .3s ease,transform .3s ease,visibility 0s .3s}
+.t2-ipshow .t2-sec{opacity:1;visibility:visible;transform:none;transition:opacity .45s ease .2s,transform .45s ease .2s,visibility 0s}
+.t2-gl{position:absolute;right:18px;bottom:6px;width:46px;height:48px;transition:width .65s cubic-bezier(.2,.8,.2,1),height .65s cubic-bezier(.2,.8,.2,1)}
+.t2-ipshow .t2-gl{width:92px;height:96px}
+.t2-float{animation:t2float 4.4s ease-in-out infinite}
+@keyframes t2float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+
+/* router dan core */
+.t2-rt{width:360px;height:88px;--g:var(--c3)}
+.t2-core{width:448px;height:107px;--g:var(--c2)}
+.t2-hw .t2-ic{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:100px;height:84px}
+.t2-hw .t2-kd{position:absolute;left:123px;top:15px}
+.t2-hw .t2-nm{position:absolute;left:123px;font-weight:600;letter-spacing:-.02em}
+.t2-rt .t2-nm{top:33px;font-size:18px}.t2-core .t2-nm{top:37px;font-size:19px}
+.t2-stt{position:absolute;left:123px;font:400 12px var(--fm);color:var(--ink2);display:flex;align-items:center;gap:10px}
+.t2-rt .t2-stt{top:63px}.t2-core .t2-stt{top:82px}
+.t2-ipx{position:absolute;left:123px;top:62px;font:400 11.5px var(--fm);color:var(--ink2);opacity:.4;transition:opacity .25s}
+.t2-core:hover .t2-ipx,.t2-core:focus-visible .t2-ipx,.t2-ipshow .t2-ipx{opacity:1}
+.t2-hw .t2-st{right:18px;top:16px}
+.t2-bar{width:90px;height:4px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;display:inline-block}
+.t2-bar i{display:block;height:100%;width:var(--w);border-radius:4px;background:linear-gradient(90deg,var(--c1),var(--c3));transition:width 1s ease}
+.t2-leds{position:absolute!important;right:16px;bottom:14px;display:grid;grid-template-columns:repeat(13,7px);gap:3px}
+.t2-leds i{height:7px;border-radius:2px;background:rgba(255,255,255,.14)}
+.t2-leds i.on{background:var(--ok);box-shadow:0 0 6px rgba(63,224,160,.7)}
+
+/* perangkat */
+.t2-dev{width:155px;height:200px;text-align:center;padding:8px 6px;transition:border-color .2s,box-shadow .2s}
+.t2-dev:hover,.t2-dev:focus-visible{border-color:var(--g);box-shadow:0 24px 50px -24px rgba(0,0,0,.7),0 0 30px -6px var(--g),inset 0 1px 0 rgba(255,255,255,.2)}
+.t2-dev:focus-visible{outline:2px solid var(--g);outline-offset:3px}
+.t2-dev .t2-st{left:13px;top:13px}
+.t2-dev .t2-ic{display:block;margin:0 auto 2px;width:82px;height:72px}
+.t2-dev .t2-nm{font-size:14px;font-weight:600;letter-spacing:-.015em;margin-top:3px}
+.t2-sb{font-size:11.5px;color:var(--ink2);margin-top:3px;min-height:15px}
+.t2-ipv{font:400 11.5px var(--fm);color:var(--ink);margin-top:3px;min-height:15px;opacity:.4;transition:opacity .25s}
+.t2-dev:hover .t2-ipv,.t2-dev:focus-visible .t2-ipv,.t2-ipshow .t2-ipv{opacity:1}
+.t2-pt{font:400 11px var(--fm);color:var(--ink3);margin-top:2px;min-height:14px}
+.t2-chip{display:inline-block;margin-top:4px;max-width:142px;overflow:hidden;text-overflow:ellipsis;font:500 11px var(--fm);color:var(--ink);background:rgba(255,255,255,.1);border-radius:999px;padding:3px 10px}
+.t2s-crit.t2-dev{border-style:dashed;border-color:rgba(255,84,112,.75)}
+.t2s-crit .t2-chip{color:#ff9db0}
+.t2-trunk{z-index:2;font:400 11.5px var(--fm);color:var(--ink2);background:rgba(255,255,255,.07);border:1px solid var(--hair);border-radius:999px;padding:5px 13px;white-space:nowrap}
+
+/* kabel dan paket */
+.t2-wire{fill:none;stroke:url(#t2gLine);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:opacity .5s}
+.t2-wire.glow{stroke-width:8;opacity:.22;filter:blur(5px)}
+.t2-wire.thin{stroke-width:1.5;opacity:.75}
+.t2-wire.off{opacity:.18}.t2-wire.glow.off{opacity:.04}
+.t2-pkg.off{display:none}
+.t2-node{fill:#0c0a1c;stroke:var(--c1);stroke-width:2}
+.t2-pk-d,.t2-pk-u{fill:#fff;stroke-opacity:.5;stroke-width:3}
+.t2-pk-d{stroke:var(--c1)}.t2-pk-u{stroke:var(--c3)}
+.t2-wf{fill:none;stroke:var(--c1);stroke-width:2.4;stroke-linecap:round;animation:t2wf 2s ease-in-out infinite;opacity:.25}
+.t2-wf.b{animation-delay:.25s}.t2-wf.c{animation-delay:.5s}
+@keyframes t2wf{0%,100%{opacity:.15}35%{opacity:1}70%{opacity:.15}}
+
+/* intro: berjalan sekali saat panel pertama terlihat; tanpa kelas .play semuanya tampil penuh */
+.topo2.t2-pre .t2-rise,.topo2.t2-pre .t2-fade{opacity:0}
+.topo2.t2-pre .t2-draw{stroke-dasharray:1;stroke-dashoffset:1}
+.topo2.play .t2-rise{animation:t2rise .95s cubic-bezier(.16,.84,.3,1) var(--t,0s) both}
+@keyframes t2rise{from{opacity:0;transform:translateY(30px) scale(.95)}to{opacity:1;transform:none}}
+.topo2.play .t2-draw{stroke-dasharray:1;stroke-dashoffset:1;animation:t2draw var(--dur,.9s) cubic-bezier(.5,.1,.3,1) var(--t,0s) forwards}
+@keyframes t2draw{to{stroke-dashoffset:0}}
+.topo2.play .t2-fade{animation:t2fade .6s ease var(--t,0s) both}
+@keyframes t2fade{from{opacity:0}to{opacity:1}}
+.t2-paused *,.t2-paused *::before,.t2-paused *::after{animation-play-state:paused!important}
+
+/* mode "Animation: off" milik dashboard (default) dan reduced-motion: kabel tetap tampil, paket disembunyikan */
+body.calm .topo2 .t2-draw{stroke-dasharray:none!important;stroke-dashoffset:0!important}
+body.calm .topo2 .t2-pkg{display:none}
+body.calm .topo2 .t2-wf{opacity:.8}
+@media (prefers-reduced-motion:reduce){
+  .topo2 .t2-draw{stroke-dasharray:none!important;stroke-dashoffset:0!important}
+  .topo2 .t2-pkg{display:none}.topo2 .t2-wf{opacity:.8}.topo2 *{animation:none!important;transition:none!important}
+}
+
+/* ---- tema terang: menyatu dengan section lain (tanpa kotak gelap dan padding tambahan) ---- */
+.t2-g{background:linear-gradient(150deg,rgba(255,255,255,.85),rgba(255,255,255,.45));border-color:rgba(255,255,255,.95);
+  box-shadow:0 14px 30px -16px rgba(91,51,138,.45),inset 0 1px 0 #fff}
+.t2-g::before{opacity:.2}
+.t2-kd{color:color-mix(in srgb,var(--g) 55%,#2A1745)}
+.t2-panel{background:rgba(255,255,255,.35);border-color:rgba(255,255,255,.9)}
+.t2-pcount{background:rgba(91,51,138,.1)}
+.t2-btn{background:rgba(255,255,255,.6)}.t2-btn:hover{background:rgba(255,255,255,.95)}
+.t2-pill{background:rgba(255,255,255,.7)}
+.t2-bar{background:rgba(91,51,138,.15)}.t2-leds i{background:rgba(91,51,138,.18)}
+.t2-chip{background:rgba(91,51,138,.09)}.t2s-crit .t2-chip{color:#C0182E}
+.t2-trunk{background:rgba(255,255,255,.65)}
+.t2-spd{color:#0C86AB}
+.t2-dev:hover,.t2-dev:focus-visible{box-shadow:0 14px 30px -16px rgba(91,51,138,.5),0 0 24px -6px var(--g),inset 0 1px 0 #fff}
+.t2-node{fill:#fff;stroke:var(--c2)}
+.t2-pk-d{fill:var(--c1)}.t2-pk-u{fill:var(--c3)}
+.t2-pk-d,.t2-pk-u{stroke:#fff;stroke-opacity:1;stroke-width:1.5}

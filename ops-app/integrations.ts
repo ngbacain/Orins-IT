@@ -4,7 +4,7 @@ import { formatOutletPhone, outletCode } from './records.ts';
 import type { OutletChange } from './records.ts';
 
 export const files: Record<string, string> = {
-  infrastruktur: 'OrinsCorp Infrastructure/static/index.html',
+  infrastruktur: 'ops-app/infrastructure/index.html',
   aset: 'Asset Data.html',
   outlet: 'Outlet/Outlet.html',
   telekomunikasi: 'Form Permintaan Nomor Telekomunikasi.html',

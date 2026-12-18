@@ -133,7 +133,12 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
         assert.match(page, /const TOKEN=''/);
       }
     }
-    assert.equal((await get('/static/topology.js')).status, 200);
+    for (const name of ['app.js', 'favicon.png', 'logo.png', 'manifest.json', 'motion.js', 'overview.css', 'overview.js', 'style.css', 'topology.css', 'topology.js']) {
+      assert.equal((await get(`/static/${name}`)).status, 200, name);
+    }
+    const topology = await (await get('/static/topology.js')).text();
+    assert.doesNotMatch(topology, /\b(?:\d{1,3}\.){3}\d{1,3}\b/);
+    assert.equal((await get('/brand.png')).headers.get('content-type'), 'image/png');
     assert.match(await (await get('/ui/xlsx.js')).text(), /xlsx\.js/);
     assert.equal((await get('/modul/outlet/assets/logo.png')).status, 200);
     assert.equal((await get('/.env')).status, 404);

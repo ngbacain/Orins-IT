@@ -1,0 +1,12 @@
+{
+  "name": "Orins Corp Infrastructure",
+  "short_name": "Orins Infra",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#4C2A78",
+  "theme_color": "#4C2A78",
+  "icons": [
+    {"src": "/static/favicon.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/static/logo.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

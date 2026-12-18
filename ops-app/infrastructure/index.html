@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#4C2A78">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Orins Infra">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/favicon.png">
+<title>Orins Corp Infrastructure</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Sora:wght@400;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/topology.css">
+<link rel="stylesheet" href="/static/overview.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><radialGradient id="t2gGlobe" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#9af3ff"/><stop offset=".55" stop-color="#6a4bd8"/><stop offset="1" stop-color="#241466"/></radialGradient><clipPath id="t2clipGlobe"><circle r="29"/></clipPath></defs></svg>
+
+<div class="fnav-wrap">
+  <nav class="fnav" id="fnav" aria-label="Dashboard sections">
+    <ul id="fnavList"><span class="fnav-ind" id="fnavInd"></span></ul>
+    <span class="fnav-bar"></span>
+  </nav>
+</div>
+<div class="hero">
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <img class="logo" alt="Orins Martabak Pizza" src="/static/logo.png">
+        <div>
+          <h1 id="ident">Orins Corp Infrastructure</h1>
+          <p class="meta" id="meta">Connecting…</p>
+        </div>
+      </div>
+      <div class="right">
+        <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">Waiting for data</span></div>
+        <button id="calmBtn" type="button" aria-pressed="false">Animation: on</button>
+        <button id="tvBtn" type="button" aria-pressed="false">TV mode</button>
+        <button id="fsBtn" type="button">Full screen</button>
+      </div>
+    </div>
+        <div class="ovstrip">
+      <div class="ovs-r1">
+        <div class="alerts" id="alerts"></div>
+        <div class="ovs-m" id="kpis"></div>
+      </div>
+      <div class="ovs-r2">
+        <div class="tev chk" id="topoChk"></div>
+        <div class="tev" id="topoEv"></div>
+      </div>
+    </div>
+    <div class="errnote" id="jsErr" style="color:#FFC25C"></div>
+    <div id="topoAlert" class="tbanner"></div>
+    <div id="ov" class="topo2" role="group" aria-label="Internet paths and the VLANs using them"></div>
+    <div id="topoM"></div>
+  </div>
+</div>
+
+<main class="wrap">
+  <section>
+    <h2>Device topology <small>ISPs, router, switches and access points</small></h2>
+    <div id="phys"></div>
+	<details class="physdoc" id="physDoc"></details>
+	<ul class="mtree" id="physM"></ul>
+  </section>
+
+  <section class="tvkeep">
+    <h2>Internet traffic <small id="chartSpan"></small></h2>
+    <div class="charts">
+      <figure class="chart" id="chHyp"></figure>
+      <figure class="chart" id="chInd"></figure>
+    </div>
+  </section>
+
+  <section class="tvkeep">
+    <h2>Connection quality <small>latency, packet loss and jitter, measured from the router</small></h2>
+    <div id="quality"><p class="empty">Measuring… (first result in about 15 s)</p></div>
+  </section>
+
+  <section class="tvkeep">
+    <h2>Usage per VLAN <small>current rate, from queue tree</small></h2>
+        <div class="tablewrap">
+      <table class="vt">
+        <thead><tr><th>VLAN</th><th class="r">Clients</th><th>Path</th><th>Download</th><th>Upload</th></tr></thead>
+        <tbody id="vlanBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="tvkeep">
+    <h2>Top bandwidth users <small id="talkMeta">internet traffic per device, all VLANs</small></h2>
+    <div id="talkers"><p class="empty">Loading…</p></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Router</h2>
+      <div id="sys"></div>
+      <div id="sysErr"></div>
+    </section>
+    <section>
+      <h2>VPN WireGuard</h2>
+      <ul class="list" id="vpn"></ul>
+    </section>
+  </div>
+
+  <section>
+    <h2>WiFi (Omada) <small id="wifiMeta"></small></h2>
+    <div id="wifi"><p class="empty">Omada is not configured.</p></div>
+  </section>
+
+  <section>
+    <h2>Switch MikroTik <small id="swMeta"></small></h2>
+    <div id="swBody"><p class="empty">Switch is not configured.</p></div>
+  </section>
+
+  <section>
+    <h2>HPE Switch <small id="hpeMeta"></small></h2>
+    <div id="hpeBody"><p class="empty">HPE switch is not configured.</p></div>
+  </section>
+
+  <section>
+    <h2>Synology NAS <small id="nasMeta"></small></h2>
+    <div id="nasBody"><p class="empty">NAS is not configured.</p></div>
+  </section>
+
+  <div class="grid2">
+    <section>
+      <h2>Security <small>currently blocked addresses</small></h2>
+      <dl id="secCounts"></dl>
+      <ul class="list" id="secRecent" style="margin-top:12px"></ul>
+    </section>
+    <section>
+      <h2>Important log <small>warnings, errors, failover, login</small></h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+<div id="vpop" hidden data-lenis-prevent></div>
+<div id="notif" hidden data-lenis-prevent></div>
+
+<script src="/static/topology.js"></script>
+<script src="/static/overview.js"></script>
+<script src="/static/app.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
+
+<script type="module" src="/static/motion.js"></script>
+
+</body>
+</html>

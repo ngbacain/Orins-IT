@@ -408,8 +408,8 @@ export const server = createServer(async (req, res) => {
       const id = /^\/modul\/([a-z]+)\/$/.exec(path)?.[1];
       if (id && Object.hasOwn(files, id)) return respond(res, 200, await legacyPage(root, id, records.ready()), htmlType);
       const file = /^\/static\/([a-z]+\.(?:css|js|png|json))$/.exec(path)?.[1];
-      if (file) return respond(res, 200, await readFile(join(root, 'OrinsCorp Infrastructure/static', file)), staticTypes[extname(file)]);
-      if (path === '/brand.png') return respond(res, 200, await readFile(join(root, 'OrinsCorp Infrastructure/static/logo.png')), 'image/png');
+      if (file) return respond(res, 200, await readFile(join(app, 'infrastructure', file)), staticTypes[extname(file)]);
+      if (path === '/brand.png') return respond(res, 200, await readFile(join(app, 'infrastructure', 'logo.png')), 'image/png');
       if (path === '/modul/outlet/logo.png' || path === '/modul/outlet/assets/logo.png') {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
