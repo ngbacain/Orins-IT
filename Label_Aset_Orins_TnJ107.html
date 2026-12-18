@@ -114,7 +114,8 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(91
   .slot.blank,.slot.skipped{outline:none!important;background:none!important}
   .guides .slot{outline:.15mm dotted #999!important}
 }
-@media (max-width:900px){.app{grid-template-columns:1fr}.side{position:static;max-height:none}}
+@media screen and (max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.side{position:static;max-height:none;min-width:0}.main{min-width:0;padding-inline:14px}}
+@media screen and (max-width:480px){.side{padding-inline:14px}.row2{grid-template-columns:repeat(2,minmax(0,1fr))}.row3,.types{grid-template-columns:repeat(3,minmax(0,1fr))}.side input,.side select{min-width:0}.item .acts{flex-wrap:wrap}}
 </style>
 <style id="pagecss">@page{size:210mm 297mm;margin:0}</style>
 </head>
@@ -278,7 +279,13 @@ function fit(root){
 
 /* ----- sheets ----- */
 function expand(){var out=[];state.items.forEach(function(it){var q=Math.max(1,Math.min(60,parseInt(it.qty,10)||1));for(var i=0;i<q;i++)out.push(it)});return out}
-function autoZoom(){var w=document.querySelector('.main').clientWidth-56,pw=curPaper().pw*96/25.4;var z=Math.max(1,Math.min(2.4,w/pw));document.documentElement.style.setProperty('--z',z.toFixed(3))}
+function autoZoom(){
+  var preview=document.querySelector('.main'),style=getComputedStyle(preview);
+  var available=preview.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+  if(available<=0)return;
+  var paper=curPaper().pw*96/25.4,zoom=Math.min(2.4,available/paper);
+  document.documentElement.style.setProperty('--z',String(Math.floor(zoom*1000)/1000));
+}
 function render(){
   autoZoom();var seq=expand(),start=state.start,total=seq.length;
   var pages=Math.max(1,Math.ceil((start-1+total)/30));

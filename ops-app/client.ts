@@ -128,6 +128,9 @@ function setMenuOpen(open: boolean) {
   nav.classList.toggle('open', open);
 }
 menu.addEventListener('click', () => setMenuOpen(!nav.classList.contains('open')));
+document.addEventListener('pointerdown', event => {
+  if (nav.classList.contains('open') && event.target instanceof Node && !menu.closest('.sidebar')?.contains(event.target)) setMenuOpen(false);
+});
 menu.closest('.sidebar')?.addEventListener('keydown', event => {
   if (!(event instanceof KeyboardEvent) || event.key !== 'Escape' || !nav.classList.contains('open')) return;
   setMenuOpen(false);
