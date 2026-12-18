@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const target = /^(?:https:\/\/github\.com\/ngbacain\/Orins-IT(?:\.git)?\/?|git@github\.com:ngbacain\/Orins-IT(?:\.git)?)$/i;
 const rootFiles = new Set([
-  'README.md', 'AGENTS.md', '.gitignore', 'Upload ke GitHub.cmd',
+  'README.md', 'AGENTS.md', '.gitignore', 'Upload ke GitHub.cmd', 'Tarik dari GitHub.cmd',
   'Asset Data.html', 'Form Permintaan Nomor Telekomunikasi.html', 'Generator Tagihan.html',
   'Label_Aset_Orins_TnJ107.html', 'Orins.png', 'color palete orins.jpeg',
 ]);

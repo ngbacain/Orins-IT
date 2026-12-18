@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -8,11 +9,14 @@ import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
 import { superviseCollector } from './collector.ts';
+import { managedCollectorUrl, runtimeId } from './windows-runtime.mjs';
 import { assetAttentionStatus, Operations } from './operations.ts';
 import { handlingStatuses, outletOpeningStatus, parseOutletDate } from './model.ts';
 import type { EventId, Source, Status, Summary } from './model.ts';
 
 const app = import.meta.dirname;
+const managed = process.argv.includes('--managed-windows');
+const health = { checkout: runtimeId(app), boot: randomUUID(), managed };
 const root = resolve(app, '..');
 const database = process.env.OPS_DB || join(app, 'data', 'ops.sqlite');
 if (database !== ':memory:') mkdirSync(resolve(database, '..'), { recursive: true });
@@ -41,7 +45,7 @@ const model = stripTypeScriptTypes(readFileSync(join(app, 'model.ts'), 'utf8'));
 const directory = phoneDirectory(root).catch(() => null);
 const assetsUrl = process.env.OPS_ASSETS_URL;
 const assetsToken = process.env.OPS_ASSETS_TOKEN ?? '';
-const monitorUrl = process.env.OPS_MONITOR_URL;
+const monitorUrl = managed ? managedCollectorUrl(process.env.OPS_MONITOR_URL) : process.env.OPS_MONITOR_URL;
 const outletUrl = process.env.OPS_OUTLET_URL;
 const outletCsvUrls = process.env.OPS_OUTLET_CSV_URL ? [process.env.OPS_OUTLET_CSV_URL] : [];
 const events: readonly EventId[] = ['form_pdf', 'billing_pdf', 'billing_xlsx', 'label_print'];
@@ -341,6 +345,7 @@ export const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET') {
       if (path === '/') return respond(res, 200, html, htmlType);
+      if (path === '/api/health') return json(res, 200, health);
       if (path === '/style.css') return respond(res, 200, css, staticTypes['.css']);
       if (path === '/client.js') return respond(res, 200, client, jsType);
       if (path === '/animation.js') return respond(res, 200, animation, jsType);

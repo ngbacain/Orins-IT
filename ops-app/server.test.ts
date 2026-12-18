@@ -108,6 +108,10 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
       { id: member.id, name: member.name, roles: change.roles, manager: change.manager });
   });
   await t.test('halaman detail, aset statis, dan proxy sumber', async () => {
+    const health = await (await get('/api/health')).json();
+    assert.match(health.checkout, /^[a-f0-9]{64}$/);
+    assert.match(health.boot, /^[a-f0-9-]{36}$/);
+    assert.equal(health.managed, false);
     assert.match(await (await get('/')).text(), /Ops\. &amp; Maintenance/);
     for (const module of modules) {
       const response = await get('/modul/' + module.id + '/');

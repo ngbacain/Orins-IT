@@ -15,6 +15,22 @@ npm.cmd start
 
 Buka [http://127.0.0.1:3000](http://127.0.0.1:3000). Aplikasi dapat langsung menampilkan ringkasan CSV dan mulai mencatat aktivitas. Jika port terpakai, ganti `OPS_PORT` di `.env`.
 
+## Pasang di server dan tarik pembaruan
+
+Untuk pemasangan pertama di server Windows, clone repo sekali dari folder tempat aplikasi akan disimpan.
+
+```powershell
+git clone --branch master https://github.com/ngbacain/Orins-IT.git
+cd Orins-IT\ops-app
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
+```
+
+Isi `.env` sesuai server. Untuk membawa data portal yang sudah ada, pulihkan `data/ops.sqlite` dan `data/ops.sqlite.key` dari cadangan yang sama sebelum menjalankan portal. Siapkan juga folder `OrinsCorp Infrastructure` di root proyek dari salinan Infrastruktur yang dipakai saat ini. Untuk collector lokal, siapkan Python beserta dependensinya. Isi `OPS_PYTHON` dengan path penuh ke `python.exe` jika akun task tidak menemukan Python melalui PATH. Saat dijalankan dari tombol, URL collector lokal bawaan adalah `http://127.0.0.1:8080`. Konfigurasi `OPS_MONITOR_URL` dan `OPS_AUTOSTART_COLLECTOR=0` tetap dihormati jika memakai collector terpisah.
+
+Di server, klik dua kali **Tarik dari GitHub.cmd**. Tombol memperbarui `master` secara fast-forward, memasang dependensi bila diperlukan, lalu menjalankan ulang portal dan memeriksa collector. Jika masih ada portal yang berjalan lewat `npm.cmd start` atau service lama di port yang sama, tutup sekali sebelum pindah ke tombol ini. Bila Windows menolak pemasangan pertama, coba **Run as administrator** dengan akun Windows yang akan menjalankan portal. Akun tersebut perlu izin **Log on as a batch job** dan akses ke checkout lokal. Task `Orins IT` dibuat untuk checkout itu, berjalan saat Windows boot, dan dapat dilihat di Task Scheduler. Periksa **Last Run Result** di sana jika portal gagal mulai.
+
+Di server non-Windows, jalankan `node ops-app/github-pull.mjs` dari root proyek untuk menarik kode, lalu kelola startup lewat service yang tersedia di server.
+
 | Sumber | Cara menghubungkan | Isi ringkasan |
 | --- | --- | --- |
 | Infrastruktur | Untuk collector lokal, isi `OPS_MONITOR_URL=http://127.0.0.1:8080` dan jalankan `npm.cmd start`. Portal menyalakan collector jika port masih kosong dan mencoba lagi jika collector berhenti. Jika collector lokal dikelola terpisah, isi `OPS_AUTOSTART_COLLECTOR=0` dan jalankan `npm.cmd run collector` secara manual atau melalui service. Untuk host lain, ikuti panduan `Collector-Standalone.md` di folder Infrastruktur. | Jalur internet berstatus aktif dan jumlah peringatan router dari collector. |
