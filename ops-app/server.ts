@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
-import { localTopology, superviseCollector } from './collector.ts';
+import { localTopology, superviseCollector, watchInventory } from './collector.ts';
 import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './windows-runtime.mjs';
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 import { assetAttentionStatus, Operations } from './operations.ts';
@@ -409,7 +409,7 @@ export const server = createServer(async (req, res) => {
       if (path === '/api/outlet-assets') {
         const code = searchParams.get('code') || '';
         if (!/^\d{3,}$/.test(code) || !records.ready() || !records.outlets().has(code)) return json(res, 404, { ok: false });
-        return json(res, 200, { categories: operations.relatedAssets(code) });
+        return json(res, 200, operations.outletView(code));
       }
       if (path === '/api/outlet-master') {
         return records.ready() ? json(res, 200, { outlets: records.outletMaster() })
@@ -429,13 +429,17 @@ export const server = createServer(async (req, res) => {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
     }
-    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization'].includes(path)) {
+    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/outlet-log'].includes(path)) {
       const expected = path === '/api/assets' || path === '/api/outlet-records' ? 'text/plain' : 'application/json';
       const origin = req.headers.origin;
       if (!req.headers['content-type']?.startsWith(expected) ||
           (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { ok: false });
       const body = await requestBody(req).catch(() => null);
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false });
+      if (path === '/api/outlet-log') {
+        const ok = operations.recordOutlet(body);
+        return json(res, ok ? 200 : 400, {ok});
+      }
       if (path === '/api/organization') {
         const result = operations.organization.save(body);
         return json(res, result.status, result.body);
@@ -519,6 +523,8 @@ server.listen(port, host, () => {
   sample();
   const samples = setInterval(sample, 30000).unref();
   server.once('close', () => clearInterval(samples));
+  const stopInventory = watchInventory(monitorUrl, topology);
+  if (stopInventory) server.once('close', stopInventory);
   const stopCollector = superviseCollector(monitorUrl);
   if (!stopCollector) return;
   const shutdown = () => {

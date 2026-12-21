@@ -248,7 +248,7 @@ function physPanel(p){
   /* --- dokumentasi: tabel inventaris dari data yang sama --- */
   const C = {ok: "#157F54", warn: "#E0A100", crit: "#E5253D", na: "#A596BC"};
   const st = s => `<i style="background:${C[s]}"></i>`;
-  const row = (nm, role, ip, up, vlan, s) => `<tr><td>${st(s)}<b>${esc(nm)}</b></td><td>${esc(role)}</td><td><code>${esc(ip || "-")}</code></td><td>${esc(up || "-")}</td><td>${esc(vlan || "-")}</td></tr>`;
+  const row = (nm, role, ip, up, vlan, s) => `<tr><td>${st(s)}<b>${esc(nm)}</b></td><td>${esc(role)}</td><td>${String(ip || (nm.includes("Unmanaged") ? "Unmanaged" : "-")).split(", ").map(value=>`<code>${esc(value)}</code>`).join("<br>")}</td><td>${esc(up || "-")}</td><td>${esc(vlan || "-")}</td></tr>`;
   const tr = t => `<tr class="tier"><td colspan="5">${esc(t)}</td></tr>`;
   const T = TOPO_INV.trunk;
   const docHtml = `<summary>Inventory &amp; documentation <span class="muted sub">· layout verified ${esc(TOPO_INV.updated)}</span></summary>

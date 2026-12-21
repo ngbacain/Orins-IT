@@ -10,6 +10,17 @@ import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
+import { inventoryIps } from './collector.ts';
+
+test('Inventory matches only bound, uniquely identified devices and active WANs', () => {
+  const wan = [{interface:'Hypernet',address:'192.0.2.1/29'}, {interface:'ether2',address:'192.0.2.2/24',disabled:'true'}];
+  const port = {'on-interface':'ether19','mac-address':'AA'};
+  const lease = {'mac-address':'aa','host-name':'WD-MyCloud',status:'bound',address:'192.0.2.3'};
+  assert.deepEqual(inventoryIps(wan,[port],[lease]),{hypernet:'192.0.2.1/29',ether19:lease.address});
+  assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[lease]),{});
+  assert.deepEqual(inventoryIps([],[port],[{...lease,status:'waiting'}]),{});
+  assert.deepEqual(inventoryIps([],[port],[{...lease,'host-name':'Phone'}]),{});
+});
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 
 test('Deployment host binds locally and limits direct access to the selected VLANs', () => {
@@ -203,6 +214,17 @@ test('Needs Attention links, ownership, history and outlet inventory use measure
     assert.equal(asset?.route, '#/aset?gid=a&v=att&row=2');
     assert.deepEqual(ops.attention().filter(item => item.source === 'Asset Inventory').map(item => item.id), ['asset:a:2']);
     assert.equal(asset?.status, 'Open');
+    assert.equal(ops.outletView('001').issues.length,2);
+    assert.equal(ops.recordOutlet({code:'002',kind:'Ticket',detail:'Wrong outlet'}),false);
+    assert.equal(ops.recordOutlet({code:'001',kind:'Bill',detail:'ISP',amount:-1}),false);
+    assert.equal(ops.recordOutlet({code:'001',kind:'Bill',detail:'ISP',amount:100}),true);
+    assert.equal(ops.recordOutlet({code:'001',kind:'Connection',detail:'ISP',status:'Offline'}),true);
+    assert.equal(ops.recordOutlet({code:'001',kind:'Ticket',detail:'Line down'}),true);
+    const logs = ops.outletView('001').log;
+    assert.deepEqual(logs.map(r=>r.status),['Open','Offline','Unpaid']);
+    assert.equal(ops.recordOutlet({code:'001',id:logs[0].id}),true);
+    assert.equal(ops.recordOutlet({code:'001',id:logs[2].id}),true);
+    assert.deepEqual(ops.outletView('001').log.map(r=>r.status),['Done','Offline','Paid']);
     assert.equal(ops.updateAttention('asset:a:2', 'IT Support', 'In Progress', 'Awaiting spare parts', asset?.version), 'saved');
     assert.equal(ops.updateAttention('asset:a:2', 'Other PIC', 'Done', '', asset?.version), 'conflict');
     const active = ops.attention().find(item => item.id === 'asset:a:2')!;

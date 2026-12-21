@@ -124,6 +124,25 @@ h2{font-size:clamp(30px,5vw,52px);font-weight:800;margin-bottom:6px}.sub{color:v
 [hidden]{display:none!important}
 footer{text-align:center;color:var(--mut);padding:40px 16px 130px;font-size:13px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#modal .box:has(.otitle){width:min(820px,100%);overflow-wrap:anywhere}
+#modal .box:has(.otitle) h2{font-size:clamp(21px,4vw,32px);line-height:1.22}
+.otitle{color:var(--v);font-weight:800;margin-bottom:12px;border-left:4px solid #ffb000;padding-left:10px}
+.oviews{display:flex;flex-wrap:wrap;gap:5px;margin:18px 0 14px}
+.oviews button,#snapshot button,.outrow,.outform{font:inherit;color:var(--v);background:#ffffffad;border:1px solid #62378b21;border-radius:16px;padding:12px}
+.oviews button,#snapshot button{cursor:pointer}
+.oviews button{font-size:13px;font-weight:700;padding:10px;flex:auto;min-height:42px}
+.oviews button[aria-pressed=true]{background:var(--v);color:white}
+#snapshot{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:7px}
+#snapshot button{text-align:left;font-size:12px;min-width:0}
+#snapshot strong{display:block;font-size:17px;margin-top:6px}
+#snapshot button:hover,.oviews button:hover{border-color:#f09}
+.outrow,.outform{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:8px 0;flex-wrap:wrap;font-size:14px;text-decoration:none}
+.outrow small{color:var(--mut)}
+.outform{align-items:end}
+.outform label{flex:1 1 180px;min-width:0;font-size:13px;font-weight:700}
+.outform input,.outform select{display:block;width:100%;padding:10px;border:1px solid #dacde6;border-radius:12px;margin-top:6px;font-size:16px}
+#box [data-page][hidden]{display:none}
 </style>
 </head>
 <body>
@@ -390,30 +409,96 @@ function posHtml(o){const h='<div class="sec">POS login (ESB POS Lite)</div>';
   const kv=(l,v)=>`<div class="kvp"><span>${l}</span><b>${esc(v)||"–"}</b>${v?`<button class="cp" data-c="${esc(v)}" title="Copy">⧉</button>`:""}</div>`;
   return h+o.logins.map(x=>`<div class="nbox">${kv("Username",x.user)}${kv("Password",x.pass)}${kv("PIN",x.pin)}<div class="kvp"><span>Employee</span><b>${esc(x.emp)||"–"}</b>${x.role?`<span class="tag">${esc(x.role)}</span>`:""}</div></div>`).join("")}
 function detail(k){try{_detail(k)}catch(e){toast("Error: "+e.message);console.error(e)}}
-async function relatedAssets(code){
-  const panel=$("#related-assets");
-  try{
-    const response=await fetch("/api/outlet-assets?"+new URLSearchParams({code}),{signal:AbortSignal.timeout(8000)});
-    if(!response.ok)throw Error("Could not load linked assets");
-    const {categories}=await response.json();
-    if(!panel.isConnected)return;
-    panel.innerHTML=categories.length?categories.map(({gid,name,count})=>
-      `<a class="mini" href="/#/aset?${esc(new URLSearchParams({gid,outlet:code}).toString())}" target="_top">${esc(name)} · ${count}</a>`).join(" "):
-      '<small>No inventory records with this outlet code.</small>';
-  }catch{if(panel.isConnected)panel.textContent="Could not load linked assets."}
+const viewLabels=["Overview","Assets","Connection","Numbers","Bills","Tickets","POS"];
+function outletTabs(o){
+  const box=$("#box");
+  box.scrollTop=0;
+  const controls=box.querySelectorAll("[data-view]");
+  controls.forEach(b=>b.onclick=()=>{
+    controls.forEach(c=>c.setAttribute("aria-pressed",String(b===c)));
+    box.querySelectorAll("[data-page]").forEach(p=>p.hidden=p.dataset.page!==b.dataset.view);
+    box.scrollTop=0;
+  });
+  const load=async()=>{
+    try{
+      const res=await fetch("/api/outlet-assets?"+new URLSearchParams({code:o.kode}),{cache:"no-store",signal:AbortSignal.timeout(8000)});
+      if(!res.ok)throw Error();
+      const data=await res.json();
+      if(controls[0].isConnected)render360(o,data,load);
+    }catch{
+      if(!controls[0].isConnected)return;
+      box.querySelectorAll("[data-live]").forEach(p=>{
+        p.innerHTML='<button type="button" class="btn ghost">Could not load outlet data · Retry</button>';
+        p.firstElementChild.onclick=load;
+      });
+    }
+  };
+  controls[0].focus({preventScroll:true});
+  void load();
 }
+function render360(o,{categories,issues,log},reload){
+  const money=v=>"Rp "+Number(v).toLocaleString("id-ID");
+  const when=v=>new Date(v).toLocaleString("en-GB",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",timeZone:"Asia/Jakarta"})+" WIB";
+  const rows=kind=>log.filter(x=>x.kind===kind);
+  const connection=rows("Connection")[0],bills=rows("Bill"),tickets=rows("Ticket");
+  const outstanding=bills.filter(x=>x.status==="Unpaid").reduce((n,x)=>n+x.amount,0);
+  const metrics=[
+    ["Assets",categories.reduce((n,x)=>n+x.count,0)],
+    ["Connection",connection?.status||"Unchecked"],
+    ["Numbers",o.phones.length],
+    ["Bills",bills.length?money(outstanding):"No records"],
+    ["Tickets",tickets.filter(t=>t.status==="Open").length+issues.length]
+  ];
+  $("#snapshot").innerHTML=metrics.map(([key,value])=>`<button type="button" data-jump="${key}"><span>${key==="Bills"?"Unpaid":key==="Tickets"?"Open items":key==="Connection"?"Last check":key} ↗</span><strong>${esc(value)}</strong></button>`).join("");
+  $$("#snapshot button").forEach(btn=>btn.onclick=()=>$('#box [data-view="'+btn.dataset.jump+'"]').click());
+  $("#related-assets").innerHTML=categories.map(({gid,name,count})=>
+    `<a class="outrow" href="/#/aset?${esc(new URLSearchParams({gid,outlet:o.kode}))}" target="_top">${esc(name)} <b>${count} ↗</b></a>`).join("")||"No linked assets.";
+  const save=async(button,payload)=>{
+    button.disabled=true;
+    try{
+      const r=await fetch("/api/outlet-log",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:o.kode,...payload}),signal:AbortSignal.timeout(8000)});
+      if(!r.ok)throw Error();
+      if(button.isConnected)await reload();
+    }catch{button.disabled=false;toast("Could not confirm save. Check the records before retrying.")}
+  };
+  for(const [page,kind,hint] of [["Connection","Connection","Provider and check result"],["Bills","Bill","Provider, period and invoice reference"],["Tickets","Ticket","Describe the issue"]]){
+    const panel=$('#box [data-page="'+page+'"]');
+    const alerts=kind==="Ticket"?issues.map(x=>`<a class="outrow" href="/${esc(x.route)}" target="_top"><span><small>Needs Attention · ${esc(x.pic||"Unassigned")}</small><br>${esc(x.problem)} ↗</span><b>${esc(x.status)}</b></a>`).join(""):"";
+    const provider=kind==="Connection"?o.phones.filter(x=>x.type==="internet").map(x=>esc([x.provider,x.num].filter(Boolean).join(" · "))).join("<br>"):"";
+    const history=rows(kind).map(x=>`<div class="outrow"><span><small>${when(x.created)} · ${esc(x.status)}</small><br>${esc(x.detail)}${x.amount?"<br><b>"+money(x.amount)+"</b>":""}</span>
+      ${["Open","Unpaid"].includes(x.status)?`<button class="btn ghost" data-finish="${x.id}">${x.status==="Open"?"Resolve":"Mark paid"}</button>`:""}</div>`).join("");
+    panel.innerHTML=`<div class="sec">${page} · Manual records</div>${provider}
+      <form class="outform">
+      <label>${hint}<input name="detail" required maxlength="180" pattern=".*\\S.*"></label>
+      ${kind==="Bill"?'<label>Amount (IDR)<input type="number" name="amount" min="1" max="1000000000000" required></label>':kind==="Connection"?'<label>Status<select name="status" required><option value="">Select result</option><option>Online</option><option>Degraded</option><option>Offline</option></select></label>':""}
+      <button class="btn">${kind==="Ticket"?"Create ticket":kind==="Bill"?"Add bill":"Log check"}</button></form>
+      ${alerts}${history||'<p class="note">No manual records yet.</p>'}`;
+    panel.querySelector("form").onsubmit=e=>{
+      e.preventDefault();
+      const values=Object.fromEntries(new FormData(e.target));
+      if(values.amount)values.amount=Number(values.amount);
+      void save(e.target.querySelector("button"),{kind,...values});
+    };
+    panel.querySelectorAll("[data-finish]").forEach(b=>b.onclick=()=>{if(confirm(b.textContent.trim()+"?"))void save(b,{id:Number(b.dataset.finish)})});
+  }
+}
+
 function _detail(k){const o=DATA.find(x=>x.kode===k),e=eff(o),status=operating(o),n=openNow(o),row=(a,b)=>b?`<dt>${a}</dt><dd>${b}</dd>`:"";
-  modal(`<span class="badge ${cls(e)} ${e==="Upcoming"?"blink":""}">${stl[e]}</span>
+  modal(`<div class="otitle">Outlet 360°</div><span class="badge ${cls(e)} ${e==="Upcoming"?"blink":""}">${stl[e]}</span>
   <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}
+  <div class="oviews">${viewLabels.map((key,i)=>`<button data-view="${key}" aria-pressed="${i===0}">${key}</button>`).join("")}</div>
+  <section data-page="Overview"><div id="snapshot" data-live>Loading overview…</div>
   <div class="note" style="margin:12px 0 0">Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
   <dl class="kv">${row("Opening date",o.open?`${fmtD(o.open)} (${rel(days(o.open))})`:(o.status==="Upcoming"?"Not set":""))}${row("Location",o.geo?`<a href="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}" target="_blank" rel="noopener">${esc(o.geo)} ↗</a>`:"")}${row("Address",esc([o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos].filter(Boolean).join(", ")))}${row("Phone",o.telp?`<a href="https://wa.me/${o.telp.replace(/^0/,"62")}" target="_blank" rel="noopener">${esc(o.telp)}</a>`:"")}${row("Email",esc(o.email))}${row("Company (CV)",esc(o.cv))}
   ${row("Weekday",o.jam?jamTxt(o.jam.wd):"")}${row("Weekend",o.jam?jamTxt(o.jam.we):"")}${row("SA (Area Supervisor)",esc(o.sa)||NA)}${row("SO (Outlet Supervisor)",o.spv.map(x=>`${esc(x.name)}${x.hp?" · "+wa(x.hp):""}`).join("<br>")||NA)}</dl>
   ${o.geo?`<iframe class="map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}&z=16&output=embed"></iframe>`:""}
-  <div class="sec">Linked assets</div><div id="related-assets" class="nbox" role="status">Loading linked assets…</div>
-  ${phoneHtml(o)}${posHtml(o)}
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="ed">Edit</button><button class="btn ghost dg" id="del">Delete</button></div>`);
+
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="ed">Edit</button><button class="btn ghost dg" id="del">Delete</button></div></section>
+  <section data-page="Numbers" hidden>${phoneHtml(o)}</section><section data-page="POS" hidden>${posHtml(o)}</section>
+  <section data-page="Assets" hidden><div class="sec">Linked assets</div><div id="related-assets" data-live>Loading…</div></section>
+  ${["Connection","Bills","Tickets"].map(key=>`<section data-page="${key}" data-live hidden>Loading…</section>`).join("")}`);
   $("#ed").onclick=()=>edit(o);$("#del").onclick=()=>del(o);
-  void relatedAssets(o.kode);
+  outletTabs(o);
   $$("#box .cp[data-c]").forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));
 
   $$("#seg button").forEach(b=>b.onclick=async()=>{if(b.dataset.s===status)return;

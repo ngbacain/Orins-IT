@@ -31,7 +31,13 @@ Di server, klik dua kali **Tarik dari GitHub.cmd**. Tombol memperbarui `main` se
 
 Di server non-Windows, jalankan `node ops-app/github-pull.mjs` dari root proyek untuk menarik kode, lalu kelola startup lewat service yang tersedia di server.
 
+### Outlet 360°
+
+Pilih outlet di kartu atau daftar untuk membuka ringkasan, aset, koneksi, nomor, tagihan, tiket dan POS. Data dicocokkan lewat kode outlet. Bills dan Connection mencatat input manual, terpisah dari Billing Generator dan pemantauan jaringan kantor. Tickets menampilkan tiket manual dan masalah terkait dari Needs Attention. Selesaikan masalah otomatis lewat Needs Attention. Riwayat manual tetap melekat pada kode outlet. Hindari memakai ulang kode untuk lokasi berbeda dan jangan isi kata sandi pada catatan.
+
 ### IP di Inventory & Documentation
+
+Saat autostart collector lokal aktif, portal membaca alamat WAN router dan mencocokkan tabel bridge switch dengan lease DHCP router setiap dua menit. Alamat LAN dari lease hanya dipakai untuk port khusus dengan satu MAC, satu lease aktif, dan identitas yang sesuai. Jika tidak ada kecocokan, portal memakai inventaris. File lokal tetap bisa digunakan dengan collector terpisah.
 
 Saat portal dimulai dengan collector lokal, portal membaca alamat perangkat dari konfigurasi collector. Netwatch dan Omada memperbarui alamat yang tersedia saat polling. Switch unmanaged tanpa alamat manajemen ditampilkan dengan tanda strip.
 

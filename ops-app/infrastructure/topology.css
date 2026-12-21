@@ -46,6 +46,7 @@
 .t2-spd{position:absolute;right:26px;top:58px;font:500 17px var(--fm);color:var(--c1)}
 .t2-kv{position:absolute;left:26px;font:400 12px var(--fm);line-height:1}
 .t2-kv .k{color:var(--ink3);margin-right:8px}.t2-kv .v{color:var(--ink)}
+.t2-isp .t2-sec{max-width:250px;line-height:1.4;max-height:70px;overflow:auto}
 .t2-fix{top:96px;transition:top .65s cubic-bezier(.2,.8,.2,1)}
 .t2-ipshow .t2-fix{top:var(--to)}
 .t2-sec{opacity:0;visibility:hidden;transform:translateY(-4px);transition:opacity .3s ease,transform .3s ease,visibility 0s .3s}
