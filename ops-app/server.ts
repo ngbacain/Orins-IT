@@ -1,5 +1,6 @@
 import { Billing, billingPhone } from './billing.ts';
 import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
+import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -114,17 +115,19 @@ async function readJson(url: URL, options: RequestInit = {}) {
   return result.json();
 }
 
-async function assetSource(params: URLSearchParams, body?: Record<string, unknown>) {
+async function assetSource(params: URLSearchParams, body?: Record<string, unknown>, catalog=true) {
   if (body?.gid === agentGroup) return { ok: false, error: 'Agent reports are read-only.' };
+  if (typeof body?.gid==='string' && groupedAsset(body.gid)) return {ok:false,error:'Open the source record to edit this asset.'};
   if (!body && params.get('action') === 'list' && params.get('gid') === agentGroup) {
     return laptopAgents.list(params.get('rev'));
   }
   if (!body && params.get('action') === 'sheets' && records.ready()) {
-    return { ok: true, sheets: [...records.assetSheets(), laptopAgents.summary()] };
+    return { ok: true, sheets: [...(catalog?assetCatalog(records):records.assetSheets()), laptopAgents.summary()] };
   }
   if (records.ready()) {
     if (body) return records.assetWrite(body);
-    return records.assetList(params.get('gid') || '', params.get('rev') || undefined);
+    const gid=params.get('gid')||'', revision=params.get('rev')||undefined;
+    return groupedAssetList(records,gid,revision)||records.assetList(gid,revision);
   }
   if (!body && params.get('action') === 'sheets' && !assetsUrl) return {ok:true,sheets:[laptopAgents.summary()]};
   if (!assetsUrl) throw new Error('Sumber aset belum dikonfigurasi');
@@ -160,7 +163,7 @@ function summarizeAssets() {
 async function collectAssets() {
   if (!assetsUrl && !records.ready()) return snapshot('assets', 'unconfigured', 120_000);
   try {
-    const response = await assetSource(new URLSearchParams({ action: 'sheets' }));
+    const response = await assetSource(new URLSearchParams({ action: 'sheets' }),undefined,false);
     if (!response.ok || !Array.isArray(response.sheets)) throw new Error('Daftar sheet tidak valid');
     let total = 0;
     let attention = 0;
@@ -418,7 +421,7 @@ export const server = createServer(async (req, res) => {
       }
       if (path === '/api/summary') return json(res, 200, await summary());
       if (path === '/api/data') {
-        if (!monitorUrl) return json(res, 503, { error: 'The infrastructure collector is not configured.' });
+        if (!monitorUrl) return json(res, 503, { error: 'The infrastructure collector is not configured.', topology, topologyLeaseDiscovery });
         try {
           const data = await monitor();
           if (typeof data.error === 'string' && /AuthError|\b401\b|\b403\b/.test(data.error)) {

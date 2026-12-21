@@ -1,0 +1,72 @@
+import { createHash } from 'node:crypto';
+import type { Records } from './records.ts';
+
+const smart='smart-devices', network='network-infrastructure';
+export const groupedAsset = (gid:string) => gid===smart||gid===network;
+const clean=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'');
+const typeOf=(name:string)=>{
+  const key=clean(name);
+  if(key==='hpoffice')return 'office-smart';
+  if(key==='hptabletprinter')return 'outlet-smart';
+  if(key==='servernetworking')return 'office-network';
+  if(key==='router')return 'outlet-network';
+  if(key==='pengadaantablet23unit'||key==='inventory')return 'archive';
+  return 'other';
+};
+const forGroup=(gid:string,name:string)=>typeOf(name).endsWith(gid===smart?'-smart':'-network');
+
+export function groupedAssetList(records:Records,gid:string,revision?:string){
+  if(!groupedAsset(gid))return null;
+  const name=gid===smart?'Smart Device':'Server & Networking';
+  const headers=gid===smart?
+    ['Device Type','Ownership','Outlet','User','Brand','Model','Serial Number','Processor','RAM (GB)','Storage (GB)','Condition','Status','Buy Date','Distribution Date']:
+    ['Device Type','Ownership','Outlet','Office Location','Brand','Model','Serial Number','Status','Buy Date','Distribution Date'];
+  const rows:{row:number;v:string[];source:{gid:string;row:number}}[]=[];
+  const identifiers=new Set<number>();
+  const sources:{gid:string;ownership:string;name:string}[]=[];
+  for(const item of records.assetSheets()){
+    const origin=String(item.gid);
+    if(!forGroup(gid,String(item.name)))continue;
+    const sheet=records.assetList(origin);
+    if(!sheet.ok)continue;
+    const kind=typeOf(sheet.name);
+    const ownership=kind.startsWith('outlet-')?'Outlet':'Office';
+    sources.push({gid:origin,ownership,name:sheet.name});
+    const columns=sheet.headers.map(clean);
+    for(const row of sheet.rows){
+      const field=(...names:string[])=>{
+        for(const name of names){
+          const value=row.v[columns.indexOf(clean(name))];
+          if(value?.trim())return value;
+        }
+        return '';
+      };
+      const rawType=field('Kategori','Category','Perangkat','Device Type');
+      const token=clean(rawType||field('Detail Kategori'));
+      const portable=/^(?:handphone|hp|phone|smartphone|mobilephone|tablet)$/.test(token);
+      if(gid===smart&&!portable)continue;
+      const deviceType=gid===smart?(token==='tablet'?'Tablet':'Handphone'):(rawType||(kind==='outlet-network'?'Router':''));
+      const outlet=ownership==='Outlet'?field('Outlet','Nama Outlet','Lokasi'):'';
+      const tail=[field('Status'),field('Buy Date'),field('Distribution Date')];
+      const names=[field('Brand'),field('Model','Tipe','Type'),field('Serial Number','Serial')];
+      const extra=gid===smart?[field('User'),...names,field('Prosesor','Prosessor','Processor'),field('RAM (GB)'),field('Storage (GB)'),field('Kondisi','Condition')]:
+        [ownership==='Office'?field('Lokasi','Location'):'',...names];
+      let identifier=createHash('sha256').update(origin+':'+row.row).digest().readUIntBE(0,6)+1;
+      while(identifiers.has(identifier))identifier++;
+      identifiers.add(identifier);
+      rows.push({row:identifier,v:[deviceType,ownership,outlet,...extra,...tail],source:{gid:origin,row:row.row}});
+    }
+  }
+  const rev=createHash('sha256').update(JSON.stringify([headers,sources,rows])).digest('hex');
+  return {ok:true,name,headers,calc:headers.map(()=>true),readonly:true,sources,rev,unchanged:rev===revision,
+    rows:rev===revision?[]:rows};
+}
+
+export function assetCatalog(records:Records){
+  const sheets=records.assetSheets();
+  const grouped=[smart,network].flatMap(gid=>{
+    const sheet=groupedAssetList(records,gid);
+    return sheet?.sources.length?[{gid,name:sheet.name,count:sheet.rows.length}]:[];
+  });
+  return [...grouped,...sheets.filter(sheet=>typeOf(String(sheet.name))==='other')];
+}

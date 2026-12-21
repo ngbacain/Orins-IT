@@ -203,12 +203,22 @@ dialog{border-radius:24px}
 :root[data-theme=dark] .r1 h1{color:var(--ink)}
 
 .r1{min-height:0;padding:12px 0 18px;background:none;border:0;box-shadow:none}
-.r1 h1{font-size:clamp(2.2rem,5vw,4.8rem);letter-spacing:-.065em;background:var(--g1);color:transparent;background-clip:text}
+.r1 h1{font-size:clamp(1.75rem,4vw,3.6rem);letter-spacing:-.065em;background:var(--g1);color:transparent;background-clip:text}
 .sync[hidden]{display:none}
 #tabs{position:sticky;top:12px;z-index:18;width:fit-content;max-width:100%;margin:0 auto 18px;padding:8px 12px}
 #tabs .nt{display:none}
 #tabs .ng+.ng{padding-left:6px;border:0}
 #tabs .ni{border:0}
+
+#asset-sources:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 8px}
+#asset-sources a,#dA a{text-decoration:none}
+.r1 h1{letter-spacing:-.05em;line-height:1.15;padding-bottom:.06em}
+#tabs{flex-wrap:wrap;justify-content:center;overflow:visible}
+#tabs .asset-tabs{flex-wrap:wrap;justify-content:center}
+#tabs .ni{font-size:12px}
+#thead th,#tbody td{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:620px){#tabs{position:static;padding-inline:8px}#tabs .ni{padding-inline:8px}.r1 h1{flex-basis:100%}}
+
 </style></head><body>
 <header class="top"><div class="w">
  <div class="r1"><img class="logo" id="logo" alt="" hidden><h1>Asset Inventory</h1>
@@ -221,7 +231,7 @@ dialog{border-radius:24px}
  <section class="stats" id="stats" aria-label="Summary"></section>
  <section class="panel">
   <div class="ph"><div><h2 id="phT"></h2><p>Click a row for details · press <kbd>/</kbd> to search</p></div><div class="pa"><button class="b" id="bDen" type="button" title="Toggle table density"></button><button class="b" id="bExp2" type="button"></button></div></div>
-  <div class="rail" id="rail" role="group"></div>
+  <div id="asset-sources" hidden></div><div class="rail" id="rail" role="group"></div>
   <div class="tb"><div class="srch"><span id="icS"></span><input class="in" type="search" id="q" placeholder="Search anything: name, serial, outlet…" aria-label="Search"></div>
    <span id="filters" style="display:contents"></span>
    <details class="cols" id="colsD"><summary class="b" id="colsB"></summary><div class="pop" id="colPop"></div></details>
@@ -257,14 +267,13 @@ const P={
  legacy:{dipakai:'Active','di outlet':'Active',distributed:'Active',terpasang:'Active',aktif:'Active',setup:'Staged',disiapkan:'Staged',stok:'In Stock','dalam servis':'In Repair',rusak:'Broken',hilang:'Lost',pergantian:'Retired'},
  defStatus:'Active', kondisi:['New','Used','Good','Needs repair'], kLegacy:{baru:'New',bekas:'Used',baik:'Good'},
  attention:['In Repair','Dalam Servis'], warrantyDays:90, maxCols:10, alias:{}, bk:{status:/^status$/i,buy:/^buy date$/i,dist:/^distribution date$/i}, bulk:[[/router/i,['status','buy','dist']],[/printer/i,['status','buy','dist']],[/server|network/i,['status']],[/office/i,['status','buy','dist']],[/\bpc\b|laptop/i,['status']]],
- navGroups:[['Outlet Devices',/router|printer/i],['Office Devices',/\bpc\b|laptop|office|server|network/i],['Procurement & System',/pengadaan|inventory|log/i]],
  placeholder:/^(rakitan|-|n\/a|na|0+)$/i,
  groups:['Identity','Location & Owner','Specs','Network','Purchase','Status','Credentials','Other'],
  rules:[[/password|admin router|kata sandi/i,'text','Credentials'],[/^status$/i,'status','Status'],[/kondisi|condition/i,'kondisi','Status'],
   [/serial|\bsn\b|imei|\bmac\b/i,'serial','Identity'],[/garansi|warranty|date|tanggal|tgl/i,'date','Purchase'],[/harga|vendor|invoice|\bpo\b/i,'text','Purchase'],
-  [/^ip$|gateway|dns|ssid|domain/i,'text','Network'],[/outlet|lokasi|departemen|departement|unit|nama cv|entitas|user|pic/i,'text','Location & Owner'],
+  [/^ip$|gateway|dns|ssid|domain/i,'text','Network'],[/outlet|lokasi|location|ownership|departemen|departement|unit|nama cv|entitas|user|pic/i,'text','Location & Owner'],
   [/cpu|ram|storage|disk|gpu|prosesor|cores|^os/i,'text','Specs'],[/kategori|brand|model|tipe|detail|perangkat|manufacturer|nama|name|kode/i,'text','Identity']],
- filterCols:/kategori|perangkat|outlet|lokasi|departemen|departement|unit|nama cv|brand|kondisi|status/i
+ filterCols:/ownership|kategori|perangkat|outlet|lokasi|departemen|departement|unit|nama cv|brand|kondisi|status/i
 };
 /* ===== Util ===== */
 const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -296,14 +305,15 @@ async function api(params,body){const c=new AbortController(),t=setTimeout(()=>c
   else r=await fetch(API_URL+'?'+new URLSearchParams({...params,token:TOKEN}),{signal:c.signal});
   const x=await r.text();try{const result=JSON.parse(x);if(body&&r.ok&&result.ok)window.opsChanged?.('assets');return result}catch(e){throw{error:'server',message:'Response is not JSON: '+x.slice(0,90)}}}finally{clearTimeout(t)}}
 const cget=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},cset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const pack=j=>({headers:j.headers,calc:j.calc,readonly:j.readonly,name:j.name,rows:j.rows,rev:j.rev});
-function setSheets(l){S.sheets=l;cset('aset_sheets',l);if(!l.some(s=>String(s.gid)===String(S.gid)))S.gid=l[0]?l[0].gid:'';tabs()}
+const pack=j=>({headers:j.headers,calc:j.calc,readonly:j.readonly,name:j.name,sources:j.sources,rows:j.rows,rev:j.rev});
+function setSheets(l){S.sheets=l;cset('aset_catalog_v1',l);if(!linkedSource&&!linkedRow&&!linkedOutlet&&!l.some(s=>String(s.gid)===String(S.gid)))S.gid=l[0]?l[0].gid:'';tabs()}
 function skel(){const n=S.meta?Math.min(8,H().length):6;$('tbody').innerHTML=Array.from({length:6},()=>`<tr class="sk">${Array.from({length:n},(_,i)=>`<td><i style="width:${40+(i*13)%45}%"></i></td>`).join('')}</tr>`).join('')}
-function apply(j,gid){const hc=!S.meta||JSON.stringify(S.meta.headers)!==JSON.stringify(j.headers);S.meta={headers:j.headers,calc:j.calc||[],readonly:j.readonly,name:j.name};S.rows=j.rows.map(r=>({row:r.row,v:r.v}));S.rev=j.rev;analyze(hc);
+function apply(j,gid){const hc=!S.meta||JSON.stringify(S.meta.headers)!==JSON.stringify(j.headers);S.meta={headers:j.headers,calc:j.calc||[],readonly:j.readonly,name:j.name,sources:j.sources||[]};S.rows=j.rows.map(r=>({row:r.row,v:r.v,source:r.source}));
+ const actions=$('asset-sources');actions.hidden=!S.meta.sources.length;actions.innerHTML=S.meta.sources.map(source=>'<a class="b" href="?source=1&amp;gid='+encodeURIComponent(source.gid)+'" title="'+esc(source.name)+'">Manage '+esc(source.ownership)+' records</a>').join('');S.rev=j.rev;analyze(hc);
  const s=S.sheets.find(x=>String(x.gid)===String(gid));if(s&&s.count!==S.rows.length){s.count=S.rows.length;tabs()}render();if(S.cur)drawer(S.cur.row)}
 async function prefetch(){for(const s of S.sheets){if(String(s.gid)===String(S.gid))continue;try{const c=cget('aset_c2_'+s.gid),j=await api({action:'list',gid:s.gid,rev:''});if(j.ok&&!j.unchanged)cset('aset_c2_'+s.gid,pack(j))}catch(e){}await sleep(500)}}
 async function load(force){if(S.busy)return;S.busy=true;
- try{if(!S.sheets.length){const c=cget('aset_sheets');if(c&&c.length){S.sheets=c;if(!c.some(s=>String(s.gid)===String(S.gid)))S.gid=c[0].gid;tabs()}}
+ try{if(!S.sheets.length){const c=cget('aset_catalog_v1');if(c&&c.length){S.sheets=c;if(!linkedSource&&!linkedRow&&!linkedOutlet&&!c.some(s=>String(s.gid)===String(S.gid)))S.gid=c[0].gid;tabs()}}
   if(!S.loaded&&S.gid&&!S.meta){const c=cget('aset_c2_'+S.gid);if(c){apply(c,S.gid);S.loaded=true;S.fc=true;sync('busy','Refreshing…')}else{sync('busy','Loading data…');skel()}}
   let sp=(!S.sheets.length||++S.tick%10===0)?api({action:'sheets'}):null;
   if(!S.gid){const j=sp?await sp:null;sp=null;if(!j||!j.ok)throw j||{};setSheets(j.sheets)}
@@ -319,7 +329,7 @@ const refresh=async()=>{S.busy=false;await load(true)};
 /* ===== Analisis kolom ===== */
 function analyze(reset){const h=H();S.cm=h.map(n=>{const r=P.rules.find(x=>x[0].test(n));return{t:r?r[1]:'text',g:r?r[2]:'Other'}});
  const f=t=>S.cm.findIndex(c=>c.t===t);S.stC=f('status');S.koC=f('kondisi');S.seC=f('serial');S.waC=h.findIndex((n,i)=>/garansi|warranty/i.test(n)&&S.cm[i].t==='date');
- S.caC=h.findIndex(n=>/^(kategori|perangkat|jenis)$/i.test(n));
+ S.caC=h.findIndex(n=>/^(kategori|perangkat|jenis|device type)$/i.test(n));
  S.gpC=S.caC>=0?S.caC:h.findIndex(n=>/^(brand|manufacturer)$/i.test(n));const ct=new Map();
  if(S.gpC>=0)S.rows.forEach(o=>{const v=(o.v[S.gpC]||'').trim();if(v){const k=v.toLowerCase(),m=ct.get(k)||new Map();m.set(v,(m.get(v)||0)+1);ct.set(k,m)}});
  S.cn=new Map([...ct].map(([k,m])=>[k,[...m].sort((a,b)=>b[1]-a[1])[0][0]]));
@@ -341,11 +351,16 @@ function visible(){const T=tiles().find(t=>t.k===S.tile)||tiles()[0],q=S.q.trim(
  L.sort((a,b)=>{const x=val(a),y=val(b),c=typeof x==='number'?(x===y?0:x<y?-1:1):x.localeCompare(y,'en',{numeric:true});return(c||a.row-b.row)*d});return L}
 /* ===== Render ===== */
 Object.assign(IC,{refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',rows:'<path d="M4 7h16M4 12h16M4 17h16"/>',down:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'});$('bRef').innerHTML=ico('refresh');$('bDen').innerHTML=ico('rows')+'Density';$('bExp2').innerHTML=ico('down')+'Export CSV';IC.cart='<circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M3 4h2.5l2.2 10.5h10.3L20 8H6.4"/>';
-const shIc=n=>/tablet|printer/i.test(n)?'tablet':/router/i.test(n)?'router':/laptop|\bpc\b/i.test(n)?'laptop':/\bhp\b|phone/i.test(n)?'phone':/server|network/i.test(n)?'server':/pengadaan/i.test(n)?'cart':/inventory/i.test(n)?'desktop':'box';
-function tabs(){const G=P.navGroups.map(g=>({t:g[0],r:g[1],i:[]})),o={t:'Other',r:/$^/,i:[]};S.sheets.forEach(s=>(G.find(g=>g.r.test(s.name))||o).i.push(s));
+const shIc=n=>/smart device|tablet|printer/i.test(n)?'tablet':/router/i.test(n)?'router':/laptop|\bpc\b/i.test(n)?'laptop':/\bhp\b|phone/i.test(n)?'phone':/server|network/i.test(n)?'server':/pengadaan/i.test(n)?'cart':/inventory/i.test(n)?'desktop':'box';
+function tabs(){
  const tabs=$('tabs'),focusWithin=tabs.contains(document.activeElement);
- tabs.innerHTML=[...G,o].filter(g=>g.i.length).map(g=>`<div class="ng" role="group" aria-label="${esc(g.t)}"><div class="nt" aria-hidden="true">${esc(g.t)}</div><div class="asset-tabs">${g.i.map(s=>`<button class="ni" role="tab" type="button" aria-selected="${String(s.gid)===String(S.gid)}" tabindex="${String(s.gid)===String(S.gid)?0:-1}" data-gid="${s.gid}">${ico(shIc(s.name))}<span>${esc(s.name)}</span><em>${s.count}</em></button>`).join('')}</div></div>`).join('');
- if(focusWithin)tabs.querySelector('[aria-selected="true"]')?.focus();}
+ const selected=S.sheets.some(sheet=>String(sheet.gid)===String(S.gid));
+ tabs.innerHTML=S.sheets.map((sheet,i)=>{
+   const active=String(sheet.gid)===String(S.gid);
+   return `<button class="ni" role="tab" type="button" aria-selected="${active}" tabindex="${active||(!selected&&i===0)?0:-1}" data-gid="${esc(sheet.gid)}">${ico(shIc(sheet.name))}<span>${esc(sheet.name)}</span><em>${sheet.count}</em></button>`;
+ }).join('');
+ if(focusWithin)tabs.querySelector('[tabindex="0"]')?.focus();
+}
 $('tabs').addEventListener('keydown',event=>{
  if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)||!event.target.matches('.ni'))return;
  const items=[...$('tabs').querySelectorAll('.ni')],index=items.indexOf(event.target);
@@ -379,11 +394,11 @@ function table(){document.querySelector('.box').classList.toggle('dn',!!S.dense)
  $('bulk').hidden=!S.sel.size;$('bBulk').hidden=!bkCfg()||S.meta.readonly;$('bAll').textContent=`Select all ${L.length} matching rows`;$('bAll').hidden=L.length<=S.sel.size;$('bulkN').textContent=S.sel.size+' selected';$('ps').value=ps;
  $('colPop').innerHTML=h.map((n,i)=>`<label><input type="checkbox" data-cv="${i}" ${S.hid.has(i)?'':'checked'}>${esc(n)}</label>`).join('');
  if(S.flash){const t=$('tbody').querySelector('tr.fl');if(t)t.scrollIntoView({block:'center'});setTimeout(()=>S.flash=null,2600)}}
-let linkedOutlet="",linkedRow=0;
-function hash(){const p=new URLSearchParams({gid:S.gid});if(S.q)p.set('q',S.q);if(S.tile!=='all')p.set('v',S.tile);if(linkedOutlet)p.set('outlet',linkedOutlet);if(linkedRow)p.set('row',linkedRow);history.replaceState(null,'','#'+p)}
+let linkedOutlet="",linkedRow=0,linkedSource=false;
+function hash(){const p=new URLSearchParams({gid:S.gid});if(S.q)p.set('q',S.q);if(S.tile!=='all')p.set('v',S.tile);if(linkedOutlet)p.set('outlet',linkedOutlet);if(linkedRow)p.set('row',linkedRow);if(linkedSource)p.set('source','1');history.replaceState(null,'','#'+p)}
 function readHash(){
  const p=new URLSearchParams(location.hash?location.hash.slice(1):location.search),outlet=p.get('outlet')||'',row=Number(p.get('row'));
- if(p.get('gid'))S.gid=p.get('gid');
+ if(p.get('gid'))S.gid=p.get('gid');linkedSource=p.get('source')==='1'||(p.has('gid')&&p.has('v'));
  linkedOutlet=/^\d{3,}$/.test(outlet)?outlet:"";linkedRow=Number.isSafeInteger(row)&&row>0?row:0;
  S.q=p.get('q')||'';S.tile=p.get('v')||'all';$('q').value=S.q;
 }
@@ -393,7 +408,7 @@ function drawer(row){const o=S.rows.find(r=>r.row===row);if(!o){closeDr();return
  $('dB').innerHTML=P.groups.map(g=>{const ix=h.map((_,i)=>i).filter(i=>S.cm[i].g===g&&i!==0);if(!ix.length)return'';
   return`<h3>${esc(g)}</h3><dl>${ix.map(i=>{const v=o.v[i],c=S.cm[i];let x=c.t==='status'?badge(v):c.t==='secret'?(v?(S.reveal.has(o.row+':'+i)?esc(v):'••••••••')+` <button class="b" data-rv="${i}" type="button">${S.reveal.has(o.row+':'+i)?'Hide':'Show'}</button>`:'—'):v?esc(v):'<span class="mu">—</span>';
    return`<div class="kv"><dt>${esc(h[i])}</dt><dd>${x}${v&&c.t!=='status'?`<button class="cb" type="button" data-copy="${esc(v)}" aria-label="Copy ${esc(h[i])}">${ico('copy')}</button>`:''}</dd></div>`}).join('')}</dl>`}).join('');
- $('dA').innerHTML=S.meta.readonly?'':`<button class="b p" data-a="e" type="button">Edit</button>${S.seC>=0&&o.v[S.seC]?'<button class="b" data-a="c" type="button">Copy serial</button>':''}<button class="b" data-a="d" type="button" style="margin-left:auto">Delete</button>`;
+ $('dA').innerHTML=S.meta.readonly?(o.source?'<a class="b p" href="?source=1&amp;gid='+encodeURIComponent(o.source.gid)+'&amp;row='+encodeURIComponent(o.source.row)+'">Open editable record</a>':''):`<button class="b p" data-a="e" type="button">Edit</button>${S.seC>=0&&o.v[S.seC]?'<button class="b" data-a="c" type="button">Copy serial</button>':''}<button class="b" data-a="d" type="button" style="margin-left:auto">Delete</button>`;
  $('dr').classList.add('on');$('scrim').classList.add('on');if(!was)an($('dB').querySelectorAll('.kv'),{opacity:[0,1],x:[16,0]},{delay:MO&&MO.stagger(.025),duration:.4});window.lenis&&lenis.stop()}
 function closeDr(){S.cur=null;window.lenis&&!document.querySelector('dialog[open]')&&lenis.start();$('dr').classList.remove('on');$('scrim').classList.remove('on')}
 /* ===== Form ===== */
@@ -474,7 +489,7 @@ function exportCsv(){const h=H(),ix=h.map((_,i)=>i).filter(i=>S.cm[i].t!=='secre
 /* ===== Event ===== */
 document.addEventListener('click',e=>{const t=e.target,g=s=>t.closest(s);let x;
  if(x=g('[data-copy]')){copy(x.dataset.copy);return}
- if(x=g('.ni')){const gid=x.dataset.gid;if(String(gid)!==String(S.gid)){linkedRow=0;Object.assign(S,{gid,meta:null,rows:[],rev:'',tile:'all',cat:'',flt:{},q:'',page:0,sel:new Set(),hid:new Set(),hidInit:false,loaded:false,sort:{k:-1,d:1}});store.set('aset_gid',gid);$('q').value='';closeDr();tabs();$('tbody').innerHTML='';load(false)}return}
+ if(x=g('.ni')){const gid=x.dataset.gid;if(String(gid)!==String(S.gid)){linkedSource=false;linkedOutlet='';linkedRow=0;Object.assign(S,{gid,meta:null,rows:[],rev:'',tile:'all',cat:'',flt:{},q:'',page:0,sel:new Set(),hid:new Set(),hidInit:false,loaded:false,sort:{k:-1,d:1}});store.set('aset_gid',gid);$('q').value='';closeDr();tabs();$('tbody').innerHTML='';load(false)}return}
  if(x=g('[data-cat]')){S.cat=x.dataset.cat;S.page=0;return render()}
  if(x=g('[data-t]')){S.tile=S.tile===x.dataset.t?'all':x.dataset.t;S.page=0;return render()}
  if(g('.rst')){linkedOutlet="";linkedRow=0;S.tile='all';S.cat='';S.flt={};S.q='';$('q').value='';S.page=0;return render()}

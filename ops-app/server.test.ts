@@ -13,6 +13,34 @@ import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
 import { inventoryIps, watchInventory } from './collector.ts';
 import { agentGroup, LaptopAgents } from './laptop-agent.mjs';
+import { assetCatalog, groupedAssetList } from './asset-catalog.ts';
+
+test('Grouped assets keep ownership and editable source links without deleting source categories', () => {
+  const db=new DatabaseSync(':memory:');
+  try{
+    const records=new Records(db,':memory:');
+    const sheet=(gid:string,name:string,headers:string[],rows:string[][])=>({
+      gid,name,headers,calc:headers.map(()=>false),readonly:false,rows:rows.map((v,i)=>({row:i+2,v})),
+    });
+    records.import([
+      sheet('11','HP (Office)',['Kategori','User','Serial Number'],[['Handphone','IT','U01'],['Charger','IT','A01']]),
+      sheet('12','HP, Tablet, & Printer',['Kategori','Outlet','Tipe','Serial Number'],[['Tablet','MPO-001 Test','T','T01'],['Printer','MPO-001 Test','P','P01']]),
+      sheet('13','Pengadaan Tablet 23 Unit',['Kategori','Serial Number'],[['Tablet','T01']]),
+      sheet('14','Inventory',['Serial'],[['A']]),
+      sheet('15','Router',['Outlet','Tipe','Serial Number'],[['MPO-001 Test','R','R01']]),
+      sheet('16','Server & Networking',['Kategori','Lokasi','Model'],[['Switch','Office','S']]),
+      sheet('17','PC/Laptop',['Brand'],[['A']]),
+    ],{info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
+    assert.deepEqual(assetCatalog(records).map(tab=>[tab.name,tab.count]),[['Smart Device',2],['Server & Networking',2],['PC/Laptop',1]]);
+    const smart=groupedAssetList(records,'smart-devices')!;
+    assert.deepEqual(smart.rows.map(row=>row.v.slice(0,2)),[['Handphone','Office'],['Tablet','Outlet']]);
+    assert.deepEqual(smart.rows[1].source,{gid:'12',row:2});
+    assert.deepEqual(groupedAssetList(records,'network-infrastructure')!.rows.map(row=>row.v.slice(0,2)),[['Router','Outlet'],['Switch','Office']]);
+    assert.equal(groupedAssetList(records,'smart-devices',smart.rev)?.unchanged,true);
+    assert.equal(records.assetList('13').ok,true);
+    assert.equal(records.assetList('14').ok,true);
+  }finally{db.close()}
+});
 
 test('Laptop agent validates signed reports and updates a single read-only inventory row', () => {
   const db=new DatabaseSync(':memory:');
@@ -470,6 +498,10 @@ test('Topology keeps credentials private and refreshes IPs in diagram, inventory
     "$env:HPE_HOST = '192.0.2.5'", "$env:ROUTER_PASS = 'private'"
   ].join('\n'), 'ip: "192.0.2.6", port: "ether19"', { hypernet: '192.0.2.8/29', ether23: 'invalid', password: '192.0.2.22' });
   assert.deepEqual(Object.keys(topology).sort(), ['core','ether19','hpe','hypernet','nas','omada','router']);
+  const reference=topologyAddresses('',`hypernet: { rows: [["Public IP","192.0.2.1 – 192.0.2.2",1]] }
+    ${'row("Hypernet", "ISP 1", "192.0.2.3")'}
+    indibiz: { rows: [["Private IP","192.0.2.4",1]] }`,{},false);
+  assert.deepEqual(reference,{hypernet:'192.0.2.3',indibiz:'192.0.2.4'});
   const panels: Record<string, string> = {};
   const fields = ['rt-ip','core-ip','dev-7-ip','isp-hypernet-ip'].map(u => ({dataset:{u},textContent:''}));
   const root = {
@@ -484,10 +516,11 @@ test('Topology keeps credentials private and refreshes IPs in diagram, inventory
   };
   const render = runInNewContext(readFileSync(new URL('./infrastructure/topology.js', import.meta.url), 'utf8') + '\nphysPanel', context);
   render({error:'unavailable', topology});
+  assert.equal(fields[3].textContent,topology.hypernet+' · Reference');
   for (const value of Object.values(topology)) for (const html of Object.values(panels)) assert.ok(html.includes(value));
   for (const field of fields) assert.ok(root.innerHTML.includes('data-u="' + field.dataset.u + '"'));
   for (const ip of ['192.0.2.10','192.0.2.11']) {
-    render({topology, data:{system:{cpu:12},infra:[{key:'SERVER',host:'192.0.2.7',status:'up'}]},
+    render({topology,topologyLeaseDiscovery:{state:'connected',matched:1,wan:['hypernet']},data:{system:{cpu:12},infra:[{key:'SERVER',host:'192.0.2.7',status:'up'}]},
       wifi:{enabled:true,data:{aps:[{name:'Office',ip,online:true,clients:1}]}}});
     for (const id of ['#physDoc','#physM']) {
       assert.ok(panels[id].includes(ip));

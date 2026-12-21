@@ -57,7 +57,14 @@ export function topologyAddresses(settings: string, legacy: string, overrides: R
     const ip = line.match(/\bip:\s*"([^"]+)"/)?.[1];
     const key = line.match(/\bmon:\s*"(hpe|nas|omada)"/)?.[1] || line.match(/\bport:\s*"(ether\d+)"/)?.[1];
     if (key) put(key, ip);
-    for (const [, name, addr] of line.matchAll(/row\("(Hypernet|IndiBiz)",\s*"ISP [12]",\s*"([^"]+)"/g)) put(name.toLowerCase(), addr);
+    // Older topology pages also list WAN addresses in their inventory rows.
+    for (const [, name, addr] of line.matchAll(/row\(["'](Hypernet|IndiBiz)["'],\s*["']ISP [12]["'],\s*["']([^"']+)["']/gi)) {
+      put(name.toLowerCase(), addr.trim());
+    }
+    const card = /^\s*(hypernet|indibiz):\s*\{.*?\[\s*"(?:(?:Public|Private|WAN) IP)"\s*,\s*"([^"]+)"/i.exec(line);
+    // A range in the reference card is documentation, so use the inventory
+    // row's single address when available.
+    if (card && !addresses[card[1].toLowerCase()]) put(card[1].toLowerCase(),card[2].trim());
   }
   for (const key of keys) put(key, overrides[key]);
   put('router', env.ROUTER_HOST);
@@ -69,12 +76,16 @@ export function topologyAddresses(settings: string, legacy: string, overrides: R
 }
 
 export function localTopology(url?: string) {
-  if (!url) return {};
   const file = optionalText(resolve(import.meta.dirname, 'data', 'topology.json'));
   let overrides = {};
   try { overrides = JSON.parse(file.trim() || '{}') || {}; }
   catch { console.warn('Invalid data/topology.json. Using collector settings.'); }
-  const legacy = localTarget(url) ? optionalText(resolve(source, 'static', 'topology.js')) : '';
+  const reference = [
+    optionalText(resolve(source, 'static', 'index.html')),
+    optionalText(resolve(source, 'static', 'topology.js')),
+  ].join('\n');
+  const legacy=localTarget(url)?reference:reference.split(/\r?\n/).filter(line=>
+    /row\(["'](?:Hypernet|IndiBiz)["']|^\s*(?:hypernet|indibiz):\s*\{/i.test(line)).join('\n');
   return topologyAddresses(inventorySettings(), legacy, overrides);
 }
 
@@ -205,6 +216,7 @@ export function inventoryIps(wan: RouterRow[], leases: RouterRow[], dhcpClients:
 export type LeaseDiscovery = {
   state: 'disabled'|'waiting'|'unconfigured'|'connected'|'failed';
   matched: number;
+  wan?: string[];
 };
 
 export function watchInventory(url: string | undefined, target: Record<string,string>, settings = inventorySettings(),
@@ -256,6 +268,7 @@ export function watchInventory(url: string | undefined, target: Record<string,st
     const live=inventoryIps(wan,leases,dhcpClients);
     discovery.state=results.has('ip/dhcp-server/lease')?'failed':'connected';
     discovery.matched=Object.keys(live).filter(key=>key in leaseIdentities).length;
+    discovery.wan=['hypernet','indibiz'].filter(key=>Boolean(live[key]));
     for(const key of Object.keys(target)) delete target[key];
     Object.assign(target,configured,live);
     const warning=[...results].sort(([a],[b])=>a.localeCompare(b)).map(([path,status])=>path+' ('+status+')').join(', ');

@@ -223,7 +223,9 @@ function physPanel(p){
   const U = {};
   KEYS.forEach(k => {
     const x = isp(k);
-    U[`isp-${k}-ip`] = {t: addresses[k] || "Not configured"};
+    const address=addresses[k];
+    const live=p.topologyLeaseDiscovery?.wan?.includes(k);
+    U[`isp-${k}-ip`] = {t: address ? address+(live?"":" · Reference") : "Unavailable"};
     U["isp-" + k] = {s: ispS(k)}; U[`isp-${k}-t`] = {t: x ? (STATE[x.state] || STATE.gangguan).t : "No data yet"};
     U[`isp-${k}-dl`] = {t: x ? "↓ " + rate(x.dl) : "—"}; U["w-isp-" + k] = {off: x?.state !== "aktif"};
   });
