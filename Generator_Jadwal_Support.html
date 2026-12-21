@@ -128,6 +128,7 @@ table.sum td.b{font-weight:700;color:var(--ink);font-size:13px}
     <div><label for="tahun">Tahun</label><input type="number" id="tahun" min="2020" max="2100"></div>
   </div>
   <div class="btns">
+    <button class="ghost" id="prevMonth" type="button"><span aria-hidden="true">←</span> Previous month</button>
     <button class="ghost" id="nextMonth" type="button">Next month <span aria-hidden="true">→</span></button>
   </div>
 
@@ -290,6 +291,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function draw(){
   parseHol();
   const y=+$('tahun').value,m=+$('bulan').value;
+  $('prevMonth').disabled=y===Number($('tahun').min)&&m===0;
   $('nextMonth').disabled=y===Number($('tahun').max)&&m===11;
   const pola=$('pola').value.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
   const hrs=parseFloat($('jam').value)||8;
@@ -382,17 +384,19 @@ function draw(){
 }
 
 /* ---------- aksi ---------- */
-$('nextMonth').onclick=()=>{
+function moveMonth(offset){
   const year=$('tahun'),month=$('bulan');
   const currentYear=year.valueAsNumber,currentMonth=Number(month.value);
   if(!Number.isInteger(currentYear)||!year.reportValidity())return;
-  const next=new Date(U(currentYear,currentMonth+1,1));
-  if(next.getUTCFullYear()>Number(year.max))return;
+  const next=new Date(U(currentYear,currentMonth+offset,1));
+  if(next.getUTCFullYear()<Number(year.min)||next.getUTCFullYear()>Number(year.max))return;
   // Only change the displayed month. Each person's anchor and shift sequence stay in place.
   month.value=String(next.getUTCMonth());
   year.value=String(next.getUTCFullYear());
   draw();
-};
+}
+$('prevMonth').onclick=()=>moveMonth(-1);
+$('nextMonth').onclick=()=>moveMonth(1);
 $('logoFile').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   const r=new FileReader();r.onload=()=>{state.logo=r.result;draw()};r.readAsDataURL(f);

@@ -538,10 +538,12 @@ async function loadCosts(){
 }
 let chartObserver:ResizeObserver|undefined;
 function drawCostChart(months:string[],prior:string[],series:Provider[]){
-  const width=Math.max(370,months.length*46);
+  const hasPrior=prior.some(month=>series.some(provider=>costs.get(month)?.[provider]!=null));
+  const groupSize=series.length*(hasPrior?2:1);
+  const width=Math.max(370,66+months.length*Math.max(48,groupSize*10+12));
   costChart.innerHTML='<div class="cost-key">'+series.map(p=>'<span style="--series:'+colors[p]+'">'+(p==='isp'?'Hypernet / ISP':costLabels[p])+'</span>').join('')+
-    '<small>Solid · Selected period / Dashed · Previous period / Gaps · No saved bill</small></div>'+
-    '<div class="cost-scroll" data-lenis-prevent><div style="min-width:'+width+'px"><canvas class="cost-series" aria-label="Monthly charge trend" role="img"></canvas>'+
+    '<small>Filled bars · Selected period / Outlined bars · Previous period / Blank · No saved bill</small></div>'+
+    '<div class="cost-scroll" data-lenis-prevent><div style="min-width:'+width+'px"><canvas class="cost-series" aria-label="Grouped monthly billing bar chart. Select a month below for details." role="img"></canvas>'+
     '<div class="cost-plot cost-months" style="--count:'+months.length+'">'+months.map((m,i)=>{
       const label=series.map(p=>costLabels[p]+' '+(costs.get(m)?.[p]==null?'No data':rupiah(costs.get(m)![p]!))+
         ' · previous '+(costs.get(prior[i])?.[p]==null?'No data':rupiah(costs.get(prior[i])![p]!))).join(' / ');
@@ -559,8 +561,12 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
     ctx.scale(pixel,pixel);
     const values=[...months,...prior].flatMap(m=>series.map(p=>costs.get(m)?.[p]??0));
     const min=Math.min(0,...values),max=Math.max(1,...values);
-    const x=(i:number)=>66+(i+.5)*(w-66)/months.length;
+    const monthWidth=(w-66)/months.length;
+    const gap=3;
+    const barWidth=Math.min(22,(monthWidth*.82-(groupSize-1)*gap)/groupSize);
+    const barsWidth=groupSize*barWidth+(groupSize-1)*gap;
     const y=(value:number)=>h-12-(h-24)*(value-min)/(max-min);
+    const baseline=y(0);
     const compact=new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1});
     ctx.font='11px system-ui';ctx.fillStyle='#574569';
     for(let step=0;step<=4;step++){
@@ -568,25 +574,24 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
       ctx.fillText('Rp '+compact.format(value/100),3,position+3);
       ctx.strokeStyle='#68418d25';ctx.beginPath();ctx.moveTo(66,position);ctx.lineTo(w,position);ctx.stroke();
     }
-    for(const provider of series)for(const [index,period] of [months,prior].entries()){
-      ctx.strokeStyle=ctx.fillStyle=colors[provider];ctx.lineWidth=index?1.6:2.4;
-      ctx.setLineDash(index?[5,4]:[]);
-      let connected=false;
-      ctx.beginPath();
-      period.forEach((month,i)=>{
-        const value=costs.get(month)?.[provider];
-        if(value==null){connected=false;return;}
-        if(connected)ctx.lineTo(x(i),y(value));else ctx.moveTo(x(i),y(value));
-        connected=true;
+    ctx.strokeStyle='#68418d66';
+    ctx.beginPath();ctx.moveTo(66,baseline);ctx.lineTo(w,baseline);ctx.stroke();
+    const periods=hasPrior?[months,prior]:[months];
+    series.forEach((provider,providerIndex)=>{
+      ctx.strokeStyle=ctx.fillStyle=colors[provider];
+      ctx.lineWidth=1.5;
+      periods.forEach((period,periodIndex)=>{
+        const slot=providerIndex*periods.length+periodIndex;
+        period.forEach((month,i)=>{
+          const value=costs.get(month)?.[provider];
+          if(value==null)return;
+          const x=66+i*monthWidth+(monthWidth-barsWidth)/2+slot*(barWidth+gap);
+          const top=Math.min(baseline,y(value)),height=Math.max(2,Math.abs(y(value)-baseline));
+          if(periodIndex)ctx.strokeRect(x+.75,top+.75,barWidth-1.5,height-1.5);
+          else ctx.fillRect(x,top,barWidth,height);
+        });
       });
-      ctx.stroke();ctx.setLineDash([]);
-      period.forEach((month,i)=>{
-        const value=costs.get(month)?.[provider];
-        if(value==null)return;
-        ctx.beginPath();ctx.arc(x(i),y(value),index?2:3,0,2*Math.PI);
-        if(index)ctx.stroke();else ctx.fill();
-      });
-    }
+    });
   });
   chartObserver.observe(canvas);
 }
