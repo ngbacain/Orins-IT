@@ -6,7 +6,7 @@ const select = <T extends HTMLElement = HTMLElement>(id: string) => document.get
 const nav = select('nav');
 const icons: Record<string, string> = {
   grid: 'squares-four', network: 'pulse', box: 'package', store: 'storefront',
-  phone: 'phone-call', receipt: 'receipt', tag: 'tag',
+  phone: 'phone-call', receipt: 'receipt', tag: 'tag', calendar: 'calendar',
 };
 const statusText: Record<Source['status'], string> = {
   live: 'Live', offline: 'Offline', stale: 'Stale',

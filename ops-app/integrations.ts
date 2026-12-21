@@ -10,6 +10,7 @@ export const files: Record<string, string> = {
   telekomunikasi: 'Form Permintaan Nomor Telekomunikasi.html',
   tagihan: 'Generator Tagihan.html',
   label: 'Label_Aset_Orins_TnJ107.html',
+  shift: 'Generator_Jadwal_Support.html',
 };
 
 export async function legacyPage(root: string, id: string, sqlite = false) {
@@ -22,7 +23,7 @@ export async function legacyPage(root: string, id: string, sqlite = false) {
   };
   const localized = id === 'telekomunikasi' || id === 'tagihan' || id === 'label';
   html = html.replace(/<html\b([^>]*)>/i, (_, attributes: string) =>
-    `<html${attributes.replace(/\s+lang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '')} lang="en" data-module="${id}">`);
+    `<html${attributes.replace(/\s+lang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '')} lang="${id==='shift'?'id':'en'}" data-module="${id}">`);
   html = html.replace(/<link\b[^>]*\brel\s*=\s*["'](?:shortcut )?icon["'][^>]*>/gi, '');
   replace(/<head(?:\s[^>]*)?>/i, '<head><script src="/bridge.js"></script>' +
     (localized ? '<script type="module" src="/module-language.js"></script>' : ''));

@@ -130,7 +130,7 @@ test('Deployment host binds locally and limits direct access to the selected VLA
   assert.equal(deploymentClientAllowed(''), false);
 });
 
-test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
+test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
   let monitorHealthy = true;
   let assetWrite = false;
   let outletHealthy = false;
@@ -246,6 +246,9 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
     assert.match(health.boot, /^[a-f0-9-]{36}$/);
     assert.equal(health.managed, false);
     assert.match(await (await get('/')).text(), /Ops\. &amp; Maintenance/);
+    assert.deepEqual(modules.map(module=>module.name), [
+      'Asset Inventory','Asset Labels','Billing Generator','Infrastructure','Number Requests','Outlets','Shift Generator',
+    ]);
     for (const module of modules) {
       const response = await get('/modul/' + module.id + '/');
       assert.equal(response.status, 200, module.id);
@@ -254,6 +257,10 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
       if (module.id === 'aset') {
         assert.match(page, /const API_URL='\/api\/assets'/);
         assert.match(page, /const TOKEN=''/);
+      }
+      if (module.id === 'shift') {
+        assert.match(page, /lang="id" data-module="shift"/);
+        assert.match(page, /.holiday-badge\.collective\{[^}]*border-style:dashed/);
       }
     }
     for (const name of ['app.js', 'favicon.png', 'logo.png', 'manifest.json', 'motion.js', 'overview.css', 'overview.js', 'style.css', 'topology.css', 'topology.js']) {

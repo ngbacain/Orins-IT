@@ -1,10 +1,11 @@
 export const modules = [
-  { id: 'infrastruktur', name: 'Infrastructure', desc: 'Network, devices, and connectivity', icon: 'network' },
   { id: 'aset', name: 'Asset Inventory', desc: 'Office and outlet assets', icon: 'box' },
-  { id: 'outlet', name: 'Outlets', desc: 'Operating status and outlet directory', icon: 'store' },
-  { id: 'telekomunikasi', name: 'Number Requests', desc: 'Telecommunications number request form', icon: 'phone' },
-  { id: 'tagihan', name: 'Billing Generator', desc: 'Process bills and export summaries', icon: 'receipt' },
   { id: 'label', name: 'Asset Labels', desc: 'Create and print inventory labels', icon: 'tag' },
+  { id: 'tagihan', name: 'Billing Generator', desc: 'Process bills and export summaries', icon: 'receipt' },
+  { id: 'infrastruktur', name: 'Infrastructure', desc: 'Network, devices, and connectivity', icon: 'network' },
+  { id: 'telekomunikasi', name: 'Number Requests', desc: 'Telecommunications number request form', icon: 'phone' },
+  { id: 'outlet', name: 'Outlets', desc: 'Operating status and outlet directory', icon: 'store' },
+  { id: 'shift', name: 'Shift Generator', desc: 'Plan and export tech support shifts', icon: 'calendar' },
 ] as const;
 
 export type ModuleId = typeof modules[number]['id'];
