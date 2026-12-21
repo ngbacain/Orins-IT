@@ -11,11 +11,11 @@
 :root{
   --purple:#5B3489; --yellow:#FFD000; --pink:#FF0A8C; --pinkbg:#FDE7F5;
   --ink:#1D1530; --muted:#8A8499; --faint:#C9C5D3; --line:#E4E1EA;
-  --ui-bg:#F4F2F8; --ui-card:#FFFFFF; --ui-line:#DDD8E8; --holiday-red:#B42332;
+  --ui-bg:#fff; --ui-card:#FFFFFF; --ui-line:#DDD8E8; --holiday-red:#B42332;
 }
 *{box-sizing:border-box}
 body{margin:0;background:var(--ui-bg);font-family:'Outfit',system-ui,sans-serif;color:var(--ink);}
-.app{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;padding:24px;align-items:start;max-width:1400px;margin:0 auto}
+.app{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;padding:24px;align-items:start;width:100%;min-height:100dvh}
 @media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){.app{padding:12px;gap:16px}.person>input{min-width:0}}
 
@@ -37,6 +37,7 @@ input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid v
 button{font:inherit;font-size:13.5px;font-weight:500;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:var(--purple);color:#fff}
 button.ghost{background:#EFEAF7;color:var(--purple)}
 button.small{padding:6px 10px;font-size:12.5px}
+button:disabled{opacity:.55;cursor:default}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .hint{font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0 0}
 .status{font-size:12.5px;margin-top:8px;min-height:18px}
@@ -125,6 +126,9 @@ table.sum td.b{font-weight:700;color:var(--ink);font-size:13px}
   <div class="row">
     <div><label for="bulan">Bulan</label><select id="bulan"></select></div>
     <div><label for="tahun">Tahun</label><input type="number" id="tahun" min="2020" max="2100"></div>
+  </div>
+  <div class="btns">
+    <button class="ghost" id="nextMonth" type="button">Next month <span aria-hidden="true">→</span></button>
   </div>
 
   <h2>Personel dan awal siklus</h2>
@@ -286,6 +290,7 @@ function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','
 function draw(){
   parseHol();
   const y=+$('tahun').value,m=+$('bulan').value;
+  $('nextMonth').disabled=y===Number($('tahun').max)&&m===11;
   const pola=$('pola').value.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
   const hrs=parseFloat($('jam').value)||8;
   if(!pola.length||!y)return;
@@ -362,9 +367,7 @@ function draw(){
   h+='<div class="legend"><div>'+
      '<div class="lg"><div class="pill P">P</div><span>Pagi 10.00 - 19.00 · Weekday WFO · Weekend WFH</span></div>'+
      '<div class="lg"><div class="pill M">M</div><span>Malam 18.30 - 02.00 · WFH</span></div>'+
-     '<div class="lg"><div class="pill OFF">OFF</div><span>Libur</span></div></div><div>'+
-     '<div class="lg"><span class="dot holiday-badge national" aria-hidden="true">●</span><span>Libur nasional</span></div>'+
-     '<div class="lg"><span class="dot holiday-badge collective" aria-hidden="true">○</span><span>Cuti bersama</span></div>';
+     '<div class="lg"><div class="pill OFF">OFF</div><span>Libur</span></div></div><div>';
   hm.forEach(([day,holiday,dayName])=>{
     h+='<div class="lg"><div class="dot holiday-badge '+holiday.kind+'">'+day+'</div>'+
       '<span class="hn">'+dayName+' · '+holidayLabels[holiday.kind]+
@@ -379,6 +382,17 @@ function draw(){
 }
 
 /* ---------- aksi ---------- */
+$('nextMonth').onclick=()=>{
+  const year=$('tahun'),month=$('bulan');
+  const currentYear=year.valueAsNumber,currentMonth=Number(month.value);
+  if(!Number.isInteger(currentYear)||!year.reportValidity())return;
+  const next=new Date(U(currentYear,currentMonth+1,1));
+  if(next.getUTCFullYear()>Number(year.max))return;
+  // Only change the displayed month. Each person's anchor and shift sequence stay in place.
+  month.value=String(next.getUTCMonth());
+  year.value=String(next.getUTCFullYear());
+  draw();
+};
 $('logoFile').onchange=e=>{
   const f=e.target.files[0];if(!f)return;
   const r=new FileReader();r.onload=()=>{state.logo=r.result;draw()};r.readAsDataURL(f);

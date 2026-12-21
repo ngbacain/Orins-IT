@@ -23,12 +23,12 @@
 
   :root[data-module="tagihan"] header.top .ttl { padding-inline-start: 0; border-inline-start: 0; }
 
-  :root:is([data-module="infrastruktur"], [data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"]),
+  :root:is([data-module="infrastruktur"], [data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"], [data-module="shift"]),
   :root[data-module="outlet"] .blobs {
     background: var(--outlet-canvas);
     background-attachment: fixed;
   }
-  :root:is([data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"]) body {
+  :root:is([data-module="aset"]:not([data-theme="dark"]), [data-module="telekomunikasi"], [data-module="tagihan"], [data-module="label"], [data-module="shift"]) body {
     background: transparent;
   }
 
@@ -36,7 +36,8 @@
   :root[data-module="outlet"] :is(nav.glass, .stat, .card:not(.up, .new), .sa, .fbar, .outlet-list, #modal .box),
   :root[data-module="telekomunikasi"] .card.glass,
   :root[data-module="tagihan"] .card,
-  :root[data-module="label"] .side {
+  :root[data-module="label"] .side,
+  :root[data-module="shift"] .panel {
     background: var(--outlet-glass);
     border-color: var(--glass-edge);
     box-shadow: var(--outlet-shadow);
@@ -55,7 +56,8 @@
   :root[data-module="aset"]:not([data-theme="dark"]) .b.p,
   :root[data-module="telekomunikasi"] .btn:not(.alt),
   :root[data-module="tagihan"] .btn.primary,
-  :root[data-module="label"] :is(.btn.primary, .btn.print) {
+  :root[data-module="label"] :is(.btn.primary, .btn.print),
+  :root[data-module="shift"] button:not(.ghost) {
     background: var(--outlet-gradient);
     border-color: transparent;
     border-radius: 999px;
