@@ -28,7 +28,7 @@ function enableBoardMotion() {
   }
   const context = gsap.context(() => {
     for (const part of board.querySelectorAll<HTMLElement>('[data-reveal]')) {
-      gsap.fromTo(part, { y: 22, opacity: 0.72 }, {
+      gsap.fromTo(part, { y: 22, opacity: part.classList.contains('trends') ? 1 : 0.72 }, {
         y: 0,
         opacity: 1,
         duration: 0.86,

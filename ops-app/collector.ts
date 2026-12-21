@@ -158,12 +158,14 @@ if (import.meta.main) {
 }
 
 type RouterRow = Record<string,string>;
-export function inventoryIps(wan: RouterRow[], bridge: RouterRow[], leases: RouterRow[]) {
+export function inventoryIps(wan: RouterRow[], bridge: RouterRow[], leases: RouterRow[], arp: RouterRow[] = [], dhcpClients: RouterRow[] = []) {
   const result: Record<string,string> = {};
   for (const [key, port] of [['hypernet','ether1'],['indibiz','ether2']]) {
     const ips = wan.filter(r => !['true','yes'].includes(String(r.disabled)) && String(r.invalid)!=='true' &&
       [key,port].includes(r.interface?.toLowerCase()) && isIPv4(r.address?.split('/')[0])).map(r => r.address);
-    if (ips.length) result[key] = [...new Set(ips)].join(', ');
+    const dynamic=dhcpClients.filter(r=>r.status==='bound' && [key,port].includes(r.interface?.toLowerCase()) &&
+      isIPv4(r.address?.split('/')[0])).map(r=>r.address);
+    if (ips.length||dynamic.length) result[key] = [...new Set(ips.length?ips:dynamic)].join(', ');
   }
   // Only consider dedicated inventory ports. Never use the first client behind a trunk.
   const devices: Record<string,RegExp> = {
@@ -176,6 +178,16 @@ export function inventoryIps(wan: RouterRow[], bridge: RouterRow[], leases: Rout
       .map(r=>r['mac-address']?.toUpperCase()).filter(Boolean));
     if (macs.size!==1) continue;
     const matches = leases.filter(r => r.status==='bound' && macs.has((r['active-mac-address']||r['mac-address'])?.toUpperCase()));
+    if (!matches.length) {
+      // Static devices may have no DHCP lease. Require a single MAC on the dedicated
+      // port and one complete, reachable address for that MAC in the ARP table.
+      const ips=new Set(arp.filter(r=>macs.has(r['mac-address']?.toUpperCase()) &&
+        ['true','yes'].includes(String(r.complete)) &&
+        (!r.status||['reachable','permanent'].includes(r.status)) &&
+        !['true','yes'].includes(String(r.invalid)) && isIPv4(r.address)).map(r=>r.address));
+      if(ips.size===1)result[port]=[...ips][0];
+      continue;
+    }
     if (matches.length!==1) continue;
     const row = matches[0], ip = row['active-address'] || row.address;
     const identity = [row['host-name'],row.comment].some(s=>expected.test((s||'').replace(/[^a-z0-9]/gi,'')));
@@ -207,12 +219,14 @@ export function watchInventory(url: string | undefined, target: Record<string,st
     return [];
   }
   async function refresh(){
-    const [wan,bridge,leases]=await Promise.all([
+    const [wan,bridge,leases,arp,dhcpClients]=await Promise.all([
       rows('ROUTER','ip/address?.proplist=address,interface,disabled,invalid'),
       rows('SWITCH','interface/bridge/host?.proplist=mac-address,on-interface,local'),
-      rows('ROUTER','ip/dhcp-server/lease?status=bound&.proplist=address,active-address,mac-address,active-mac-address,status,host-name,comment')
+      rows('ROUTER','ip/dhcp-server/lease?status=bound&.proplist=address,active-address,mac-address,active-mac-address,status,host-name,comment'),
+      rows('ROUTER','ip/arp?.proplist=address,mac-address,complete,status,invalid'),
+      rows('ROUTER','ip/dhcp-client?.proplist=interface,address,status')
     ]);
-    const live=inventoryIps(wan,bridge,leases);
+    const live=inventoryIps(wan,bridge,leases,arp,dhcpClients);
     for(const key of Object.keys(target)) delete target[key];
     Object.assign(target,configured,live);
   }

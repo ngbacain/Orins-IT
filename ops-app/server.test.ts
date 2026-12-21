@@ -20,6 +20,10 @@ test('Inventory matches only bound, uniquely identified devices and active WANs'
   assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[lease]),{});
   assert.deepEqual(inventoryIps([],[port],[{...lease,status:'waiting'}]),{});
   assert.deepEqual(inventoryIps([],[port],[{...lease,'host-name':'Phone'}]),{});
+  const arp={address:'192.0.2.4','mac-address':'AA',complete:'true',status:'reachable'};
+  assert.deepEqual(inventoryIps([],[port],[],[arp]),{ether19:arp.address});
+  assert.deepEqual(inventoryIps([],[port],[],[arp,{...arp,address:'192.0.2.5'}]),{});
+  assert.deepEqual(inventoryIps([],[],[],[],[{interface:'ether1',status:'bound',address:'192.0.2.1/29'}]),{hypernet:'192.0.2.1/29'});
 });
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 
@@ -589,6 +593,15 @@ test('Billing sync moves contacts atomically, keeps raw bills and limits removal
     billing.save({month,vendor,rows:[{number:'081234567890',code:'001',amount:50000,unit:'MPO-002 Other'},
       {number:'081234567893',code:'',amount:30000,unit:'MPO Other'}]});
     const raw=()=>db.prepare('SELECT * FROM outlet_bill ORDER BY number').all();
+    const lookupOnly='081234567894',unmatched='081234567895';
+    billing.save({month:'2026-02',vendor:'telkomsel',rows:[{number:lookupOnly,amount:100},{number:unmatched,amount:20}]});
+    assert.equal(billing.publishLookup([[lookupOnly,'IT Office']]).ok,true);
+    const monthSummary=billing.monthly().find(row=>row.month==='2026-02')!;
+    assert.equal(monthSummary.unmatched,1);
+    assert.equal(monthSummary.lookupOnly,1);
+    assert.equal(monthSummary.telkomsel,12000);
+    assert.equal(monthSummary.xl,null);
+    assert.equal(billing.detail('2026-02').find(row=>row.number===lookupOnly)?.unit,'IT Office');
     const before=raw();
     const preview=billing.syncPreview(month,vendor)!;
     assert.equal(preview.entries[0].unit,'MPO-002 Other');
@@ -596,12 +609,13 @@ test('Billing sync moves contacts atomically, keeps raw bills and limits removal
     assert.deepEqual(billing.syncPreview(month,'telkomsel')!.removals,[]);
     const payload={month,vendor,revision:preview.revision,assign:preview.entries.map(p=>({number:p.number,code:'002'})),remove:preview.removals};
     assert.equal(billing.syncPhones({...payload,remove:[{number:'081234567892',code:'001'}]}).ok,false);
-    assert.equal(billing.list('002').length,0);
+    assert.equal(billing.list('002').length,2);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM billing_assignment').get()?.n,0);
     assert.deepEqual(billing.syncPhones(payload),{ok:true,changed:2,assigned:2,removed:1});
     assert.equal(billing.syncPhones(payload).ok,false);
     assert.deepEqual(raw(),before);
-    assert.equal(billing.monthly()[0].unmatched,0);
-    assert.equal(billing.monthly()[0].total,8000000);
+    assert.equal(billing.monthly().find(row=>row.month===month)!.unmatched,0);
+    assert.equal(billing.monthly().find(row=>row.month===month)!.total,8000000);
     assert.equal(billing.list('002').length,2);
     assert.deepEqual(records.outletPhones().get('001')!.map(p=>p.num),['081234567892']);
     assert.deepEqual(records.outletPhones().get('002')!.flatMap(p=>p.tags),['GrabFood','GoFood']);

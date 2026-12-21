@@ -58,24 +58,14 @@
           <section class="panel costs" aria-labelledby="cost-title" data-reveal>
             <header class="trend-header">
               <div><h2 id="cost-title">Monthly billing</h2><p id="cost-caption">Loading billing history…</p></div>
-              <div class="cost-controls">
+              <div class="cost-controls"><label>Provider<select id="cost-provider"><option value="all">All providers</option><option value="isp">ISP</option><option value="telkomsel">Telkomsel</option><option value="xl">XL</option></select></label>
                 <label>From<select id="cost-from" disabled></select></label>
                 <label>To<select id="cost-to" disabled></select></label>
               </div>
             </header>
-            <div id="cost-cards"></div>
+            <p id="cost-coverage"></p><div id="cost-cards"></div>
             <div id="cost-chart"></div>
             <div id="cost-detail" hidden></div>
-          </section>
-          <section class="trends" aria-labelledby="trend-title" data-reveal>
-            <div class="trend-header">
-              <div><h2 id="trend-title">Operational trends</h2><p>Recorded daily · WIB</p></div>
-              <div class="range-buttons" role="group" aria-label="Trend range">
-                <button type="button" data-days="7" aria-pressed="true">7 days</button>
-                <button type="button" data-days="30" aria-pressed="false">30 days</button>
-              </div>
-            </div>
-            <div class="trend-grid" id="operations-trends"></div>
           </section>
           <div class="insights">
             <article class="panel activity" data-reveal>
@@ -88,6 +78,16 @@
               <p class="footnote">Label activity is recorded when the print dialog opens.</p>
             </article>
           </div>
+          <section class="trends" aria-labelledby="trend-title" data-reveal>
+            <div class="trend-header">
+              <div><h2 id="trend-title">Operational trends</h2><p>Recorded daily · WIB</p></div>
+              <div class="range-buttons" role="group" aria-label="Trend range">
+                <button type="button" data-days="7" aria-pressed="true">7 days</button>
+                <button type="button" data-days="30" aria-pressed="false">30 days</button>
+              </div>
+            </div>
+            <div class="trend-grid" id="operations-trends"></div>
+          </section>
           <div class="section-heading module-heading" data-reveal><h3>Operations modules</h3></div>
           <div id="modules" class="modules" data-reveal></div>
         </section>

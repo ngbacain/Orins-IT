@@ -786,3 +786,16 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 #cost-detail a{color:var(--purple);font-weight:700}
 @media(max-width:960px){#cost-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){#cost-cards{gap:7px}#cost-cards button{padding:11px}.cost-controls{gap:6px}.cost-controls select{max-width:100%;padding-inline:6px}.cost-key small{width:100%}.cost-plot span{height:115px;line-height:115px}}
+
+.organization{margin-block-start:clamp(24px,4vw,40px)}
+.trends{margin-block:24px}
+.trend-card{background:#fffafef2;border:1px solid #d6c1e7;box-shadow:0 6px 18px #50246d15;color:#2c1943}
+.trend-card p{color:#59496c}
+#cost-coverage{margin:6px 0 0;color:#5c4b70;font-size:.84rem}
+#cost-cards{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}
+.cost-key span:before,.cost-key span+span:before{background:var(--series)}
+.cost-series{display:block;width:100%;height:200px}
+.cost-plot.cost-months{padding-inline:66px 0;gap:0;grid-template-columns:repeat(var(--count),minmax(0,1fr))}
+#cost-export{font:inherit;font-size:.88rem;font-weight:700;color:#fff;background:#563080;border:1px solid #563080;border-radius:14px;min-height:42px;padding:7px 12px}
+#cost-export:disabled{opacity:.55}
+@media (max-width:560px){#cost-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.cost-series{height:170px}}

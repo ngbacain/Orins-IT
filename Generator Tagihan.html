@@ -224,7 +224,7 @@ footer.ft .dots i{width:7px;height:7px;border-radius:50%;display:block}
   <div class="db">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <input id="lkSearch" placeholder="Cari nomor / nama unit…" style="flex:1;min-width:180px;padding:6px 9px;border:1px solid var(--line2);border-radius:7px;background:var(--surface)">
-      <button class="btn sm" id="lkDownload">Unduh .xlsx</button>
+      <button class="btn sm primary" id="lkPublish" type="button">Use in Monthly Billing</button><button class="btn sm" id="lkDownload">Unduh .xlsx</button>
       <button class="btn sm" id="lkReplace">Ganti dari file…</button>
       <input type="file" id="lkFile" accept=".xlsx,.xls,.csv" hidden="">
     </div>
@@ -1676,6 +1676,19 @@ function loadUiFonts() {
 }
 function init() {
   initOutletSync();
+  $('#lkPublish').onclick=async function(){
+    if(!confirm('Use this unit lookup for Monthly Billing across the portal?'))return;
+    this.disabled=true;
+    try{
+      const units=Object.entries(lookup).filter(([key])=>/^\d{8,14}$/.test(key)).map(([key,unit])=>['0'+key,unit]);
+      const response=await fetch('/api/billing-lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units}),signal:AbortSignal.timeout(10000)});
+      if(!response.ok)throw Error();
+      const result=await response.json();
+      window.opsChanged?.('billing');
+      toast(result.count+' unit mappings published to Monthly Billing');
+    }catch{toast('Could not publish unit lookup');}
+    finally{this.disabled=false;}
+  };
   $('#batchDownload').onclick=downloadBatch;
   $('#allBills').onchange=e=>{batches.forEach(b=>{b.selected=e.target.checked&&!requiresReview(b);b.el.querySelector('[data-include]').checked=b.selected});updateBatchBar()};
   loadUiFonts();

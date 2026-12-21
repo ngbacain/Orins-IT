@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { formatOutletPhone, type Records, type OutletPhone } from './records.ts';
 
-function phone(value: string) {
+export function billingPhone(value: string) {
   const raw = formatOutletPhone(value);
   if (!/^[+\d\s().-]+$/.test(raw)) return '';
   const num = formatOutletPhone(raw.replace(/[^\d]/g,''));
@@ -11,10 +11,35 @@ function phone(value: string) {
 type Owner = { code:string; name:string; provider:string; internet:boolean };
 export class Billing {
   db: DatabaseSync;
+  private outletNames = new Map<string,string>();
+  private lookupOutlet(unit:string){
+    if(!unit)return '';
+    const code=/\bMPO[-\s]*(\d{1,4})\b/i.exec(unit);
+    if(code){
+      const key=code[1].padStart(3,'0');
+      return this.outletNames.has(key)?key:'';
+    }
+    const key=(value:string)=>value.toLowerCase().replace(/^mpo[-\s]*(?:\d+\s+)?/,'')
+      .replace(/\s+-\s+(cctv|internet|digital platform|platform).*$/,'').replace(/[^a-z0-9]/g,'');
+    const target=key(unit);
+    const matches=[...this.outletNames].filter(([,name])=>target&&key(name)===target);
+    return matches.length===1?matches[0][0]:'';
+  }
+  private refreshOutletNames(){
+    this.outletNames=new Map([...(this.records.ready()?this.records.outlets():new Map())].map(([code,outlet])=>[code,outlet.name]));
+  }
   records: Records;
-  constructor(db: DatabaseSync, records: Records) {
+  constructor(db: DatabaseSync, records: Records, labels: ReadonlyMap<string,string> = new Map()) {
     this.db=db;
     this.records=records;
+    db.exec('CREATE TABLE IF NOT EXISTS billing_lookup (id INTEGER PRIMARY KEY, units TEXT NOT NULL) STRICT');
+    const stored=db.prepare('SELECT units FROM billing_lookup WHERE id=1').get();
+    this.sharedLabels=stored?new Map(JSON.parse(String(stored.units))):null;
+    db.function('billing_unit', (number, unit) => {
+      const normalized=billingPhone(String(number));
+      return this.sharedLabels?.get(normalized)||String(unit||(!this.sharedLabels?labels.get(normalized):'')||'');
+    });
+    db.function('billing_outlet', (unit) => this.lookupOutlet(String(unit)));
     db.exec(`CREATE TABLE IF NOT EXISTS outlet_bill(
       month TEXT NOT NULL, vendor TEXT NOT NULL, number TEXT NOT NULL,
       code TEXT NOT NULL, amount INTEGER NOT NULL, updated TEXT NOT NULL,
@@ -40,14 +65,34 @@ export class Billing {
     CREATE TEMP VIEW IF NOT EXISTS linked_bills AS
       SELECT b.month,b.vendor,b.number,b.amount,b.updated,b.reference,b.unit,a.target,
         COALESCE(a.target,b.code) AS code,CASE WHEN a.target IS NULL THEN b.reason ELSE '' END AS reason
-      FROM outlet_bill b LEFT JOIN billing_assignment a USING(month,vendor,number);`);
+      FROM outlet_bill b LEFT JOIN billing_assignment a USING(month,vendor,number);
+    CREATE TEMP VIEW IF NOT EXISTS reported_bills AS
+      SELECT month,vendor,number,amount,reason,unit_label AS unit,
+        COALESCE(target,NULLIF(billing_outlet(unit_label),''),code) AS code
+      FROM (SELECT *,billing_unit(number,unit) AS unit_label FROM linked_bills);`);
+  }
+
+  private sharedLabels:Map<string,string>|null=null;
+
+  publishLookup(value:unknown){
+    if(!Array.isArray(value)||!value.length||value.length>3000)return {ok:false};
+    const labels=new Map<string,string>();
+    for(const row of value){
+      if(!Array.isArray(row)||row.length!==2||typeof row[0]!=='string'||typeof row[1]!=='string')return {ok:false};
+      const number=billingPhone(row[0]),label=row[1].trim();
+      if(!number||!label||label.length>200||labels.has(number))return {ok:false};
+      labels.set(number,label);
+    }
+    this.db.prepare('INSERT OR REPLACE INTO billing_lookup VALUES(1,?)').run(JSON.stringify([...labels]));
+    this.sharedLabels=labels;
+    return {ok:true,count:labels.size};
   }
 
   directory(){
     const outlets=this.records.outlets();
     const numbers=new Map<string,Owner[]>();
     const add=(code:string, value:string, provider='', type='')=>{
-      const num=phone(value||''), outlet=outlets.get(code);
+      const num=billingPhone(value||''), outlet=outlets.get(code);
       if(!num || !outlet)return;
       const list=numbers.get(num)||[];
       const internet=/internet/i.test(type);
@@ -70,7 +115,7 @@ export class Billing {
     const ref=vendor==='isp' && typeof body.reference==='string' ? body.reference.trim().slice(0,120) : '';
     for(const row of rows){
       if(typeof row?.number!=='string'||typeof row.amount!=='number'||!Number.isFinite(row.amount)||Math.abs(row.amount)>1e12)return {ok:false};
-      const num=phone(row.number) || (/^\d{8,16}$/.test(row.number)?row.number:!row.number&&ref?'ref:'+ref:'');
+      const num=billingPhone(row.number) || (/^\d{8,16}$/.test(row.number)?row.number:!row.number&&ref?'ref:'+ref:'');
       if(!num)return {ok:false};
       const owner=owners.get(num);
       const reason=num.startsWith('ref:')?'No outlet number':!owner?'Not in outlet master':
@@ -112,13 +157,13 @@ export class Billing {
     if(!/^20\d{2}-(0[1-9]|1[012])$/.test(month)||!['xl','telkomsel','isp'].includes(vendor))return null;
     const outlets=this.records.outlets();
     const lists=this.records.outletPhones();
-    const rows=this.db.prepare('SELECT number,code,vendor,unit,target FROM linked_bills WHERE month=? ORDER BY number,vendor').all(month);
+    const rows=this.db.prepare('SELECT number,code,vendor,billing_unit(number,unit) AS unit,target FROM linked_bills WHERE month=? ORDER BY number,vendor').all(month);
     const billed=new Set(rows.map(r=>String(r.number)));
     const names=[...outlets].map(([code,o])=>({code,name:o.name}));
     const current=[...lists].flatMap(([code,phones])=>outlets.has(code)?phones.map(p=>({
-      number:phone(p.num),code,provider:p.provider,type:p.type
+      number:billingPhone(p.num),code,provider:p.provider,type:p.type
     })):[]);
-    const entries=rows.filter(r=>r.vendor===vendor&&phone(String(r.number))).map(r=>{
+    const entries=rows.filter(r=>r.vendor===vendor&&billingPhone(String(r.number))).map(r=>{
       const number=String(r.number);
       return {number,unit:String(r.unit),assigned:r.target!==null,code:String(r.code),current:current.filter(p=>p.number===number),
         conflict:vendor!=='isp'&&rows.some(x=>x.number===number&&x.vendor!==vendor&&x.vendor!=='isp')};
@@ -144,7 +189,7 @@ export class Billing {
         if(!entry||entry.conflict||moved.has(entry.number)||!preview.names.some(o=>o.code===item.code))throw Error('Invalid assignment');
         moved.add(entry.number);
         const code=String(item.code),num=entry.number;
-        const matches=(p:OutletPhone)=>phone(p.num)===num;
+        const matches=(p:OutletPhone)=>billingPhone(p.num)===num;
         const previous:OutletPhone[]=[];
         for(const owner of new Set(entry.current.map(p=>p.code))){
           const contacts=lists.get(owner)||[];
@@ -163,7 +208,7 @@ export class Billing {
         const row=preview.removals.find(p=>p.code===item?.code&&p.number===item?.number);
         if(!row)throw Error('Invalid removal');
         const contacts=lists.get(row.code)||[];
-        lists.set(row.code,contacts.filter(p=>phone(p.num)!==row.number||p.provider.trim().toLowerCase()!==vendor));
+        lists.set(row.code,contacts.filter(p=>billingPhone(p.num)!==row.number||p.provider.trim().toLowerCase()!==vendor));
         removed.add(row.code+':'+row.number);
       }
       let changed=0;
@@ -183,21 +228,32 @@ export class Billing {
   }
 
   monthly(){
+    this.refreshOutletNames();
     return this.db.prepare(`SELECT month,
       SUM(CASE WHEN vendor='isp' THEN amount END) AS isp,
       SUM(CASE WHEN vendor!='isp' THEN amount END) AS telecom,
-      SUM(amount) AS total, SUM(code='') AS unmatched
-      FROM linked_bills GROUP BY month ORDER BY month DESC`).all();
+      SUM(CASE WHEN vendor='xl' THEN amount END) AS xl,
+      SUM(CASE WHEN vendor='telkomsel' THEN amount END) AS telkomsel,
+      SUM(amount) AS total, SUM(code='' AND unit='') AS unmatched,
+      SUM(code='' AND unit<>'') AS lookupOnly,
+      SUM(vendor='isp' AND code='' AND unit='') AS unmatched_isp,
+      SUM(vendor='xl' AND code='' AND unit='') AS unmatched_xl,
+      SUM(vendor='telkomsel' AND code='' AND unit='') AS unmatched_telkomsel,
+      SUM(vendor='isp' AND code='' AND unit<>'') AS lookupOnly_isp,
+      SUM(vendor='xl' AND code='' AND unit<>'') AS lookupOnly_xl,
+      SUM(vendor='telkomsel' AND code='' AND unit<>'') AS lookupOnly_telkomsel
+      FROM reported_bills GROUP BY month ORDER BY month DESC`).all();
   }
 
   detail(from:string,to=from){
-    const outlets=this.records.ready()?this.records.outlets():new Map();
-    return this.db.prepare(`SELECT month,code,number,vendor,amount,reason FROM linked_bills WHERE month BETWEEN ? AND ?
-      ORDER BY code,month DESC,number,vendor`).all(from,to).map(row=>({...row,name:outlets.get(String(row.code))?.name||''}));
+    this.refreshOutletNames();
+    return this.db.prepare(`SELECT month,code,number,vendor,amount,unit,CASE WHEN code='' THEN reason ELSE '' END AS reason FROM reported_bills WHERE month BETWEEN ? AND ?
+      ORDER BY code,month DESC,number,vendor`).all(from,to).map(row=>({...row,name:this.outletNames.get(String(row.code))||''}));
   }
 
   list(code?:string){
-    return this.db.prepare('SELECT code,month,number,vendor,amount/100.0 AS amount FROM linked_bills '+
+    this.refreshOutletNames();
+    return this.db.prepare('SELECT code,month,number,vendor,amount/100.0 AS amount FROM reported_bills '+
       (code?'WHERE code=? ':"WHERE code<>'' ")+'ORDER BY month DESC,code,number,vendor').all(...(code?[code]:[]));
   }
 }

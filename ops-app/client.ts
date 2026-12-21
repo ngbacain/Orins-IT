@@ -457,10 +457,14 @@ document.querySelectorAll<HTMLButtonElement>('[data-days]').forEach(button => bu
 
 
 // All amounts in the summary API are integer hundredths of a rupiah.
-type CostKey='total'|'isp'|'telecom';
-type CostMonth={month:string;total:number;isp:number|null;telecom:number|null;unmatched:number};
-type CostLine={month:string;number:string;code:string;vendor:string;reason:string;amount:number;name:string};
-const costLabels={total:'Total bill',isp:'ISP',telecom:'Telecom'};
+type Provider='isp'|'xl'|'telkomsel';
+type CostKey='total'|Provider;
+type CostMonth={month:string;total:number;isp:number|null;xl:number|null;telkomsel:number|null;unmatched:number;lookupOnly:number} & Record<`${'unmatched'|'lookupOnly'}_${Provider}`,number>;
+type CostLine={month:string;number:string;code:string;vendor:Provider;reason:string;amount:number;name:string;unit:string};
+const costLabels={total:'Total bill',isp:'ISP',telkomsel:'Telkomsel',xl:'XL'};
+const colors={isp:'#008e79',telkomsel:'#b00404',xl:'#1644bb'};
+const costProvider=select<HTMLSelectElement>('cost-provider');
+const providers=():Provider[]=>costProvider.value==='all'?['isp','telkomsel','xl']:[costProvider.value as Provider];
 const rupiah=(value:number)=>'Rp '+(value/100).toLocaleString('id-ID',{maximumFractionDigits:2});
 const monthText=(month:string)=>new Date(month+'-01T00:00:00Z').toLocaleString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'});
 function shiftMonth(month:string,offset:number){
@@ -475,17 +479,18 @@ function costMonths(from:string,to:string){
   return months;
 }
 function periodAmount(months:string[],key:CostKey,requireComplete=false){
-  const values=months.map(m=>costs.get(m)?.[key]).filter((v):v is number=>v!=null);
-  if(!values.length||(requireComplete&&values.length!==months.length))return null;
+  const series=key==='total'?providers():[key];
+  const values=months.flatMap(m=>series.map(p=>costs.get(m)?.[p])).filter((v):v is number=>v!=null);
+  if(!values.length||(requireComplete&&values.length!==months.length*series.length))return null;
   return values.reduce((a,b)=>a+b,0);
 }
 const costCards=select('cost-cards'),costChart=select('cost-chart'),costDetail=select('cost-detail');
-let costs=new Map<string,CostMonth>(), costFilter:CostKey|'unmatched'|null=null;
+let costs=new Map<string,CostMonth>(), costFilter:CostKey|'unmatched'|'lookup'|null=null;
 let renderedDetail='';
 let costVersion=0,detailVersion=0,focusedMonth='',costSnapshot='';
 let customPeriod=false;
 function difference(value:number|null,previous:number|null|undefined){
-  if(value==null||previous==null)return 'No comparison';
+  if(value==null||previous==null)return 'Comparison unavailable · missing provider months';
   const delta=value-previous;
   if(!delta)return 'No change';
   return (delta>0?'↑ ':'↓ ')+rupiah(Math.abs(delta))+(previous?' · '+(Math.abs(delta/previous)*100).toFixed(1)+'%':'');
@@ -510,7 +515,7 @@ async function loadCosts(){
     if(!months.length){
       select('cost-caption').textContent='No billing records yet. Export a bill from Billing Generator to start tracking.';
       costCards.innerHTML='<a href="#/tagihan">Open Billing Generator ↗</a>';
-      costFrom.replaceChildren();costTo.replaceChildren();
+      costFrom.replaceChildren();costTo.replaceChildren();select('cost-coverage').textContent='';chartObserver?.disconnect();
       costChart.replaceChildren();costDetail.hidden=true;detailVersion++;costFilter=null;focusedMonth='';customPeriod=false;return;
     }
     const latest=months[0].month, earliest=months[months.length-1].month;
@@ -531,39 +536,127 @@ async function loadCosts(){
     }
   }
 }
+let chartObserver:ResizeObserver|undefined;
+function drawCostChart(months:string[],prior:string[],series:Provider[]){
+  const width=Math.max(370,months.length*46);
+  costChart.innerHTML='<div class="cost-key">'+series.map(p=>'<span style="--series:'+colors[p]+'">'+(p==='isp'?'Hypernet / ISP':costLabels[p])+'</span>').join('')+
+    '<small>Solid · Selected period / Dashed · Previous period / Gaps · No saved bill</small></div>'+
+    '<div class="cost-scroll" data-lenis-prevent><div style="min-width:'+width+'px"><canvas class="cost-series" aria-label="Monthly charge trend" role="img"></canvas>'+
+    '<div class="cost-plot cost-months" style="--count:'+months.length+'">'+months.map((m,i)=>{
+      const label=series.map(p=>costLabels[p]+' '+(costs.get(m)?.[p]==null?'No data':rupiah(costs.get(m)![p]!))+
+        ' · previous '+(costs.get(prior[i])?.[p]==null?'No data':rupiah(costs.get(prior[i])![p]!))).join(' / ');
+      return '<button data-period="'+m+'" aria-pressed="'+(m===focusedMonth)+'" title="'+label+'" aria-label="'+monthText(m)+' · '+label+'">'+monthText(m).slice(0,3)+'<small>'+m.slice(0,4)+'</small></button>';
+    }).join('')+'</div></div></div>';
+  const canvas=costChart.querySelector('canvas')!;
+  chartObserver?.disconnect();
+  chartObserver=new ResizeObserver(()=>{
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    if(!w||!h)return;
+    const pixel=devicePixelRatio||1;
+    canvas.width=Math.round(w*pixel);canvas.height=Math.round(h*pixel);
+    const ctx=canvas.getContext('2d');
+    if(!ctx)return;
+    ctx.scale(pixel,pixel);
+    const values=[...months,...prior].flatMap(m=>series.map(p=>costs.get(m)?.[p]??0));
+    const min=Math.min(0,...values),max=Math.max(1,...values);
+    const x=(i:number)=>66+(i+.5)*(w-66)/months.length;
+    const y=(value:number)=>h-12-(h-24)*(value-min)/(max-min);
+    const compact=new Intl.NumberFormat('id-ID',{notation:'compact',maximumFractionDigits:1});
+    ctx.font='11px system-ui';ctx.fillStyle='#574569';
+    for(let step=0;step<=4;step++){
+      const value=min+(max-min)*step/4,position=y(value);
+      ctx.fillText('Rp '+compact.format(value/100),3,position+3);
+      ctx.strokeStyle='#68418d25';ctx.beginPath();ctx.moveTo(66,position);ctx.lineTo(w,position);ctx.stroke();
+    }
+    for(const provider of series)for(const [index,period] of [months,prior].entries()){
+      ctx.strokeStyle=ctx.fillStyle=colors[provider];ctx.lineWidth=index?1.6:2.4;
+      ctx.setLineDash(index?[5,4]:[]);
+      let connected=false;
+      ctx.beginPath();
+      period.forEach((month,i)=>{
+        const value=costs.get(month)?.[provider];
+        if(value==null){connected=false;return;}
+        if(connected)ctx.lineTo(x(i),y(value));else ctx.moveTo(x(i),y(value));
+        connected=true;
+      });
+      ctx.stroke();ctx.setLineDash([]);
+      period.forEach((month,i)=>{
+        const value=costs.get(month)?.[provider];
+        if(value==null)return;
+        ctx.beginPath();ctx.arc(x(i),y(value),index?2:3,0,2*Math.PI);
+        if(index)ctx.stroke();else ctx.fill();
+      });
+    }
+  });
+  chartObserver.observe(canvas);
+}
+costProvider.onchange=()=>{costFilter=null;focusedMonth='';drawCosts()};
 function drawCosts(){
   const from=costFrom.value,chartEnd=costTo.value;
   if(!from||!chartEnd)return;
   const months=costMonths(from,chartEnd),length=months.length;
   const prior=months.map(m=>shiftMonth(m,-length));
   const recorded=months.filter(m=>costs.has(m));
-  const unmatched=recorded.reduce((n,m)=>n+costs.get(m)!.unmatched,0);
-  select('cost-caption').textContent=periodLabel(from,chartEnd)+' vs '+periodLabel(prior[0],prior[length-1])+
-    ' · '+recorded.length+' of '+length+' months recorded · Includes unmatched charges';
-  costCards.innerHTML=(['total','isp','telecom'] as const).map(key=>{
+  const series=providers();
+  const coverage=(period:string[])=>period.reduce((sum,month)=>sum+series.filter(p=>costs.get(month)?.[p]!=null).length,0);
+  const expected=length*series.length;
+  select('cost-caption').textContent='Selected '+periodLabel(from,chartEnd)+'. Compared with '+periodLabel(prior[0],prior[length-1])+' (the preceding '+length+' months).';
+  select('cost-coverage').textContent=coverage(months)+' of '+expected+' provider-months with saved bills · Previous period '+coverage(prior)+' of '+expected+
+    '. A provider-month is counted once a bill is saved. Totals include charges without an outlet assignment.';
+  costCards.innerHTML=(['total',...series] as CostKey[]).map(key=>{
     const value=periodAmount(months,key);
     const comparison=difference(periodAmount(months,key,true),periodAmount(prior,key,true));
     return `<button data-cost="${key}" aria-pressed="${costFilter===key}"><span>${costLabels[key]} ↗</span>
       <strong>${value==null?'No data':rupiah(value)}</strong><small>${comparison}</small></button>`;
-  }).join('')+`<button data-cost="unmatched" aria-pressed="${costFilter==='unmatched'}"><span>Unmatched ↗</span><strong>${recorded.length?unmatched:"—"}</strong><small>Billing lines</small></button>`;
-  const values=months.flatMap(m=>[costs.get(m)?.isp??0,costs.get(m)?.telecom??0]);
-  const max=Math.max(0,...values),min=Math.min(0,...values),scale=max-min||1;
-  const base=-min/scale*100;
-  const bar=(amount:number|null|undefined,kind:string)=>amount==null?'':`<i class="${kind}" style="bottom:${base+Math.min(0,amount)/scale*100}%;height:${Math.abs(amount)/scale*100}%"></i>`;
-  const scroll=costChart.querySelector('.cost-scroll');
-  const keep=scroll?.getAttribute('data-end')===chartEnd+length?scroll.scrollLeft:null;
-  costChart.innerHTML=`<div class="cost-key"><span>ISP</span><span>Telecom</span><small>${monthText(months[0])} – ${monthText(chartEnd)} · Dash = no record</small></div>
-    <div class="cost-scroll" data-lenis-prevent data-end="${chartEnd+length}"><div class="cost-plot" style="--count:${length}">${months.map(m=>{
-      const item=costs.get(m), label=monthText(m);
-      const text=item?label+' · ISP '+(item.isp==null?'—':rupiah(item.isp))+' · Telecom '+(item.telecom==null?'—':rupiah(item.telecom))+' · Total '+rupiah(item.total):label+' · No records';
-      return `<button data-period="${m}" aria-label="${text}" title="${text}" aria-pressed="${m===focusedMonth}" ${item?'':'disabled'}>
-       <span style="--base:${base}%">${item?bar(item.isp,'isp')+bar(item.telecom,'telecom'):'—'}</span>
-       ${label.slice(0,3)}<small>${m.slice(0,4)}</small></button>`;
-    }).join('')}</div></div>`;
-  const track=costChart.querySelector('.cost-scroll')!;
-  track.scrollLeft=keep??track.scrollWidth;
+  }).join('')+(['unmatched','lookup'] as const).map(key=>{
+    const label=key==='unmatched'?'Unmatched':'Unit only',field=key==='unmatched'?'unmatched':'lookupOnly';
+    const count=recorded.reduce((sum,month)=>sum+series.reduce((n,p)=>n+costs.get(month)![`${field}_${p}`],0),0);
+    return `<button data-cost="${key}" aria-pressed="${costFilter===key}"><span>${label} ↗</span><strong>${count}</strong><small>${key==='unmatched'?'No outlet or lookup entry':'Lookup entry without an outlet code'}</small></button>`;
+  }).join('');
+  drawCostChart(months,prior,series);
   if(costFilter)void showCostDetail();
   else {detailVersion++;costDetail.hidden=true;}
+}
+type BillingExcel={
+  utils:{
+    book_new():unknown;
+    aoa_to_sheet(rows:(string|number)[][]):unknown;
+    book_append_sheet(book:unknown,sheet:unknown,name:string):void;
+  };
+  writeFile(book:unknown,name:string):void;
+};
+let excelLoader:Promise<BillingExcel>|undefined;
+function loadBillingExcel(){
+  if(!excelLoader){
+    excelLoader=new Promise<BillingExcel>((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src='/ui/xlsx.js';
+      script.onload=()=>{
+        const excel=(window as Window & {XLSX?:BillingExcel}).XLSX;
+        if(excel)resolve(excel);else reject(Error('Workbook unavailable'));
+      };
+      script.onerror=reject;
+      document.head.append(script);
+    }).catch(error=>{excelLoader=undefined;throw error});
+  }
+  return excelLoader;
+}
+async function exportCostOutlets(lines:CostLine[],from:string,to:string,filter:string){
+  const excel=await loadBillingExcel(),workbook=excel.utils.book_new();
+  const totals=new Map<string,{name:string;code:string;isp:number;xl:number;telkomsel:number}>();
+  for(const line of lines){
+    const key=line.code||(line.unit?'unit:'+line.unit:'');
+    const total=totals.get(key)||{name:line.name||line.unit||'Unmatched',code:line.code,isp:0,xl:0,telkomsel:0};
+    total[line.vendor]+=line.amount;
+    totals.set(key,total);
+  }
+  const details=[['Month','Outlet code','Outlet / Unit','Phone / Reference','Provider','Amount (IDR)'],
+    ...lines.map(line=>[line.month,line.code?'MPO-'+line.code:'',line.name||line.unit||'Unmatched',line.number.replace(/^ref:/,''),costLabels[line.vendor],line.amount/100])];
+  const summary=[['From','To','Outlet code','Outlet / Unit','ISP (IDR)','Telkomsel (IDR)','XL (IDR)','Total (IDR)'],
+    ...[...totals.values()].map(row=>[from,to,row.code?'MPO-'+row.code:'',row.name,row.isp/100,row.telkomsel/100,row.xl/100,(row.isp+row.telkomsel+row.xl)/100])];
+  excel.utils.book_append_sheet(workbook,excel.utils.aoa_to_sheet(summary),'Outlet totals');
+  excel.utils.book_append_sheet(workbook,excel.utils.aoa_to_sheet(details),'Billing lines');
+  excel.writeFile(workbook,'orins-billing-'+filter+'-'+from+'_'+to+'.xlsx');
 }
 async function showCostDetail(){
   const version=++detailVersion,from=focusedMonth||costFrom.value,to=focusedMonth||costTo.value,filter=costFilter;
@@ -577,21 +670,31 @@ async function showCostDetail(){
     if(!response.ok)throw Error();
     const {lines}:{lines:CostLine[]}=await response.json();
     if(version!==detailVersion||!costFilter)return;
-    const subset=lines.filter(l=>filter==='total'||(filter==='unmatched'?!l.code:filter==='isp'?l.vendor==='isp':l.vendor!=='isp'));
+    const activeProviders=providers();
+    const subset=lines.filter(l=>activeProviders.includes(l.vendor) &&
+      (filter==='total'||(filter==='unmatched'?!l.code&&!l.unit:filter==='lookup'?!l.code&&!!l.unit:l.vendor===filter)));
     const groups=new Map<string,CostLine[]>();
     for(const l of subset){
-      if(!groups.has(l.code))groups.set(l.code,[]);
-      groups.get(l.code)!.push(l);
+      const group=l.code||(l.unit?'unit:'+l.unit:'');
+      if(!groups.has(group))groups.set(group,[]);
+      groups.get(group)!.push(l);
     }
     const sum=(items:CostLine[])=>items.reduce((n,l)=>n+l.amount,0);
-    const title=filter==='unmatched'?'Unmatched':costLabels[filter];
-    const html=`<header><strong>${title} · ${periodLabel(from,to)} · ${rupiah(sum(subset))}</strong><button id="close-cost">Close ×</button></header>`+
+    const title=filter==='unmatched'?'Unmatched':filter==='lookup'?'Unit only':costLabels[filter];
+    const html=`<header><strong>${title} · ${periodLabel(from,to)} · ${rupiah(sum(subset))}</strong><div><button id="cost-export" ${subset.length?'':'disabled'}>Export Excel</button> <button id="close-cost">Close ×</button></div></header>`+
       ([...groups].sort((a,b)=>sum(b[1])-sum(a[1])).map(([code,items])=>
-        `<details ${!code||groups.size===1?'open':''}><summary>${code?escape(items[0].name||'MPO-'+code):'Unmatched'} · ${items.length} ${items.length===1?'line':'lines'} <b>${rupiah(sum(items))}</b></summary>
+        `<details ${!code||groups.size===1?'open':''}><summary>${escape(items[0].name||items[0].unit||(code?'MPO-'+code:'Unmatched'))} · ${items.length} ${items.length===1?'line':'lines'} <b>${rupiah(sum(items))}</b></summary>
         ${items.map(l=>`<div><span>${monthText(l.month)} · ${escape(l.number.replace(/^ref:/,''))} · ${l.vendor==='telkomsel'?'Telkomsel':l.vendor.toUpperCase()}${l.reason?'<small>'+escape(l.reason)+'</small>':''}</span><b>${rupiah(l.amount)}</b></div>`).join('')}
-        <a href="#/outlet${code?'?code='+code:''}">${code?'Open Outlet 360°':'Review outlet directory'} ↗</a></details>`).join('')||'<p>No records for this selection.</p>');
+        <a href="#/outlet${items[0].code?'?code='+items[0].code:''}">${items[0].code?'Open Outlet 360°':'Review outlet directory'} ↗</a></details>`).join('')||'<p>No records for this selection.</p>');
     if(renderedDetail!==html||!costDetail.querySelector('header')){
       costDetail.innerHTML=html;renderedDetail=html;
+      const exportButton=select<HTMLButtonElement>('cost-export');
+      exportButton.onclick=async()=>{
+        exportButton.disabled=true;
+        try{await exportCostOutlets(subset,from,to,filter==='total'?costProvider.value:filter);}
+        catch{exportButton.textContent='Retry Excel export';}
+        finally{exportButton.disabled=false;}
+      };
       select('close-cost').onclick=()=>{costFilter=null;focusedMonth='';drawCosts();costCards.querySelector<HTMLButtonElement>('[data-cost="'+filter+'"]')?.focus()};
     }
   }catch{if(version===detailVersion)costDetail.textContent='Could not load billing details. Select the card again to retry.'}

@@ -32,7 +32,7 @@
     background: transparent;
   }
 
-  :root[data-module="aset"]:not([data-theme="dark"]) :is(.r1, .nav, .st:not([aria-pressed="true"]), .panel, #dr, dialog),
+  :root[data-module="aset"]:not([data-theme="dark"]) :is(.nav, .st:not([aria-pressed="true"]), .panel, #dr, dialog),
   :root[data-module="outlet"] :is(nav.glass, .stat, .card:not(.up, .new), .sa, .fbar, .outlet-list, #modal .box),
   :root[data-module="telekomunikasi"] .card.glass,
   :root[data-module="tagihan"] .card,
@@ -287,4 +287,31 @@
   }
   :root[data-module="infrastruktur"] .fnav { background: #fff; backdrop-filter: none; }
   :root[data-module="infrastruktur"] :is(#vpop, #notif) { background: #302839a6; backdrop-filter: none; }
+}
+
+/* Keep the same floating treatment as Number Requests. */
+:root[data-module="outlet"] nav.glass,
+:root[data-module="aset"] #tabs,
+:root[data-module="infrastruktur"] .fnav {
+  background: linear-gradient(110deg, #fff8dfeb, #f9e1f4ed);
+  border: 1px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 8px 28px #552d8124;
+  backdrop-filter: blur(18px);
+}
+:root[data-module="aset"][data-theme="dark"] #tabs { background: #302440ee; border-color: #745585; }
+:root[data-module="outlet"] nav.glass { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; }
+:root[data-module="outlet"] nav.glass .links { grid-column: 2; grid-row: 1; flex-wrap: nowrap; max-width: 100%; }
+:root[data-module="outlet"] #addBtn { grid-column: 3; grid-row: 1; justify-self: end; }
+:root[data-module="outlet"] #sync:not([hidden]) { grid-column: 1; grid-row: 1; }
+:root[data-module="outlet"] #sync[hidden] { display: none; }
+:root[data-module="outlet"] nav.glass .links a:first-child:not([aria-current]) { background: transparent; font-weight: 500; }
+:root[data-module="outlet"] nav.glass .links a[aria-current] { background: #563080; color: #fff; }
+:root[data-module="infrastruktur"] .fnav a.on { background: #563080; color: white; }
+:root[data-module="infrastruktur"] .fnav-ind { visibility: hidden; }
+:root[data-module="infrastruktur"] .fnav-bar { background: linear-gradient(90deg,#ffd334,#de0a87); }
+@media (max-width: 720px) {
+  :root[data-module="outlet"] nav.glass { grid-template-columns: minmax(0,1fr) auto; border-radius: 22px; }
+  :root[data-module="outlet"] nav.glass .links { grid-column: 1/-1; grid-row: 2; justify-content: safe center; overflow-x: auto; width: 100%; }
+  :root[data-module="outlet"] #addBtn { grid-column: 2; }
 }

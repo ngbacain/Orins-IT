@@ -1,4 +1,4 @@
-import { Billing } from './billing.ts';
+import { Billing, billingPhone } from './billing.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -39,7 +39,15 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS activity_day ON activity(day);
 `);
 const records = new Records(db, database);
-const billing = new Billing(db,records);
+const billingLabels = new Map<string,string>();
+try {
+  const seed = readFileSync(join(root,files.tagihan),'utf8').match(/^const SEED_LOOKUP = (.+);\s*$/m)?.[1];
+  if(seed) for(const [number,label] of JSON.parse(seed)) {
+    const normalized = billingPhone(number);
+    if(normalized) billingLabels.set(normalized,label);
+  }
+} catch { console.warn('Billing lookup seed could not be loaded.'); }
+const billing = new Billing(db,records,billingLabels);
 const operations = new Operations(db, records);
 
 const html = readFileSync(join(app, 'index.html'), 'utf8');
@@ -448,13 +456,17 @@ export const server = createServer(async (req, res) => {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
     }
-    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/billing','/api/billing-sync'].includes(path)) {
+    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/billing','/api/billing-sync','/api/billing-lookup'].includes(path)) {
       const expected = path === '/api/assets' || path === '/api/outlet-records' ? 'text/plain' : 'application/json';
       const origin = req.headers.origin;
       if (!req.headers['content-type']?.startsWith(expected) ||
           (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { ok: false });
       const body = await requestBody(req).catch(() => null);
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false });
+      if(path==='/api/billing-lookup'){
+        const result=billing.publishLookup(body.units);
+        return json(res,result.ok?200:400,result);
+      }
       if (path === '/api/billing-sync') {
         if(!records.ready())return json(res,503,{ok:false});
         const result=billing.syncPhones(body);

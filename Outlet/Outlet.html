@@ -173,7 +173,7 @@ body>section[id]{scroll-margin-top:145px}
 <div class="blobs"><i></i><i></i><i></i></div>
 <nav class="glass">
   <img src="assets/logo.png" onerror="this.onerror=null;this.src='logo.png'" alt="Orins Martabak Pizza">
-  <div class="links"><a href="#outletHome">↑ Top</a><a href="#newopen">New openings</a><a href="#upcoming">Upcoming</a><a href="#directory">Outlets</a><a href="#statistik">SA Teams</a></div>
+  <div class="links"><a href="#outletHome" aria-current="location">↑ Top</a><a href="#newopen">New openings</a><a href="#upcoming">Upcoming</a><a href="#directory">Outlets</a><a href="#statistik">SA Teams</a></div>
   <span class="pill" id="sync"><i class="dot"></i><span>Connecting…</span></span>
   <button class="btn" id="addBtn" style="padding:8px 16px;white-space:nowrap">+ Add outlet</button>
 </nav>
@@ -197,7 +197,7 @@ body>section[id]{scroll-margin-top:145px}
     <h2>All outlets</h2>
     <div class="directory-actions">
       <div class="seg" role="group" aria-label="Outlet view"><button type="button" data-view="cards" aria-pressed="true" class="on">Cards</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
-      <div class="export-period"><label>From<select data-bill-range="from" disabled></select></label><label>To<select data-bill-range="to" disabled></select></label></div>
+      <div class="export-period" role="group" aria-label="Export billing period"><label>Bill from<select data-bill-range="from" disabled></select></label><label>Bill to<select data-bill-range="to" disabled></select></label></div>
       <button type="button" class="btn ghost" id="exportCsv">Export CSV</button>
       <button type="button" class="btn ghost" id="exportExcel">Export Excel</button>
       <button type="button" class="btn ghost" id="clearOutletFilter" hidden>Clear outlet filter</button>
@@ -241,6 +241,7 @@ gsap.registerPlugin(ScrollTrigger);
 const lenis=reducedMotion.matches?null:new Lenis({lerp:.09});
 if(lenis){lenis.on("scroll",ScrollTrigger.update);gsap.ticker.add(t=>lenis.raf(t*1000));gsap.ticker.lagSmoothing(0)}
 $$('nav a[href^="#"]').forEach(a=>a.onclick=e=>{
+  $$('nav a[href^="#"]').forEach(link=>{if(link===a)link.setAttribute("aria-current","location");else link.removeAttribute("aria-current")});
   if(!lenis){e.preventDefault();$(a.getAttribute('href')).scrollIntoView();return;}
   e.preventDefault();lenis.scrollTo(a.getAttribute("href"),{offset:-($("nav").offsetHeight+22)});
 });
@@ -283,7 +284,7 @@ function merge(a,b,c,ph,ps){const O={};
 
 /* ===== SYNC ===== */
 const apiUrl=()=>"/api/outlet-records";
-function setSync(st,t){const p=$("#sync");p.className="pill "+st;p.lastElementChild.textContent=t}
+function setSync(st,t){const p=$("#sync");p.hidden=false;p.className="pill "+st;p.lastElementChild.textContent=t}
 let syncing=false;
 async function sync(first){
   if(syncing)return;
@@ -314,7 +315,7 @@ async function sync(first){
     const h=todayISO()+JSON.stringify(m.list)+JSON.stringify(m.areas);
     $("#lastUp").textContent=m.lu?(pd(m.lu)?fmtD(pd(m.lu)):m.lu):"–";
     if(h!==HASH){const old=Object.fromEntries(DATA.map(o=>[o.kode,JSON.stringify(o)]));HASH=h;DATA=m.list;AREAS=m.areas;render(first,old);if($("#snapshot"))$("#box").updateNumbers?.()}
-    setSync("live","Live · SQLite · "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}))
+    $("#sync").hidden=true;
   }catch(e){setSync("err",DATA.length?"Offline · showing last data":"Database unavailable");
     if(!DATA.length){$("#grid").innerHTML='<div class="glass empty">Could not load the outlet database.</div>';$("#outletList").textContent="Could not load the outlet database."}
   }finally{syncing=false}}
@@ -479,6 +480,7 @@ function billPeriodText(){
   return billRange.from===billRange.to?billRange.from:billRange.from+" – "+billRange.to;
 }
 function applyBillMonths(months){
+  months=months.filter(month=>/^20\d{2}-(0[1-9]|1[0-2])$/.test(month));
   if(!months.length)return;
   const dates=[...months].sort(),first=dates[0],last=dates.at(-1);
   const choices=[];
@@ -488,7 +490,10 @@ function applyBillMonths(months){
     cursor.setUTCMonth(cursor.getUTCMonth()+1);
   }
   billRange.months=choices;
-  if(!billRange.custom){
+  if(billRange.custom){
+    billRange.from=choices.includes(billRange.from)?billRange.from:first;
+    billRange.to=choices.includes(billRange.to)?billRange.to:last;
+  }else{
     billRange.from=choices[Math.max(0,choices.length-12)];
     billRange.to=last;
   }
@@ -517,10 +522,14 @@ async function refreshBillRange(){
   const version=++rangeRequest;
   try{
     const r=await fetch("/api/billing-summary",{cache:"no-store",signal:AbortSignal.timeout(8000)});
-    if(!r.ok)return;
+    if(!r.ok)throw Error();
     const {months}=await r.json();
     if(version===rangeRequest)applyBillMonths(months.map(m=>m.month));
-  }catch{ /* The outlet response can still populate the range. */ }
+  }catch{
+    try{const result=await fetch("/api/billing",{signal:AbortSignal.timeout(6000)});
+      if(result.ok&&version===rangeRequest)applyBillMonths((await result.json()).bills.map(bill=>bill.month));
+    }catch{}
+  }
 }
 function inPeriod(bills,{from,to}){
   return bills.filter(x=>(!from||x.month>=from)&&(!to||x.month<=to));

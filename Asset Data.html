@@ -201,13 +201,21 @@ dialog{border-radius:24px}
  .box{max-height:none}.pop{position:fixed;top:auto;right:12px;bottom:18px;z-index:25;max-width:calc(100vw - 24px)}
  tbody tr{border-radius:16px}td{overflow-wrap:anywhere}}
 :root[data-theme=dark] .r1 h1{color:var(--ink)}
+
+.r1{min-height:0;padding:12px 0 18px;background:none;border:0;box-shadow:none}
+.r1 h1{font-size:clamp(2.2rem,5vw,4.8rem);letter-spacing:-.065em;background:var(--g1);color:transparent;background-clip:text}
+.sync[hidden]{display:none}
+#tabs{position:sticky;top:12px;z-index:18;width:fit-content;max-width:100%;margin:0 auto 18px;padding:8px 12px}
+#tabs .nt{display:none}
+#tabs .ng+.ng{padding-left:6px;border:0}
+#tabs .ni{border:0}
 </style></head><body>
 <header class="top"><div class="w">
  <div class="r1"><img class="logo" id="logo" alt="" hidden><h1>Asset Inventory</h1>
   <span class="sync busy" id="sync" role="status"><i class="dot"></i><span id="syncT">Connecting…</span></span>
   <div class="asset-actions">
-  <button class="ib" id="bRef" aria-label="Reload data" title="Reload data" type="button"></button><button class="ib" id="bTheme" aria-label="Toggle theme" type="button"></button><button class="ib" id="bSet" aria-label="Settings" type="button"></button>
-  <button class="b y" id="bAdd" type="button"></button></div><span class="upd">Last synced: <b id="heroUpd">…</b></span></div>
+  <button class="ib" id="bRef" aria-label="Reload data" title="Reload data" type="button"></button><button class="ib" id="bTheme" aria-label="Toggle theme" type="button"></button>
+  <button class="b y" id="bAdd" type="button"></button></div></div>
  </div></header>
 <main class="w lay"><div class="nav" id="tabs" role="tablist" aria-label="Asset categories"></div><div class="mc">
  <section class="stats" id="stats" aria-label="Summary"></section>
@@ -233,9 +241,7 @@ dialog{border-radius:24px}
  <div class="ff"><button class="b" type="button" id="bkC">Cancel</button><button class="b p" type="submit" id="bkOk">Apply to selected rows</button></div></form></dialog>
 <dialog id="dlgD" style="width:min(460px,calc(100vw - 20px))"><form id="delF" method="dialog"><div class="fh"><h2>Delete this row?</h2><p>This cannot be undone. History stays in the Change Log tab.</p></div>
  <p id="delI" style="margin:12px 22px;font-weight:600"></p><div class="ff"><button class="b" type="button" id="delC">Cancel</button><button class="b d" type="submit" id="delOk">Delete</button></div></form></dialog>
-<dialog id="dlgS" style="width:min(440px,calc(100vw - 20px))"><form id="setF" method="dialog"><div class="fh"><h2>Settings</h2><p>Your name is recorded in the Change Log.</p></div>
- <div class="fb"><label class="full">Your name<input class="in" id="sBy" autocomplete="name" placeholder="e.g. Budi (IT)"></label></div>
- <div class="ff"><button class="b" type="button" id="setC">Close</button><button class="b p" type="submit">Save</button></div></form></dialog>
+
 <div id="toast" role="status"></div><div id="dls"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js"></script><script src="https://cdn.jsdelivr.net/npm/motion@11.11.17/dist/motion.js"></script>
@@ -269,7 +275,7 @@ const ico=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
 Object.assign(IC,{tablet:'<rect x="5" y="2.5" width="14" height="19" rx="2.6"/><path d="M11 18.5h2"/>',phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.6"/><path d="M11 18.5h2"/>',printer:'<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',laptop:'<rect x="4.5" y="5" width="15" height="10.5" rx="1.8"/><path d="M2.5 19h19"/>',desktop:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',server:'<rect x="3.5" y="4" width="17" height="6.5" rx="1.8"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.8"/><path d="M7 7.2h.01M7 16.7h.01"/>',router:'<rect x="3" y="13" width="18" height="6.5" rx="2"/><path d="M7 16.2h.01M11 16.2h.01M8 13V9M16 13V9M12 13V6"/>',plug:'<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0V8zM12 17v4"/>',box:'<rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M9 12h6"/>',grid:'<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>'});
 const catIcon=v=>{v=(v||'').toLowerCase();return/tablet/.test(v)?'tablet':/handphone|phone|ponsel|\bhp\b/.test(v)?'phone':/printer/.test(v)?'printer':/laptop|notebook/.test(v)?'laptop':/\bpc\b|desktop|komputer|rakitan/.test(v)?'desktop':/server|nas|cloud/.test(v)?'server':/router|switch|mikrotik|access point|\bap\b|tp-?link|tenda|network|wifi/.test(v)?'router':/charger|adaptor|kabel|aksesori/.test(v)?'plug':'box'};
 const NOCAT='(No category)',cv=v=>{v=(v||'').trim();if(!v||v==='-')return NOCAT;const k=v.toLowerCase();return P.alias[k]||S.cn.get(k)||v};
-$('bAdd').innerHTML=ico('plus')+'Add data';$('fab').innerHTML=ico('plus');$('bSet').innerHTML=ico('gear');$('icS').innerHTML=ico('search');$('dX').innerHTML=ico('x');$('colsB').innerHTML=ico('cols')+'Columns';
+$('bAdd').innerHTML=ico('plus')+'Add data';$('fab').innerHTML=ico('plus');$('icS').innerHTML=ico('search');$('dX').innerHTML=ico('x');$('colsB').innerHTML=ico('cols')+'Columns';
 if(LOGO){$('logo').src=LOGO;$('logo').hidden=false}
 const MON={januari:0,jan:0,februari:1,feb:1,february:1,maret:2,mar:2,march:2,april:3,apr:3,mei:4,may:4,juni:5,jun:5,june:5,juli:6,jul:6,july:6,agustus:7,agu:7,august:7,aug:7,september:8,sep:8,oktober:9,okt:9,october:9,oct:9,november:10,nov:10,desember:11,des:11,december:11,dec:11};
 const MID=['January','February','March','April','May','June','July','August','September','October','November','December'],pad=n=>String(n).padStart(2,'0');
@@ -279,7 +285,7 @@ const nStat=v=>{v=(v||'').trim();if(!v)return '';const l=v.toLowerCase();if(P.le
 const S={sheets:[],gid:store.get('aset_gid'),meta:null,rows:[],rev:'',tile:'all',flt:{},q:'',sort:{k:-1,d:1},page:0,ps:+store.get('aset_ps')||50,hid:new Set(),sel:new Set(),by:store.get('aset_by')||'Admin',cur:null,ed:null,busy:false,loaded:false,flash:null,tick:0,reveal:new Set()};
 const H=()=>S.meta?S.meta.headers:[];
 function toast(m,bad){const t=$('toast');t.textContent=m;t.className='on'+(bad?' bad':'');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className=bad?'bad':'',3800)}
-function sync(c,t){if(c===''){const u=$('heroUpd');if(u)u.textContent=new Date().toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}$('bRef').classList.toggle('spin',c==='busy');$('sync').className='sync '+c;$('syncT').textContent=t}
+function sync(c,t){$('bRef').classList.toggle('spin',c==='busy');$('sync').className='sync '+c;$('sync').hidden=!c;$('syncT').textContent=t}
 /* ===== Tema ===== */
 const isDark=()=>document.documentElement.dataset.theme==='dark';
 function themeUi(){$('bTheme').innerHTML=ico(isDark()?'sun':'moon')}
@@ -306,7 +312,7 @@ async function load(force){if(S.busy)return;S.busy=true;
   if(sp){const j=await sp;if(j.ok)setSheets(j.sheets)}
   const j=await lp;if(String(S.gid)!==String(gid)){S.busy=false;return load(false)}if(!j.ok)throw j;
   if(!j.unchanged){apply(j,gid);cset('aset_c2_'+gid,pack(j))}
-  S.loaded=true;sync('','Synced '+new Date().toLocaleTimeString('en-GB'));if(!S.pf){S.pf=1;setTimeout(prefetch,1500)}}
+  S.loaded=true;sync('','');if(!S.pf){S.pf=1;setTimeout(prefetch,1500)}}
  catch(e){if(e&&e.error==='token'){sync('err','Token rejected');toast('Token rejected. Make sure TOKEN matches Code.gs.',true)}else if(e&&e.error==='server'){sync('err','Server error');toast(e.message,true)}else sync('err','Connection failed, retrying…')}
  finally{S.busy=false}}
 const refresh=async()=>{S.busy=false;await load(true)};
@@ -487,9 +493,9 @@ document.addEventListener('change',e=>{const t=e.target;
 let qt;$('q').oninput=e=>{S.q=e.target.value;clearTimeout(qt);qt=setTimeout(()=>{S.page=0;render()},120)};
 $('fB').addEventListener('input',e=>{if(e.target.dataset.i&&S.cm[+e.target.dataset.i].t==='serial')chkSer(+e.target.dataset.i)});
 $('pv').onclick=()=>{S.page--;table()};$('nx').onclick=()=>{S.page++;table()};$('bExp').onclick=exportCsv;$('bClr').onclick=()=>{S.sel.clear();table()};
-$('bAdd').onclick=$('fab').onclick=()=>openForm(null);$('dX').onclick=$('scrim').onclick=closeDr;$('fC').onclick=()=>$('dlgF').close();$('delC').onclick=()=>$('dlgD').close();$('setC').onclick=()=>$('dlgS').close();
+$('bAdd').onclick=$('fab').onclick=()=>openForm(null);$('dX').onclick=$('scrim').onclick=closeDr;$('fC').onclick=()=>$('dlgF').close();$('delC').onclick=()=>$('dlgD').close();
 $('form').addEventListener('submit',e=>{e.preventDefault();submit(e.submitter&&e.submitter.id==='fMore')});$('delF').addEventListener('submit',e=>{e.preventDefault();del()});
-$('bSet').onclick=()=>{$('sBy').value=S.by;$('dlgS').showModal()};$('setF').addEventListener('submit',e=>{e.preventDefault();S.by=$('sBy').value.trim()||'Admin';store.set('aset_by',S.by);$('dlgS').close();toast('Settings saved')});
+
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDr();if(e.key==='/'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)){e.preventDefault();$('q').focus()}});
 setInterval(()=>{if(!document.hidden&&!$('dlgF').open)load(false)},POLL_MS);document.addEventListener('visibilitychange',()=>{if(!document.hidden)load(false)});
 addEventListener('message',event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==='orins:module-visible'&&!$('dlgF').open)load(false)});
