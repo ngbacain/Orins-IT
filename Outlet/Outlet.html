@@ -66,14 +66,26 @@ h2{font-size:clamp(30px,5vw,52px);font-weight:800;margin-bottom:6px}.sub{color:v
 .marq{overflow:hidden;white-space:nowrap;font:800 clamp(40px,7vw,90px) "Plus Jakarta Sans";color:transparent;-webkit-text-stroke:1.5px var(--v);opacity:.35;padding:10px 0}
 .marq span{display:inline-block;padding-right:40px}
 #modal{position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:16px;background:rgba(42,24,69,.28);backdrop-filter:blur(6px)}
-#modal .box{width:min(640px,100%);max-height:90svh;overflow:auto;padding:28px;overscroll-behavior:contain}
+.outlet-shell{position:relative;width:min(640px,100%)}
+.outlet-shell:has(.otitle){width:min(820px,100%)}
+.outlet-shell:has(.outlet-float:not([hidden])){width:min(820px,calc(100% - 104px))}
+#modal .box{width:100%;max-height:90svh;overflow:auto;padding:28px;overscroll-behavior:contain}
 .x{position:absolute;top:14px;right:16px;border:0;background:#fff9;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:18px}
 .outlet-swipe-head{touch-action:pan-y;user-select:none}
 #box[data-outlet] > :is([data-page="Overview"],[data-page="Assets"],[data-page="Numbers"],[data-page="Bills"],[data-page="POS"]){touch-action:pan-y}
-.outlet-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 10px;color:var(--v);font-size:12px;font-weight:700}
-.outlet-pager button{border:1px solid #d7c7eb;border-radius:999px;min-height:40px;padding:5px 12px;background:#fffc;color:inherit;font:inherit}
-.outlet-pager button:disabled{opacity:.42;cursor:default}
-.outlet-pager button:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+.outlet-float{position:absolute;inset:0;z-index:2;pointer-events:none}
+.outlet-float button{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;padding:0;pointer-events:auto;cursor:pointer;border:1px solid #ffffffcf;border-radius:50%;background:var(--glass-raised,linear-gradient(145deg,#fffffff0,#f3e6facf));backdrop-filter:blur(16px);color:var(--v);box-shadow:0 6px 20px #351b5933}
+.outlet-float button:first-child{right:calc(100% + 8px)}
+.outlet-float button:last-child{left:calc(100% + 8px)}
+.outlet-float svg{width:20px;height:20px}
+.outlet-float button:disabled{opacity:.34;cursor:default}
+.outlet-float button:focus-visible{outline:2px solid var(--v);outline-offset:2px}
+@media (max-width:620px){
+  .outlet-shell:has(.outlet-float:not([hidden])){width:calc(100% - 46px)}
+  .outlet-float button{width:38px;height:44px}
+  .outlet-float button:first-child{right:calc(100% - 15px)}
+  .outlet-float button:last-child{left:calc(100% - 15px)}
+}
 .kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:14px 0;font-size:14px}.kv dt{color:var(--mut);font-weight:600}.kv dd{margin:0;word-break:break-word}
 .btn{cursor:pointer;border:0;font:700 14px inherit;padding:11px 20px;border-radius:99px;color:#fff;background:linear-gradient(100deg,var(--v),var(--p));box-shadow:0 8px 20px #ff009c44;transition:transform .15s}.btn:hover{transform:translateY(-2px) scale(1.03)}.btn.ghost{background:#fff;color:var(--v);box-shadow:none;border:1px solid #5b338a33}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:10px}.f label{font-size:12px;font-weight:700;color:var(--mut);display:grid;gap:4px}.f .w{grid-column:1/-1}.f input,.f select{border-radius:14px;width:100%}
@@ -131,7 +143,7 @@ h2{font-size:clamp(30px,5vw,52px);font-weight:800;margin-bottom:6px}.sub{color:v
 footer{text-align:center;color:var(--mut);padding:40px 16px 130px;font-size:13px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-#modal .box:has(.otitle){width:min(820px,100%);overflow-wrap:anywhere}
+#modal .box:has(.otitle){overflow-wrap:anywhere}
 #modal .box:has(.otitle) h2{font-size:clamp(21px,4vw,32px);line-height:1.22}
 .otitle{color:var(--v);font-weight:800;margin-bottom:12px;border-left:4px solid #ffb000;padding-left:10px}
 .oviews{display:flex;flex-wrap:wrap;gap:5px;margin:18px 0 14px}
@@ -227,7 +239,15 @@ body>section[id]{scroll-margin-top:145px}
     <select id="city"><option value="">All cities</option></select><select id="sasel"><option value="">All SA</option></select>
   </div>
 </div>
-<div id="modal"><div class="glass box" id="box" data-lenis-prevent></div></div>
+<div id="modal">
+  <div class="outlet-shell">
+    <div class="glass box" id="box" data-lenis-prevent></div>
+    <div class="outlet-float" role="group" aria-label="Browse outlets" hidden>
+      <button type="button" data-outlet-step="-1" aria-label="Previous outlet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button type="button" data-outlet-step="1" aria-label="Next outlet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>
+  </div>
+</div>
 <div id="toast" class="glass"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
@@ -434,6 +454,7 @@ function scrollFx(first){ScrollTrigger.getAll().forEach(t=>t.kill());
 let outletSequence=[],outletOpener=null,outletGesture=null;
 function modal(html,direction=0){const m=$("#modal"),box=$("#box"),wasOpen=m.style.display==="grid";
   gsap.killTweensOf("#box,#modal");delete box.dataset.outlet;delete box.dataset.statusBusy;outletGesture=null;
+  $(".outlet-float").hidden=true;
   gsap.set(box,{clearProps:"transform,opacity"});
   gsap.set(m,{clearProps:"opacity"});
   box.innerHTML=`<button class="x" aria-label="Close">✕</button>`+html;box.scrollTop=0;$(".x").onclick=close;m.style.display="grid";lenis?.stop();
@@ -444,7 +465,7 @@ function modal(html,direction=0){const m=$("#modal"),box=$("#box"),wasOpen=m.sty
   }}
 function close(){const m=$("#modal"),box=$("#box");if(m.style.display!=="grid")return;
   gsap.killTweensOf("#box,#modal");gsap.set(box,{clearProps:"transform,opacity"});gsap.set(m,{clearProps:"opacity"});
-  m.style.display="none";delete box.dataset.outlet;box.replaceChildren();outletGesture=null;outletSequence=[];lenis?.start();
+  m.style.display="none";$(".outlet-float").hidden=true;delete box.dataset.outlet;box.replaceChildren();outletGesture=null;outletSequence=[];lenis?.start();
   outletOpener?.focus({preventScroll:true});outletOpener=null;}
 $("#modal").onclick=e=>{if(e.target.id==="modal")close()};addEventListener("keydown",e=>e.key==="Escape"&&close());
 function copyTxt(t){const ok=()=>toast("Copied"),fb=()=>{const x=document.createElement("textarea");x.value=t;x.style.position="fixed";x.style.opacity=0;document.body.appendChild(x);x.select();try{document.execCommand("copy");ok()}catch(e){toast("Copy failed")}x.remove()};
@@ -470,7 +491,7 @@ function adjacentOutlet(step,focusControl=false){
   const page=box.querySelector('[data-view][aria-pressed="true"]')?.dataset.view;
   _detail(code,page,step);
   if(focusControl){
-    const button=box.querySelector(`[data-outlet-step="${step}"]`);
+    const button=$(`[data-outlet-step="${step}"]`);
     if(button&&!button.disabled)button.focus({preventScroll:true});
   }
   return true;
@@ -495,11 +516,12 @@ outletBox.addEventListener("pointerup",event=>{
 });
 outletBox.addEventListener("pointercancel",()=>{outletGesture=null});
 outletBox.addEventListener("lostpointercapture",()=>{outletGesture=null});
-outletBox.addEventListener("keydown",event=>{
+$("#modal").addEventListener("keydown",event=>{
   if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.target.closest("input,select,textarea,[contenteditable]"))return;
   const step=event.key==="ArrowLeft"?-1:event.key==="ArrowRight"?1:0;
   if(step&&adjacentOutlet(step,true))event.preventDefault();
 });
+$$("[data-outlet-step]").forEach(button=>button.onclick=()=>adjacentOutlet(Number(button.dataset.outletStep),true));
 function outletTabs(o,page){
   const box=$("#box");
   box.scrollTop=0;
@@ -642,13 +664,8 @@ function render360(o,{assets,bills}){
 }
 function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k),e=eff(o),status=operating(o),n=openNow(o),row=(a,b)=>b?`<dt>${a}</dt><dd>${b}</dd>`:"";
   const index=outletSequence.indexOf(k),count=outletSequence.length;
-  const pager=index>=0&&count>1?`<div class="outlet-pager" role="group" aria-label="Browse outlets">
-    <button type="button" data-outlet-step="-1" ${index===0?'disabled':''}>← Previous</button>
-    <span aria-live="polite">${index+1} / ${count}</span>
-    <button type="button" data-outlet-step="1" ${index===count-1?'disabled':''}>Next →</button>
-  </div>`:"";
   modal(`<div class="outlet-swipe-head"><div class="otitle">Outlet 360°</div><span class="badge ${cls(e)} ${e==="Upcoming"?"blink":""}">${stl[e]}</span>
-  <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}${pager}</div>
+  <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}</div>
   <div class="oviews">${viewLabels.map((key,i)=>`<button data-view="${key}" aria-pressed="${i===0}">${key}</button>`).join("")}</div>
   <section data-page="Overview"><div id="snapshot" data-live>Loading overview…</div>
   <div class="note" style="margin:12px 0 0">Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
@@ -661,7 +678,9 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   <section data-page="Assets" hidden><div class="sec">Linked assets</div><div id="related-assets" data-live>Loading…</div></section>
   <section data-page="Bills" data-live hidden>Loading…</section>`,direction);
   outletBox.dataset.outlet=k;
-  $$("[data-outlet-step]").forEach(button=>button.onclick=()=>adjacentOutlet(Number(button.dataset.outletStep),true));
+  $(".outlet-float").hidden=index<0||count<2;
+  $('[data-outlet-step="-1"]').disabled=index<=0;
+  $('[data-outlet-step="1"]').disabled=index>=count-1;
   $("#ed").onclick=()=>edit(o);
   outletTabs(o,page);
   $$("#box .cp[data-c]").forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));

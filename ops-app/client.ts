@@ -543,6 +543,7 @@ document.addEventListener('pointerdown',event=>{
   if(!(event.target instanceof Element)||!event.target.closest('.cost-bar-hit'))dismissCostTip?.();
 });
 document.addEventListener('keydown',event=>{if(event.key==='Escape')dismissCostTip?.()});
+window.addEventListener('scroll',()=>dismissCostTip?.(),{passive:true});
 function drawCostChart(months:string[],prior:string[],series:Provider[]){
   const hasPrior=prior.some(month=>series.some(provider=>costs.get(month)?.[provider]!=null));
   const groupSize=series.length*(hasPrior?2:1);
@@ -555,29 +556,41 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
       const label=series.map(p=>costLabels[p]+' '+(costs.get(m)?.[p]==null?'No data':rupiah(costs.get(m)![p]!))+
         ' · previous '+(costs.get(prior[i])?.[p]==null?'No data':rupiah(costs.get(prior[i])![p]!))).join(' / ');
       return '<button data-period="'+m+'" aria-pressed="'+(m===focusedMonth)+'" title="'+label+'" aria-label="'+monthText(m)+' · '+label+'">'+monthText(m).slice(0,3)+'<small>'+m.slice(0,4)+'</small></button>';
-    }).join('')+'</div></div></div><div class="cost-tip" role="status" aria-live="polite" hidden></div>';
+    }).join('')+'</div></div></div><div class="cost-tip" popover="manual" role="status" aria-live="polite" hidden></div>';
   const canvas=costChart.querySelector('canvas')!;
   const hits=costChart.querySelector<HTMLElement>('.cost-bar-hits')!;
   const tip=costChart.querySelector<HTMLElement>('.cost-tip')!;
   const scroll=costChart.querySelector('.cost-scroll')!;
   let pinned:HTMLButtonElement|null=null;
-  const dismiss=()=>{pinned=null;tip.hidden=true;tip.replaceChildren()};
+  const dismiss=()=>{
+    pinned=null;
+    if(tip.matches(':popover-open'))tip.hidePopover();
+    tip.hidden=true;
+    tip.replaceChildren();
+  };
   dismissCostTip=dismiss;
   scroll.addEventListener('scroll',dismiss,{passive:true});
-  function showTip(button:HTMLButtonElement){
+  function showTip(button:HTMLButtonElement,clientY?:number){
     const heading=document.createElement('span'),amount=document.createElement('strong');
     heading.textContent=button.dataset.label||'';
     amount.textContent=button.dataset.amount||'';
     tip.replaceChildren(heading,amount);tip.hidden=false;
+    if(!tip.matches(':popover-open'))tip.showPopover();
     const bar=button.getBoundingClientRect();
-    const above=bar.top-tip.offsetHeight-8;
-    tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,bar.left+(bar.width-tip.offsetWidth)/2))+'px';
-    tip.style.top=Math.max(8,above>=8?above:Math.min(innerHeight-tip.offsetHeight-8,bar.bottom+8))+'px';
+    const gap=6,edge=6;
+    const anchorY=clientY==null?bar.top+bar.height/2:Math.max(bar.top,Math.min(bar.bottom,clientY));
+    const right=bar.right+gap,left=bar.left-tip.offsetWidth-gap;
+    const x=right+tip.offsetWidth<=innerWidth-edge?right:left>=edge?left:bar.left+(bar.width-tip.offsetWidth)/2;
+    const beside=x===right||x===left;
+    const above=bar.top-tip.offsetHeight-gap;
+    const y=beside?anchorY-tip.offsetHeight/2:above>=edge?above:bar.bottom+gap;
+    tip.style.left=Math.max(edge,Math.min(innerWidth-tip.offsetWidth-edge,x))+'px';
+    tip.style.top=Math.max(edge,Math.min(innerHeight-tip.offsetHeight-edge,y))+'px';
   }
   hits.addEventListener('pointerover',event=>{
     if(event.pointerType!=='mouse'||pinned)return;
     const button=(event.target as Element).closest<HTMLButtonElement>('.cost-bar-hit');
-    if(button)showTip(button);
+    if(button)showTip(button,event.clientY);
   });
   hits.addEventListener('pointerleave',()=>{if(!pinned&&!hits.querySelector(':focus-visible'))dismiss()});
   hits.addEventListener('focusin',event=>{
@@ -590,7 +603,7 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
     const button=(event.target as Element).closest<HTMLButtonElement>('.cost-bar-hit');
     if(!button)return;
     if(pinned===button){dismiss();return;}
-    pinned=button;showTip(button);
+    pinned=button;showTip(button,event.detail?event.clientY:undefined);
   });
   chartObserver?.disconnect();
   chartObserver=new ResizeObserver(()=>{
