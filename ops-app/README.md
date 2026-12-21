@@ -59,11 +59,19 @@ Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum c
 
 ### IP di Inventory & Documentation
 
-Portal membaca IP WAN router dan mencocokkan tabel bridge switch dengan lease DHCP atau ARP router setiap dua menit. Pengambilan ini tetap berjalan saat collector Python dikelola terpisah, selama portal memiliki konfigurasi RouterOS di `monitoring.ps1` atau environment prosesnya. Alamat LAN hanya diambil dari port khusus dengan satu MAC dan data yang cukup untuk memastikan alamatnya. Untuk menonaktifkan pengambilan IP dari RouterOS, gunakan `OPS_TOPOLOGY_DISCOVERY=0`.
+Portal membaca IP WAN dan lease DHCP langsung dari router MikroTik setiap dua menit. Alamat LAN dari lease aktif dipilih berdasarkan nama atau komentar perangkat. Jika identitas cocok ke beberapa MAC atau alamat, portal melewati hasil tersebut. Pengambilan ini tetap berjalan saat collector Python dikelola terpisah, selama portal memiliki konfigurasi RouterOS di `monitoring.ps1` atau environment prosesnya. Status pembacaan terlihat di bagian **Inventory & documentation**. Untuk menonaktifkan pengambilan IP dari RouterOS, gunakan `OPS_TOPOLOGY_DISCOVERY=0`.
 
 Portal memakai alamat NAS dan Omada dari konfigurasi collector jika tersedia. Netwatch dan Omada memperbarui alamat yang tersedia saat polling. Kegagalan pembacaan RouterOS dicatat di log portal tanpa kredensial. Switch unmanaged ditampilkan tanpa alamat manajemen.
 
 Untuk alamat tambahan, salin `ops-app/data/topology.json` secara privat ke lokasi yang sama di server sebelum restart. Gunakan objek JSON dengan kunci `hypernet`, `indibiz` (IPv4/CIDR), `ether19`, `ether21`, `ether2`, `ether23` (IPv4 sesuai port core). Verifikasi ulang jika perangkat pindah port. Jika tersedia, inventaris lama di `OrinsCorp Infrastructure/static/topology.js` hanya dibaca sebagai cadangan. Jangan unggah kedua file ini ke GitHub. Pengguna yang bisa mengakses API infrastruktur juga bisa membaca alamat tersebut.
+
+### Windows Laptop Agents
+
+1. Di server Orins IT, jalankan **Buat Paket Agent Laptop.cmd** dari folder proyek. Masukkan nama komputer Windows dari perintah `hostname` pada PC tujuan dan konfirmasi alamat portal. Pembuat paket membaca database portal yang sama melalui `OPS_DB` atau lokasi bawaan di `ops-app/data`.
+2. Kirim folder paket secara privat ke PC itu. Jalankan **Install Laptop Agent.cmd** di PC tujuan dan setujui UAC dengan akun administrator. Task **Orins IT Laptop Inventory** langsung dijalankan, lalu berjalan saat startup Windows dan setiap enam jam. Kegagalan pengiriman dicoba ulang lewat Task Scheduler.
+3. Buka **Asset Inventory → Windows Laptop Agents**. Baris baru muncul setelah laporan pertama berhasil. Laporan berikutnya memperbarui baris komputer yang sama. Tab ini hanya-baca dan terpisah dari inventaris manual.
+
+Paket berisi kredensial khusus satu PC. Untuk mengganti kredensial, buat paket baru untuk nama komputer yang sama, konfirmasi penggantian, lalu jalankan installer baru. Agent mengirim nama komputer, pabrikan, model, serial, versi Windows, CPU, RAM, dan disk. Gunakan HTTPS untuk melindungi isi inventaris saat transit. HTTP tersedia untuk alamat IPv4 privat dan laporan tetap ditandatangani. Jangan unggah paket atau kredensial ke Git.
 
 ### Akses dari VLAN lain
 

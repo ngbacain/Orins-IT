@@ -1,4 +1,5 @@
 import { Billing, billingPhone } from './billing.ts';
+import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -10,6 +11,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
 import { localTopology, superviseCollector, watchInventory } from './collector.ts';
+import type { LeaseDiscovery } from './collector.ts';
 import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './windows-runtime.mjs';
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 import { assetAttentionStatus, Operations } from './operations.ts';
@@ -39,6 +41,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS activity_day ON activity(day);
 `);
 const records = new Records(db, database);
+const laptopAgents = new LaptopAgents(db);
 const billingLabels = new Map<string,string>();
 try {
   const seed = readFileSync(join(root,files.tagihan),'utf8').match(/^const SEED_LOOKUP = (.+);\s*$/m)?.[1];
@@ -62,6 +65,7 @@ const assetsUrl = process.env.OPS_ASSETS_URL;
 const assetsToken = process.env.OPS_ASSETS_TOKEN ?? '';
 const monitorUrl = managed ? managedCollectorUrl(process.env.OPS_MONITOR_URL) : process.env.OPS_MONITOR_URL;
 const topology = localTopology(monitorUrl);
+const topologyLeaseDiscovery:LeaseDiscovery={state:'waiting',matched:0};
 const outletUrl = process.env.OPS_OUTLET_URL;
 const outletCsvUrls = process.env.OPS_OUTLET_CSV_URL ? [process.env.OPS_OUTLET_CSV_URL] : [];
 const events: readonly EventId[] = ['form_pdf', 'billing_pdf', 'billing_xlsx', 'label_print'];
@@ -81,6 +85,7 @@ const json = (res: ServerResponse, status: number, body: unknown) =>
   respond(res, status, JSON.stringify(body), 'application/json; charset=utf-8');
 
 async function requestBody(req: IncomingMessage) {
+  req.setEncoding('utf8');
   let body = '';
   for await (const chunk of req) {
     body += chunk;
@@ -110,11 +115,18 @@ async function readJson(url: URL, options: RequestInit = {}) {
 }
 
 async function assetSource(params: URLSearchParams, body?: Record<string, unknown>) {
+  if (body?.gid === agentGroup) return { ok: false, error: 'Agent reports are read-only.' };
+  if (!body && params.get('action') === 'list' && params.get('gid') === agentGroup) {
+    return laptopAgents.list(params.get('rev'));
+  }
+  if (!body && params.get('action') === 'sheets' && records.ready()) {
+    return { ok: true, sheets: [...records.assetSheets(), laptopAgents.summary()] };
+  }
   if (records.ready()) {
     if (body) return records.assetWrite(body);
-    if (params.get('action') === 'sheets') return { ok: true, sheets: records.assetSheets() };
     return records.assetList(params.get('gid') || '', params.get('rev') || undefined);
   }
+  if (!body && params.get('action') === 'sheets' && !assetsUrl) return {ok:true,sheets:[laptopAgents.summary()]};
   if (!assetsUrl) throw new Error('Sumber aset belum dikonfigurasi');
   const url = new URL(assetsUrl);
   if (body) return readJson(url, {
@@ -123,7 +135,11 @@ async function assetSource(params: URLSearchParams, body?: Record<string, unknow
   });
   for (const [key, val] of params) url.searchParams.set(key, val);
   url.searchParams.set('token', assetsToken);
-  return readJson(url);
+  const result = await readJson(url);
+  if (!body && params.get('action') === 'sheets' && result.ok && Array.isArray(result.sheets)) {
+    result.sheets.push(laptopAgents.summary());
+  }
+  return result;
 }
 
 let assetResult: Source | undefined;
@@ -372,6 +388,15 @@ export const server = createServer(async (req, res) => {
   const jsType = staticTypes['.js'];
   if (req.headers['sec-fetch-site'] === 'cross-site' && path.startsWith('/api/')) return json(res, 403, { ok: false });
   try {
+    if (req.method === 'POST' && path === '/api/laptop-agent/report') {
+      if (req.headers['origin'] || !req.headers['content-type']?.startsWith('application/json')) {
+        return json(res, 403, {ok:false});
+      }
+      const body = await requestBody(req).catch(() => null);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res,400,{ok:false});
+      const status = laptopAgents.accept(body);
+      return json(res,status,{ok:status===200});
+    }
     if (req.method === 'GET') {
       if (path === '/') return respond(res, 200, html, htmlType);
       if (path === '/favicon.ico') return respond(res, 200, favicon, 'image/x-icon');
@@ -399,9 +424,9 @@ export const server = createServer(async (req, res) => {
           if (typeof data.error === 'string' && /AuthError|\b401\b|\b403\b/.test(data.error)) {
             data.error = 'MikroTik rejected REST authentication. Check the collector account.';
           }
-          return json(res, 200, { ...data, topology });
+          return json(res, 200, { ...data, topology, topologyLeaseDiscovery });
         } catch {
-          return json(res, 503, { error: 'The infrastructure collector did not respond.', topology });
+          return json(res, 503, { error: 'The infrastructure collector did not respond.', topology, topologyLeaseDiscovery });
         }
       }
       if (path === '/api/assets') {
@@ -549,6 +574,8 @@ server.on('error', async (error: NodeJS.ErrnoException) => {
 server.listen(port, host, () => {
   const address = server.address();
   if (address && typeof address === 'object') console.log(`Orins IT: ${portalUrl(portalProbeHost(host), address.port)}`);
+  const stopInventory = watchInventory(monitorUrl, topology, undefined, topologyLeaseDiscovery);
+  if (stopInventory) server.once('close', stopInventory);
   if (!import.meta.main) return;
   const sample = () => {
     void summarizeNetwork().catch(() => console.error('Network trend update failed.'));
@@ -560,8 +587,6 @@ server.listen(port, host, () => {
   sample();
   const samples = setInterval(sample, 30000).unref();
   server.once('close', () => clearInterval(samples));
-  const stopInventory = watchInventory(monitorUrl, topology);
-  if (stopInventory) server.once('close', stopInventory);
   const stopCollector = superviseCollector(monitorUrl);
   if (!stopCollector) return;
   const shutdown = () => {

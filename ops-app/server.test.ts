@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { runInNewContext } from 'node:vm';
 import { createServer } from 'node:http';
@@ -11,30 +12,63 @@ import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
 import { inventoryIps, watchInventory } from './collector.ts';
+import { agentGroup, LaptopAgents } from './laptop-agent.mjs';
 
-test('Inventory matches only bound, uniquely identified devices and active WANs', () => {
-  const wan = [{interface:'Hypernet',address:'192.0.2.1/29'}, {interface:'ether2',address:'192.0.2.2/24',disabled:'true'}];
-  const port = {'on-interface':'ether19','mac-address':'AA'};
-  const lease = {'mac-address':'aa','host-name':'WD-MyCloud',status:'bound',address:'192.0.2.3'};
-  assert.deepEqual(inventoryIps(wan,[port],[lease]),{hypernet:'192.0.2.1/29',ether19:lease.address});
-  assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[lease]),{});
-  assert.deepEqual(inventoryIps([],[port],[{...lease,status:'waiting'}]),{});
-  assert.deepEqual(inventoryIps([],[port],[{...lease,'host-name':'Phone'}]),{});
-  const arp={address:'192.0.2.4','mac-address':'AA',complete:'true',status:'reachable'};
-  assert.deepEqual(inventoryIps([],[port],[],[arp]),{ether19:arp.address});
-  assert.deepEqual(inventoryIps([],[port],[],[arp,{...arp,address:'192.0.2.5'}]),{});
-  assert.deepEqual(inventoryIps([],[port],[{...lease,'host-name':''}],[{...arp,address:lease.address,status:'stale'}]),{ether19:lease.address});
-  assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[lease],[{...arp,address:lease.address}]),{ether19:lease.address});
-  assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[{...lease,'host-name':''}],[{...arp,address:lease.address}]),{});
-  assert.deepEqual(inventoryIps([],[],[],[],[{interface:'ether1',status:'bound',address:'192.0.2.1/29'}]),{hypernet:'192.0.2.1/29'});
+test('Laptop agent validates signed reports and updates a single read-only inventory row', () => {
+  const db=new DatabaseSync(':memory:');
+  try {
+    const agents=new LaptopAgents(db);
+    assert.throws(()=>agents.enroll('QA-PC','http://example.com'));
+    const enrollment=agents.enroll('qa-pc','http://10.10.1.20:3000');
+    const now=Date.now();
+    const report=(stamp:number,changes:Record<string,unknown>={}, secret=enrollment.secret)=>{
+      const payload=JSON.stringify({
+        schemaVersion:1,hostname:'QA-PC',manufacturer:'Vendor',model:'Test model',serialNumber:'TEST-123',
+        os:{name:'Windows',version:'10.0',build:'26100'},processors:['CPU'],memoryBytes:17179869184,
+        storage:[{model:'Test Disk',sizeBytes:512000000000}],...changes
+      });
+      const signature=createHmac('sha256',Buffer.from(secret,'hex')).update(enrollment.id+'\n'+stamp+'\n'+payload).digest('hex');
+      return {id:enrollment.id,stamp:String(stamp),signature,payload};
+    };
+    assert.equal(agents.summary().count,0);
+    assert.equal(agents.accept(report(now,{hostname:'OTHER-PC'}),now),400);
+    assert.equal(agents.accept({...report(now),signature:'f'.repeat(64)},now),401);
+    assert.equal(agents.accept(report(now-300001),now),401);
+    assert.equal(agents.accept(report(now),now),200);
+    assert.equal(agents.accept(report(now),now),409);
+    const first=agents.list(null);
+    assert.equal(first.readonly,true);
+    assert.equal(first.rows[0].v[0],'QA-PC');
+    assert.equal(agents.list(first.rev).unchanged,true);
+    assert.equal(agents.accept(report(now+1,{model:'Updated'}),now+1),200);
+    assert.equal(agents.list(first.rev).rows[0].row,first.rows[0].row);
+    assert.equal(agents.list(first.rev).rows[0].v[2],'Updated');
+    assert.equal(agents.summary().count,1);
+    const replacement=agents.enroll('QA-PC','http://10.10.1.20:3000');
+    assert.equal(replacement.id,enrollment.id);
+    assert.equal(agents.accept(report(now+2),now+2),401);
+    assert.equal(agents.accept(report(now+2,{},replacement.secret),now+2),200);
+  } finally { db.close(); }
+});
+
+test('Inventory uses uniquely identified bound RouterOS leases and live WAN addresses', () => {
+  const wan=[{interface:'Hypernet',address:'192.0.2.1/29'}, {interface:'ether2',address:'192.0.2.2/29',disabled:'true'}];
+  const wd={'mac-address':'AA','host-name':'OrinsCloud',status:'bound',address:'192.0.2.3','active-address':'192.0.2.14'};
+  const server={'mac-address':'BB','host-name':'ORINS-SERVER01',status:'bound',address:'192.0.2.21'};
+  const mess={'mac-address':'CC','host-name':'EC230-G1',comment:'AP Mess',status:'bound',address:'192.0.2.23'};
+  assert.deepEqual(inventoryIps(wan,[wd,server,mess]),{hypernet:'192.0.2.1/29',ether19:'192.0.2.14',ether21:'192.0.2.21',ether23:'192.0.2.23'});
+  assert.deepEqual(inventoryIps([],[wd,{...wd,'mac-address':'EE'}]),{});
+  assert.deepEqual(inventoryIps([],[{...wd,status:'waiting'},{...server,disabled:'true'}]),{});
+  assert.deepEqual(inventoryIps([],[{...wd,'host-name':'Phone'}]),{});
+  assert.deepEqual(inventoryIps([],[],[{interface:'ether1',status:'bound',address:'192.0.2.1/29'}]),{hypernet:'192.0.2.1/29'});
 });
 
 test('Inventory polls RouterOS with an external collector and Python autostart disabled', async t => {
   const router = createServer((req, res) => {
     const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    assert.ok(['/rest/ip/address','/rest/ip/dhcp-server/lease','/rest/ip/dhcp-client'].includes(path));
     const rows = path === '/rest/ip/address' ? [{interface:'Hypernet', address:'192.0.2.1/29'}] :
-      path === '/rest/interface/bridge/host' ? [{'on-interface':'ether19', 'mac-address':'00:00:00:00:00:19'}] :
-      path === '/rest/ip/arp' ? [{address:'192.0.2.19', 'mac-address':'00:00:00:00:00:19', complete:'true', status:'reachable'}] : [];
+      path === '/rest/ip/dhcp-server/lease' ? [{address:'192.0.2.19',status:'bound',comment:'WDMYCLOUD'}] : [];
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(rows));
   });
@@ -42,7 +76,7 @@ test('Inventory polls RouterOS with an external collector and Python autostart d
   await once(router, 'listening');
   t.after(() => router.close());
   const port=(router.address() as AddressInfo).port;
-  const settings=['ROUTER','SWITCH'].flatMap(device=>
+  const settings=['ROUTER'].flatMap(device=>
     ["$env:"+device+"_HOST = '127.0.0.1'", "$env:"+device+"_PORT = '"+port+"'",
      "$env:"+device+"_SCHEME = 'http'", "$env:"+device+"_PASS = 'fixture'"]).join('\n');
   const autostart=process.env.OPS_AUTOSTART_COLLECTOR;
@@ -114,6 +148,16 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
   const get = (path: string) => fetch(base + path);
+  await t.test('Laptop agent endpoint and read-only asset category', async () => {
+    const directory=await (await get('/api/assets?action=sheets')).json();
+    assert.ok(directory.sheets.some((sheet:{gid:string})=>sheet.gid===agentGroup));
+    const list=await (await get('/api/assets?action=list&gid='+agentGroup)).json();
+    assert.equal(list.readonly,true);
+    const result=await fetch(base+'/api/laptop-agent/report',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:'{}',
+    });
+    assert.equal(result.status,401);
+  });
   const post = (path: string, data: unknown, type = 'application/json') => fetch(base + path, {
     method: 'POST', headers: { 'Content-Type': type, Origin: base }, body: JSON.stringify(data),
   });

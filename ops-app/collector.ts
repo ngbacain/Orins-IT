@@ -163,77 +163,75 @@ if (import.meta.main) {
 }
 
 type RouterRow = Record<string,string>;
-export function inventoryIps(wan: RouterRow[], bridge: RouterRow[], leases: RouterRow[], arp: RouterRow[] = [], dhcpClients: RouterRow[] = []) {
+
+// Match only known device identities in the router's active DHCP leases.
+// Compact the text so RouterOS host names and administrator comments match alike.
+const leaseIdentities:Record<string,RegExp> = {
+  ether17:/^(?:omadacontroller|oc(?:200|300)[a-f0-9]{0,12})$/,
+  ether19:/^(?:wdmycloud|mycloud|orinscloud)$/,
+  ether20:/^(?:synologynas|synologyds925|ds925|orinsnas)$/,
+  ether21:/^(?:orinsserver01|proliantdl20(?:gen9)?|dl20)$/,
+  ether2:/^(?:apgym|gym|(?:tl)?wr840n)$/,
+  ether23:/^(?:apmess|mess|ec230g1|ec230)$/,
+};
+
+export function inventoryIps(wan: RouterRow[], leases: RouterRow[], dhcpClients: RouterRow[] = []) {
   const result: Record<string,string> = {};
   for (const [key, port] of [['hypernet','ether1'],['indibiz','ether2']]) {
-    const ips = wan.filter(r => !['true','yes'].includes(String(r.disabled)) && String(r.invalid)!=='true' &&
-      [key,port].includes(r.interface?.toLowerCase()) && isIPv4(r.address?.split('/')[0])).map(r => r.address);
-    const dynamic=dhcpClients.filter(r=>r.status==='bound' && [key,port].includes(r.interface?.toLowerCase()) &&
-      isIPv4(r.address?.split('/')[0])).map(r=>r.address);
+    const addressOnWan = (r:RouterRow) => [key,port].includes(r.interface?.toLowerCase()) &&
+      isIPv4(r.address?.split('/')[0]);
+    const ips = wan.filter(r => !['true','yes'].includes(String(r.disabled)) &&
+      !['true','yes'].includes(String(r.invalid)) && addressOnWan(r)).map(r => r.address);
+    const dynamic = dhcpClients.filter(r=>r.status==='bound' && addressOnWan(r)).map(r=>r.address);
     if (ips.length||dynamic.length) result[key] = [...new Set(ips.length?ips:dynamic)].join(', ');
   }
-  // Start from the documented device ports. A port with several MACs needs both
-  // a matching DHCP identity and ARP confirmation for that address.
-  const devices: Record<string,RegExp> = {
-    ether19:/wdmycloud|mycloud/i, ether21:/proliant|dl20/i,
-    ether2:/wr840n|^gym$/i, ether23:/ec230|^mess$/i,
-    ether17:/omada|oc200|oc300/i, ether20:/synology|ds925/i
-  };
-  for (const [port, expected] of Object.entries(devices)) {
-    const macs = new Set(bridge.filter(r => r['on-interface']===port && String(r.local)!=='true')
-      .map(r=>r['mac-address']?.toUpperCase()).filter(Boolean));
-    if (!macs.size) continue;
-    const mac = (row:RouterRow) => (row['active-mac-address']||row['mac-address'])?.toUpperCase();
-    const confirmed = (r:RouterRow) => ['true','yes'].includes(String(r.complete)) &&
-      !['true','yes'].includes(String(r.invalid)) &&
-      (!r.status||['reachable','permanent','stale','delay','probe'].includes(r.status)) && isIPv4(r.address);
-    const arpForPort = arp.filter(r => macs.has(mac(r)) && confirmed(r));
-    const matches = leases.filter(r => r.status==='bound' && macs.has(mac(r)));
-    const named = (r:RouterRow) => [r['host-name'],r.comment].some(s=>expected.test((s||'').replace(/[^a-z0-9]/gi,'')));
-    const leaseAddress = (r:RouterRow) => r['active-address'] || r.address;
-    const corroborated = (r:RouterRow) => arpForPort.some(a=>mac(a)===mac(r) && a.address===leaseAddress(r));
-    if (macs.size>1) {
-      const identified=matches.filter(r=>named(r) && corroborated(r));
-      if(identified.length===1)result[port]=leaseAddress(identified[0]);
-      continue;
+  const bound=leases.filter(r=>r.status==='bound' && !['true','yes'].includes(String(r.disabled)));
+  for (const [port,expected] of Object.entries(leaseIdentities)) {
+    const identifies = (text:string) => expected.test((text||'').toLowerCase().replace(/[^a-z0-9]/g,''));
+    const matches=bound.filter(r=>identifies(r.comment)||identifies(r['host-name']));
+    // Duplicate rows for the same device/address are harmless. Multiple devices
+    // or conflicting addresses for one identity leave the live result unset.
+    const seen=new Map<string,string>();
+    for(const row of matches){
+      const ip=row['active-address']||row.address;
+      const mac=(row['active-mac-address']||row['mac-address']||'').toUpperCase();
+      if(isIPv4(ip))seen.set(mac+'|'+ip,ip);
     }
-    if (!matches.length) {
-      // A static address needs to be unique for the MAC. Stale ARP alone does
-      // not establish the current address without a DHCP lease as well.
-      const ips=new Set(arpForPort.filter(r=>!r.status||['reachable','permanent'].includes(r.status)).map(r=>r.address));
-      if(ips.size===1)result[port]=[...ips][0];
-      continue;
-    }
-    if (matches.length!==1) continue;
-    const row = matches[0], ip = leaseAddress(row);
-    if (isIPv4(ip) && (named(row) || corroborated(row))) result[port] = ip;
+    if(seen.size===1)result[port]=[...seen.values()][0];
   }
   return result;
 }
 
-export function watchInventory(url: string | undefined, target: Record<string,string>, settings = inventorySettings()) {
-  if (!url || process.env.OPS_TOPOLOGY_DISCOVERY==='0') return;
+export type LeaseDiscovery = {
+  state: 'disabled'|'waiting'|'unconfigured'|'connected'|'failed';
+  matched: number;
+};
+
+export function watchInventory(url: string | undefined, target: Record<string,string>, settings = inventorySettings(),
+  discovery: LeaseDiscovery = {state:'waiting',matched:0}) {
+  if (!url || process.env.OPS_TOPOLOGY_DISCOVERY==='0') {
+    discovery.state='disabled';
+    return;
+  }
   // Collector autostart controls the Python process only. A separate collector
   // can feed /api/data while the portal still reads RouterOS for inventory.
   const env = collectorEnvironment(settings);
-  const configuredDevice = (device: 'ROUTER'|'SWITCH') => Boolean(
-    env[device+'_HOST'] && env[device+'_PASS']
-  );
-  if (!configuredDevice('ROUTER') && !configuredDevice('SWITCH')) {
+  const routerScheme=env.ROUTER_SCHEME||'http';
+  const routerPort=Number(env.ROUTER_PORT||80);
+  if (!isIPv4(env.ROUTER_HOST||'') || !env.ROUTER_PASS || !['http','https'].includes(routerScheme) ||
+      !Number.isInteger(routerPort) || routerPort<1 || routerPort>65535) {
+    discovery.state='unconfigured';
     console.warn('Topology IP lookup is waiting for RouterOS settings in monitoring.ps1 or the portal environment.');
     return;
   }
   const configured = {...target};
   const results = new Map<string,string>();
   let lastWarning = '';
-  async function rows(device: 'ROUTER'|'SWITCH', path: string): Promise<RouterRow[]> {
-    const get = (key:string) => env[device+'_'+key];
-    const host=get('HOST'), scheme=get('SCHEME')||'http', port=Number(get('PORT')||80);
-    if (!host || !isIPv4(host) || !get('PASS') || !['http','https'].includes(scheme)) return [];
-    const token=Buffer.from((get('USER')||'dashboard')+':'+get('PASS')).toString('base64');
-    const key=device+' '+path.split('?')[0];
+  async function rows(path: string): Promise<RouterRow[]> {
+    const token=Buffer.from((env.ROUTER_USER||'dashboard')+':'+env.ROUTER_PASS).toString('base64');
+    const key=path.split('?')[0];
     try {
-      const res=await fetch(scheme+'://'+host+':'+port+'/rest/'+path,{
+      const res=await fetch(routerScheme+'://'+env.ROUTER_HOST+':'+routerPort+'/rest/'+path,{
         headers:{Authorization:'Basic '+token,Accept:'application/json'}, redirect:'error', signal:AbortSignal.timeout(6000)
       });
       if (res.ok) {
@@ -250,14 +248,14 @@ export function watchInventory(url: string | undefined, target: Record<string,st
     return [];
   }
   async function refresh(){
-    const [wan,bridge,leases,arp,dhcpClients]=await Promise.all([
-      rows('ROUTER','ip/address?.proplist=address,interface,disabled,invalid'),
-      rows('SWITCH','interface/bridge/host?.proplist=mac-address,on-interface,local'),
-      rows('ROUTER','ip/dhcp-server/lease?status=bound&.proplist=address,active-address,mac-address,active-mac-address,status,host-name,comment'),
-      rows('ROUTER','ip/arp?.proplist=address,mac-address,complete,status,invalid'),
-      rows('ROUTER','ip/dhcp-client?.proplist=interface,address,status')
+    const [wan,leases,dhcpClients]=await Promise.all([
+      rows('ip/address?.proplist=address,interface,disabled,invalid'),
+      rows('ip/dhcp-server/lease?status=bound&.proplist=address,active-address,mac-address,active-mac-address,status,host-name,comment,disabled'),
+      rows('ip/dhcp-client?.proplist=interface,address,status')
     ]);
-    const live=inventoryIps(wan,bridge,leases,arp,dhcpClients);
+    const live=inventoryIps(wan,leases,dhcpClients);
+    discovery.state=results.has('ip/dhcp-server/lease')?'failed':'connected';
+    discovery.matched=Object.keys(live).filter(key=>key in leaseIdentities).length;
     for(const key of Object.keys(target)) delete target[key];
     Object.assign(target,configured,live);
     const warning=[...results].sort(([a],[b])=>a.localeCompare(b)).map(([path,status])=>path+' ('+status+')').join(', ');
