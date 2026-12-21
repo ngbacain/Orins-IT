@@ -109,10 +109,10 @@ export class Billing {
       FROM outlet_bill GROUP BY month ORDER BY month DESC`).all();
   }
 
-  detail(month:string){
+  detail(from:string,to=from){
     const outlets=this.records.ready()?this.records.outlets():new Map();
-    return this.db.prepare(`SELECT code,number,vendor,amount,reason FROM outlet_bill WHERE month=?
-      ORDER BY code,number,vendor`).all(month).map(row=>({...row,name:outlets.get(String(row.code))?.name||''}));
+    return this.db.prepare(`SELECT month,code,number,vendor,amount,reason FROM outlet_bill WHERE month BETWEEN ? AND ?
+      ORDER BY code,month DESC,number,vendor`).all(from,to).map(row=>({...row,name:outlets.get(String(row.code))?.name||''}));
   }
 
   list(code?:string){

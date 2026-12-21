@@ -410,9 +410,11 @@ export const server = createServer(async (req, res) => {
       }
       if (path === '/api/billing-summary') {
         const month=searchParams.get('month');
-        if(month===null)return json(res,200,{months:billing.monthly()});
-        if(!/^20\d{2}-(0[1-9]|1[012])$/.test(month))return json(res,400,{ok:false});
-        return json(res,200,{lines:billing.detail(month)});
+        const from=searchParams.get('from')??month, to=searchParams.get('to')??month;
+        if(from===null && to===null)return json(res,200,{months:billing.monthly()});
+        const valid=/^20\d{2}-(0[1-9]|1[012])$/;
+        if(!from||!to||!valid.test(from)||!valid.test(to)||from>to)return json(res,400,{ok:false});
+        return json(res,200,{lines:billing.detail(from,to)});
       }
       if (path === '/api/billing' || path === '/api/billing-directory') {
         if (!records.ready()) return json(res,503,{ok:false});

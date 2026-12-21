@@ -131,6 +131,9 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
   });
   await t.test('halaman detail, aset statis, dan proxy sumber', async () => {
     const health = await (await get('/api/health')).json();
+    assert.equal((await get('/api/billing-summary?from=2025-12&to=2026-01')).status,200);
+    assert.equal((await get('/api/billing-summary?from=2026-01&to=2025-12')).status,400);
+    assert.equal((await get('/api/billing-summary?from=2026-01')).status,400);
     assert.match(health.checkout, /^[a-f0-9]{64}$/);
     assert.match(health.boot, /^[a-f0-9-]{36}$/);
     assert.equal(health.managed, false);
@@ -479,6 +482,10 @@ test('Monthly billing validates the outlet directory, preserves history and dedu
     billing.save(isp);
     assert.equal(billing.monthly()[0].total,10000);
     assert.equal(billing.monthly()[0].unmatched,0);
+    const period=billing.detail('2026-12','2027-01');
+    assert.deepEqual(period.map(item=>item.month),['2027-01','2026-12']);
+    assert.equal(period.reduce((sum,line)=>sum+Number(line.amount),0),20000);
+    assert.deepEqual(billing.detail('2026-12','2026-12'),billing.detail('2026-12'));
     const pending={month:'2027-02',vendor:'xl',rows:[{...row,code:''}]};
     billing.save(pending);
     assert.equal(billing.monthly()[0].unmatched,1);

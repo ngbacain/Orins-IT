@@ -59,11 +59,8 @@
             <header class="trend-header">
               <div><h2 id="cost-title">Monthly billing</h2><p id="cost-caption">Loading billing history…</p></div>
               <div class="cost-controls">
-                <select id="cost-month" aria-label="Billing month"></select>
-                <select id="cost-range" aria-label="Chart range">
-                  <option value="12">12 months</option><option value="24">2 years</option>
-                  <option value="36">3 years</option><option value="48">4 years</option><option value="60">5 years</option>
-                </select>
+                <label>From<select id="cost-from" disabled></select></label>
+                <label>To<select id="cost-to" disabled></select></label>
               </div>
             </header>
             <div id="cost-cards"></div>

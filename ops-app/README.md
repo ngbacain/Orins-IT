@@ -47,7 +47,7 @@ ZIP memuat dokumen terpisah dengan awalan nomor kartu. Nomor, provider dan perio
 
 ### Monthly billing di Summary Board
 
-Grafik memperlihatkan 12 sampai 60 bulan kalender sampai bulan pilihan. Bulan dengan data paling baru dipilih saat membuka portal. Riwayat di SQLite tidak dipangkas setelah lima tahun. Perubahan dihitung terhadap bulan kalender sebelumnya. Bulan tanpa catatan berbeda dari tagihan nol.
+Pilih From dan To untuk menjumlahkan seluruh bulan dalam rentang, termasuk kedua batas. Tampilan awal mencakup maksimal 12 bulan terakhir hingga bulan dengan catatan terbaru. Pilih bulan yang sama untuk melihat satu bulan atau perluas rentang hingga seluruh riwayat. Perbandingan memakai periode sebelumnya dengan jumlah bulan yang sama dan hanya muncul bila datanya lengkap. Klik batang untuk memeriksa rincian satu bulan tanpa mengubah total periode.
 
 Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum cocok. Buka kartu Unmatched untuk melihat nomor, invoice tanpa nomor, dan alasan. Setelah memperbaiki master, muat ulang berkas di Billing Generator lalu ekspor ulang periode yang sama. Untuk ISP gunakan referensi invoice yang sama. Data yang belum cocok tidak masuk ke tagihan Outlet 360°. Tagihan yang sudah terhubung tidak dipindahkan otomatis ke outlet lain. Baris yang dilewati oleh versi lama hanya dapat dipulihkan lewat ekspor ulang berkas sumber.
 
