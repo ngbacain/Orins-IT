@@ -680,13 +680,15 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && NOTIF.open
 let built = false;
 function render(p){
   const d = p.data, age = d ? p.server_time - d.ts : null;
-  const connOk = d && !p.error;
+  const stale = !!p.error || age > (p.poll || 5) * 4;
+  const connOk = d && !stale;
   $("#connDot").className = "dot " + (connOk ? "ok" : "crit");
   $("#connTxt").textContent = connOk ? `Updated ${nf0.format(age)} s ago`
-    : p.error ? p.error + (d ? ` · last updated ${ago(age)}` : "") : "Waiting for the first collector update…";
+    : p.error ? p.error + (d ? ` · last updated ${ago(age)}` : "") : d ? `Stale data · updated ${ago(age)}` : "Waiting for the first collector update…";
 
   const alerts = [];
   if (p.error) alerts.push({level: "crit", text: p.error, connection: true});
+  else if (stale) alerts.push({level: "warn", text: "Router data is stale. Check the collector.", connection: true});
   else if (!d) alerts.push({level: "warn", text: "The collector has not sent its first update.", connection: true});
   if (d) d.alerts.forEach(a => alerts.push(a));
   try { wifiAlerts(p.wifi).forEach(a => alerts.push(a)); } catch (e) { console.error(e); }
@@ -722,7 +724,6 @@ function render(p){
     built = true;
   }
   $("#meta").textContent = [d.system.identity, d.system.board, "RouterOS " + (d.system.version || "?"), "uptime " + (d.system.uptime || "?")].concat(p.notify && p.notify.length ? ["alerts → " + p.notify.join(" + ")] : []).join("  ·  ");
-  const stale = !!p.error || age > (p.poll || 5) * 4;
   run("link map", () => updTopo(d, first, p));
   run("banner", () => topoBanner(d, p, stale, age));
   run("checks", () => topoChecks(d, p));
@@ -742,13 +743,18 @@ function render(p){
     ? `<p class="errnote">Some data could not be read: ${errs.map(([k, v]) => esc(k + " (" + v + ")")).join(", ")}</p>` : "");
 }
 
+let polling = false;
 async function tick(){
+  if (polling) return;
+  polling = true;
   try {
-    const r = await fetch("/api/data", {cache: "no-store"});
+    const r = await fetch("/api/data", {cache: "no-store", signal: AbortSignal.timeout(12000)});
     render(await r.json());
   } catch (e) {
     render({error: "The infrastructure API could not be reached."});
     if (lastD && lastP){ try { topoBanner(lastD, {error: "dashboard server unreachable", events: lastP.events}, true, Date.now() / 1000 - lastD.ts); } catch (e2) {} }
+  } finally {
+    polling = false;
   }
 }
 tick();

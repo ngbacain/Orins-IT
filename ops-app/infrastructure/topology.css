@@ -64,6 +64,12 @@
 .t2-rt .t2-nm{top:33px;font-size:18px}.t2-core .t2-nm{top:37px;font-size:19px}
 .t2-stt{position:absolute;left:123px;font:400 12px var(--fm);color:var(--ink2);display:flex;align-items:center;gap:10px}
 .t2-rt .t2-stt{top:63px}.t2-core .t2-stt{top:82px}
+.t2-rt .t2-stt{right:12px;white-space:nowrap}
+.t2-rt .t2-bar{min-width:0;flex:1}
+#physM code{display:block;font-size:12px;font-weight:500;overflow-wrap:anywhere}
+#physM li>*{min-width:0;overflow-wrap:anywhere}
+#physM .muted{text-align:right}
+.physdoc td code{white-space:nowrap}
 .t2-ipx{position:absolute;left:123px;top:62px;font:400 11.5px var(--fm);color:var(--ink2);opacity:.4;transition:opacity .25s}
 .t2-core:hover .t2-ipx,.t2-core:focus-visible .t2-ipx,.t2-ipshow .t2-ipx{opacity:1}
 .t2-hw .t2-st{right:18px;top:16px}

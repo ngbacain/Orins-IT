@@ -94,11 +94,11 @@ function t2Build(root){
       const to = 90 + n * 19, inner = `<span class="k">${esc(r[0])}</span><span class="v">${esc(r[1])}</span>`;
       return r[2] ? `<div class="t2-kv t2-sec" style="top:${to}px">${inner}</div>` : `<div class="t2-kv t2-fix" style="--to:${to}px">${inner}</div>`;
     }).join("");
-    return `<div class="t2-g t2-isp t2-rise" data-u="isp-${k}" style="left:${x}px;--t:${t}s"><span class="t2-kd">${esc(i.tag)}</span><span class="t2-pill"><i class="t2-st"></i><span data-u="isp-${k}-t"></span></span><span class="t2-nm">${esc(i.name)}</span><span class="t2-spd" data-u="isp-${k}-dl"></span>${rows}<svg class="t2-gl" viewBox="-45 -36 90 80">${T2ICON.globe()}</svg></div>`;
+    return `<div class="t2-g t2-isp t2-rise" data-u="isp-${k}" style="left:${x}px;--t:${t}s"><span class="t2-kd">${esc(i.tag)}</span><span class="t2-pill"><i class="t2-st"></i><span data-u="isp-${k}-t"></span></span><span class="t2-nm">${esc(i.name)}</span><span class="t2-spd" data-u="isp-${k}-dl"></span>${rows}<div class="t2-kv t2-sec" style="top:112px"><span class="k">IP</span><span class="v" data-u="isp-${k}-ip"></span></div><svg class="t2-gl" viewBox="-45 -36 90 80">${T2ICON.globe()}</svg></div>`;
   };
   let h = isp("hypernet", c1 - 205, .7) + isp("indibiz", c2 - 205, .85);
-  h += `<div class="t2-g t2-hw t2-rt t2-rise" data-u="rt" style="left:${cx - 180}px;top:281px;--t:2s"><i class="t2-st"></i><svg class="t2-ic" viewBox="-52 -46 104 92" style="--ic-top:#ffe3f3;--ic-l:#ff9fd2;--ic-r:#d9559f;--ic-dk:#7a2c63">${T2ICON.router()}</svg><span class="t2-kd">Router</span><span class="t2-nm">${esc(I.router.name)}</span><span class="t2-stt"><span data-u="rt-live"></span><span class="t2-bar" data-u="rt-bar" style="--w:0%"><i></i></span></span></div>`;
-  h += `<div class="t2-g t2-hw t2-core t2-rise" data-u="core" tabindex="0" style="left:${cx - 224}px;top:419px;--t:2.7s"><i class="t2-st"></i><svg class="t2-ic" viewBox="-52 -46 104 92" style="--ic-dk:#4a3a9a">${T2ICON.core()}</svg><span class="t2-kd">Core Switch</span><span class="t2-nm">${esc(I.core.name)}</span><span class="t2-ipx">${esc(I.core.ip)}</span><span class="t2-stt"><span data-u="core-live"></span></span><span class="t2-leds">${Array.from({length: I.core.ports}, (_, n) => `<i data-led="${n}"></i>`).join("")}</span></div>`;
+  h += `<div class="t2-g t2-hw t2-rt t2-rise" data-u="rt" style="left:${cx - 180}px;top:281px;--t:2s"><i class="t2-st"></i><svg class="t2-ic" viewBox="-52 -46 104 92" style="--ic-top:#ffe3f3;--ic-l:#ff9fd2;--ic-r:#d9559f;--ic-dk:#7a2c63">${T2ICON.router()}</svg><span class="t2-kd">Router</span><span class="t2-nm">${esc(I.router.name)}</span><span class="t2-stt"><span data-u="rt-ip"></span><span data-u="rt-live"></span><span class="t2-bar" data-u="rt-bar" style="--w:0%"><i></i></span></span></div>`;
+  h += `<div class="t2-g t2-hw t2-core t2-rise" data-u="core" tabindex="0" style="left:${cx - 224}px;top:419px;--t:2.7s"><i class="t2-st"></i><svg class="t2-ic" viewBox="-52 -46 104 92" style="--ic-dk:#4a3a9a">${T2ICON.core()}</svg><span class="t2-kd">Core Switch</span><span class="t2-nm">${esc(I.core.name)}</span><span class="t2-ipx" data-u="core-ip"></span><span class="t2-stt"><span data-u="core-live"></span></span><span class="t2-leds">${Array.from({length: I.core.ports}, (_, n) => `<i data-led="${n}"></i>`).join("")}</span></div>`;
   h += `<div class="t2-trunk t2-rise" style="left:${cx + 18}px;top:384px;--t:3.2s">${esc(I.trunk.router)} ⇄ ${esc(I.trunk.core)} · trunk VLAN ${esc(I.trunk.vlans)}</div>`;
 
   let di = 0;
@@ -111,7 +111,7 @@ function t2Build(root){
       const r = Math.floor(k / o.cols), c = k % o.cols, x = o.x + 14 + c * 170, ty = 642 + r * 215, dcx = x + 77.5, t = 3.5 + di * .1;
       const V = T2V[n.kind === "Controller" ? "violet" : T2G[o.g.id] || "violet"];
       const where = n.port ? `↳ ${n.port}${n.vlan ? " · " + n.vlan : ""}` : n.vlan ? "↳ " + n.vlan : "";
-      h += `<div class="t2-g t2-dev t2-rise" tabindex="0" data-u="dev-${di}" style="left:${x}px;top:${ty}px;--t:${t.toFixed(2)}s;--g:${V.g};${V.v}"><i class="t2-st"></i><svg class="t2-ic" viewBox="-52 -46 104 92">${T2ICON[t2Icon(n)]()}</svg><div class="t2-kd">${esc(n.kind)}</div><div class="t2-nm">${esc(n.name)}</div><div class="t2-sb">${esc(n.sub) || "&nbsp;"}</div><div class="t2-ipv">${esc(n.ip) || "&nbsp;"}</div><div class="t2-pt">${esc(where) || "&nbsp;"}</div><span class="t2-chip" data-u="dev-${di}-live"></span></div>`;
+      h += `<div class="t2-g t2-dev t2-rise" tabindex="0" data-u="dev-${di}" style="left:${x}px;top:${ty}px;--t:${t.toFixed(2)}s;--g:${V.g};${V.v}"><i class="t2-st"></i><svg class="t2-ic" viewBox="-52 -46 104 92">${T2ICON[t2Icon(n)]()}</svg><div class="t2-kd">${esc(n.kind)}</div><div class="t2-nm">${esc(n.name)}</div><div class="t2-sb">${esc(n.sub) || "&nbsp;"}</div><div class="t2-ipv" data-u="dev-${di}-ip"></div><div class="t2-pt">${esc(where) || "&nbsp;"}</div><span class="t2-chip" data-u="dev-${di}-live"></span></div>`;
       link("w-d" + di, r === 0 ? `M${drop} 600V634H${dcx}V642` : `M${drop} 600V634H${o.x + 8}V${ty - 8}H${dcx}V${ty}`, 3.9 + di * .08, .6, 1, 1, 1.9 + (di % 3) * .3, 1, "dev-" + di);
       di++;
     });
@@ -164,7 +164,11 @@ function t2Fit(){
 /* ---------- entry point, dipanggil render() tiap polling ---------- */
 function physPanel(p){
   const d = p.data, w = p.wifi && p.wifi.data, sw = p.switch && p.switch.data, hp = p.hpe, hpeD = hp && hp.data, nas = p.nas;
-  const infra = d?.infra || [];
+  const infra = Array.isArray(d?.infra) ? d.infra : [];
+  const addresses = p.topology || {};
+  const host = re => infra.find(i => re.test(String(i.key)) && i.host)?.host;
+  const routerIp = p.dns?.host || addresses.router;
+  const coreIp = addresses.core || host(/^SWITCH$/i);
   const inf = re => { const x = infra.find(i => re.test(String(i.key))); return x ? (x.status === "up" ? "ok" : x.status === "down" ? "crit" : "na") : "na"; };
   const isp = k => p.error ? undefined : d?.isp?.[k];
   const ispS = k => !isp(k) ? "na" : isp(k).state === "aktif" ? "ok" : isp(k).state === "failover" ? "warn" : "crit";
@@ -172,7 +176,10 @@ function physPanel(p){
   const portS = n => { const x = sw && n.port && sw.ports.find(q => q.name === n.port); return x ? (x.running ? "ok" : "crit") : "na"; };
 
   const resolve = n => {   // status + teks live per perangkat
-    let s = "na", live = "", ip = "";
+    let s = "na", live = "";
+    let ip = addresses[n.mon] || (n.re && host(n.re)) || addresses[n.port] || "";
+    if (!ip && n.mon === "hpe") ip = host(/HPE/i);
+    if (!ip && n.mon === "nas") ip = host(/SYNOLOGY|DS925/i);
     if (n.mon === "hpe"){
       s = inf(/HPE/);
       if (hp && hp.enabled){
@@ -191,7 +198,7 @@ function physPanel(p){
       }
     } else if (n.mon === "ap"){
       const a = w && w.aps.find(x => (n.names || []).includes(norm(x.name)));
-      if (a){ ip = a.ip || ""; s = a.online ? "ok" : "crit"; live = `${a.clients} clients`; }
+      if (a){ ip = a.ip || ip; s = a.online ? "ok" : "crit"; live = `${a.clients} clients`; }
     } else if (n.mon === "omada"){
       const o = p.wifi;
       if (o && o.enabled){
@@ -208,7 +215,7 @@ function physPanel(p){
   const swS = sw ? "ok" : (p.switch && p.switch.enabled && p.switch.error ? "crit" : inf(/SWITCH/));
   const R = {name: TOPO_INV.router.name, s: p.error ? "crit" : !d ? "na" : d.system.cpu >= 80 ? "warn" : "ok",
     live: p.error ? "Router data unavailable" : !d ? "Waiting for router data" : `CPU ${nf0.format(d.system.cpu)}%`};
-  const S = {name: TOPO_INV.core.name, ip: TOPO_INV.core.ip, s: swS, live: sw ? `${swUp}/${sw.ports.length} ports up · CPU ${nf0.format(sw.cpu)}%` : "not monitored"};
+  const S = {name: TOPO_INV.core.name, ip: coreIp, s: swS, live: sw ? `${swUp}/${sw.ports.length} ports up · CPU ${nf0.format(sw.cpu)}%` : "not monitored"};
 
   /* --- diagram: dibangun sekali, sesudah itu hanya nilai yang diperbarui --- */
   const root = $("#phys");
@@ -216,13 +223,17 @@ function physPanel(p){
   const U = {};
   KEYS.forEach(k => {
     const x = isp(k);
+    U[`isp-${k}-ip`] = {t: addresses[k] || "Not configured"};
     U["isp-" + k] = {s: ispS(k)}; U[`isp-${k}-t`] = {t: x ? (STATE[x.state] || STATE.gangguan).t : "No data yet"};
     U[`isp-${k}-dl`] = {t: x ? "↓ " + rate(x.dl) : "—"}; U["w-isp-" + k] = {off: x?.state !== "aktif"};
   });
+  U["rt-ip"] = {t: routerIp || ""};
+  U["core-ip"] = {t: coreIp || ""};
   U.rt = {s: R.s}; U["rt-live"] = {t: R.live}; U["rt-bar"] = {w: Math.min(100, p.error ? 0 : d?.system?.cpu || 0)};
   U.core = {s: S.s}; U["core-live"] = {t: S.live};
   let di = 0;
   groups.forEach(g => g.devices.forEach(n => {
+    U[`dev-${di}-ip`] = {t: n.ip || ""};
     U["dev-" + di] = {s: n.s}; U[`dev-${di}-live`] = {t: n.live}; U["w-dev-" + di] = {off: n.s === "crit"}; di++;
   }));
   root.querySelectorAll("[data-u]").forEach(el => {
@@ -240,26 +251,22 @@ function physPanel(p){
   const row = (nm, role, ip, up, vlan, s) => `<tr><td>${st(s)}<b>${esc(nm)}</b></td><td>${esc(role)}</td><td><code>${esc(ip || "-")}</code></td><td>${esc(up || "-")}</td><td>${esc(vlan || "-")}</td></tr>`;
   const tr = t => `<tr class="tier"><td colspan="5">${esc(t)}</td></tr>`;
   const T = TOPO_INV.trunk;
-  const docHtml = `<summary>Inventory &amp; documentation <span class="muted sub">· verified ${esc(TOPO_INV.updated)}</span></summary>
+  const docHtml = `<summary>Inventory &amp; documentation <span class="muted sub">· layout verified ${esc(TOPO_INV.updated)}</span></summary>
     <div class="tablewrap"><table><thead><tr><th>Device</th><th>Role</th><th>IP</th><th>Uplink port (core)</th><th>VLAN</th></tr></thead><tbody>
-    ${tr("Tier 1 · Internet")}${row("Hypernet", "ISP 1", "", "router ether1", "-", ispS("hypernet"))}${row("IndiBiz", "ISP 2", "", "router ether2", "-", ispS("indibiz"))}
-    ${tr("Tier 2 · Edge")}${row(R.name, "Router, NAT, QoS, failover", "", `${T.router} → core ${T.core}`, "trunk " + T.vlans, R.s)}
+    ${tr("Tier 1 · Internet")}${row("Hypernet", "ISP 1", addresses.hypernet, "router ether1", "-", ispS("hypernet"))}${row("IndiBiz", "ISP 2", addresses.indibiz, "router ether2", "-", ispS("indibiz"))}
+    ${tr("Tier 2 · Edge")}${row(R.name, "Router, NAT, QoS, failover", routerIp, `${T.router} → core ${T.core}`, "trunk " + T.vlans, R.s)}
     ${tr("Tier 3 · Core")}${row(S.name, "Core switch, VLAN bridge", S.ip, T.core + " (backbone)", "trunk", S.s)}
     ${groups.map(g => tr("Tier 4 · " + g.title) + g.devices.map(n => row(n.name + (n.sub ? " (" + n.sub + ")" : ""), n.kind, n.ip, n.port, n.vlan, n.s)).join("")).join("")}
     </tbody></table></div>
     <div class="lgd"><span><i style="background:${C.ok}"></i>OK</span><span><i style="background:${C.warn}"></i>Warning</span><span><i style="background:${C.crit}"></i>Down / not responding</span><span><i style="background:${C.na}"></i>Not monitored</span></div>
-        <ul><li>Single source of truth: edit <code>TOPO_INV</code> in static/topology.js. The diagram, this table and the mobile list all update with it.</li>
-    <li>New device: add one object to the matching group (kind, name, ip, port, vlan). Groups with more than 4 devices are split into two rows automatically.</li>
-    <li>A dashed box means the device is down. Devices without monitoring take their status from the link state of their port on the core switch.</li>
-    <li>Naming: AP name = location (Lantai 1, Office, Gym). The port comment on the switch must match this name.</li>
-    <li>After changing the router or switch config, update the verification date and source in <code>TOPO_INV</code>.</li></ul>`;
+    <ul><li>IP addresses come from monitoring and local inventory. A dash means no address is available or the device is unmanaged.</li><li>Port status alone does not confirm that a device is reachable.</li></ul>`;
   setHtml($("#physDoc"), "physdoc", docHtml, docHtml);
 
   /* --- daftar mobile --- */
-  const prow = n => `<li><span class="pd ${n.s}"></span><b>${esc(n.name)}</b><span class="muted">${esc(n.sub || n.live || "")}</span></li>`;
-  const line = (name, key) => prow({name, s: ispS(key), sub: isp(key) ? "↓ " + rate(isp(key).dl) : "No data yet"});
+  const prow = n => `<li><span class="pd ${n.s}"></span><b>${esc(n.name)}${n.ip ? `<code>${esc(n.ip)}</code>` : ""}</b><span class="muted">${esc(n.sub || n.live || "")}</span></li>`;
+  const line = (name, key) => prow({name, ip: addresses[key], s: ispS(key), sub: isp(key) ? "↓ " + rate(isp(key).dl) : "No data yet"});
   const mob = `<li class="grp">Internet</li>${line("Hypernet", "hypernet")}${line("IndiBiz", "indibiz")}` +
-    `<li class="grp">Core</li>${prow({name: R.name, s: R.s, sub: R.live})}${prow({name: S.name, s: S.s, sub: S.live})}` +
-    groups.map(g => `<li class="grp">${esc(g.title)}</li>${g.devices.map(n => prow({name: n.name, s: n.s, sub: (n.port ? n.port + " · " : "") + n.live})).join("")}`).join("");
+    `<li class="grp">Core</li>${prow({name: R.name, ip: routerIp, s: R.s, sub: R.live})}${prow({name: S.name, ip: coreIp, s: S.s, sub: S.live})}` +
+    groups.map(g => `<li class="grp">${esc(g.title)}</li>${g.devices.map(n => prow({name: n.name, ip: n.ip, s: n.s, sub: (n.port ? n.port + " · " : "") + n.live})).join("")}`).join("");
   setHtml($("#physM"), "physm", mob, mob);
 }

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
-import { superviseCollector } from './collector.ts';
+import { localTopology, superviseCollector } from './collector.ts';
 import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './windows-runtime.mjs';
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 import { assetAttentionStatus, Operations } from './operations.ts';
@@ -51,6 +51,7 @@ const directory = phoneDirectory(root).catch(() => null);
 const assetsUrl = process.env.OPS_ASSETS_URL;
 const assetsToken = process.env.OPS_ASSETS_TOKEN ?? '';
 const monitorUrl = managed ? managedCollectorUrl(process.env.OPS_MONITOR_URL) : process.env.OPS_MONITOR_URL;
+const topology = localTopology(monitorUrl);
 const outletUrl = process.env.OPS_OUTLET_URL;
 const outletCsvUrls = process.env.OPS_OUTLET_CSV_URL ? [process.env.OPS_OUTLET_CSV_URL] : [];
 const events: readonly EventId[] = ['form_pdf', 'billing_pdf', 'billing_xlsx', 'label_print'];
@@ -388,9 +389,9 @@ export const server = createServer(async (req, res) => {
           if (typeof data.error === 'string' && /AuthError|\b401\b|\b403\b/.test(data.error)) {
             data.error = 'MikroTik rejected REST authentication. Check the collector account.';
           }
-          return json(res, 200, data);
+          return json(res, 200, { ...data, topology });
         } catch {
-          return json(res, 503, { error: 'The infrastructure collector did not respond.' });
+          return json(res, 503, { error: 'The infrastructure collector did not respond.', topology });
         }
       }
       if (path === '/api/assets') {

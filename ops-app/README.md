@@ -31,6 +31,12 @@ Di server, klik dua kali **Tarik dari GitHub.cmd**. Tombol memperbarui `main` se
 
 Di server non-Windows, jalankan `node ops-app/github-pull.mjs` dari root proyek untuk menarik kode, lalu kelola startup lewat service yang tersedia di server.
 
+### IP di Inventory & Documentation
+
+Saat portal dimulai dengan collector lokal, portal membaca alamat perangkat dari konfigurasi collector. Netwatch dan Omada memperbarui alamat yang tersedia saat polling. Switch unmanaged tanpa alamat manajemen ditampilkan dengan tanda strip.
+
+Untuk alamat tambahan, salin `ops-app/data/topology.json` secara privat ke lokasi yang sama di server sebelum restart. Gunakan objek JSON dengan kunci `hypernet`, `indibiz` (IPv4/CIDR), `ether19`, `ether21`, `ether2`, `ether23` (IPv4 sesuai port core). Verifikasi ulang jika perangkat pindah port. Jika tersedia, inventaris lama di `OrinsCorp Infrastructure/static/topology.js` hanya dibaca sebagai cadangan. Jangan unggah kedua file ini ke GitHub. Pengguna yang bisa mengakses API infrastruktur juga bisa membaca alamat tersebut.
+
 ### Akses dari VLAN lain
 
 Checkout yang berjalan di host dengan IP `10.10.1.20` otomatis bind ke IP itu. Buka `http://10.10.1.20:3000` sesuai `OPS_PORT`. Akses langsung dibatasi ke `10.10.1.0/24` dan `10.10.{10,20,30,40,50,60}.0/24`. Saat pertama memasang aturan Windows Firewall, jalankan **Tarik dari GitHub.cmd** sebagai administrator bila akun biasa tidak punya izin mengubah firewall. Routing dan izin trafik TCP antar-VLAN tetap mengikuti konfigurasi jaringan. Host lain memakai `127.0.0.1` secara bawaan. `OPS_HOST` dapat dipakai untuk memilih bind secara eksplisit, termasuk `127.0.0.1` bila portal berada di belakang reverse proxy lokal.

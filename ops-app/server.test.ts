@@ -365,3 +365,61 @@ test('Impor atomik, SQLite sebagai sumber utama dan perubahan tersimpan', async 
     assert.equal(outletOperatingStatus('Non Aktif', '2026-12-18', '2026-12-18'), 'Non Aktif');
   } finally { db.close(); }
 });
+
+test('Topology keeps credentials private and refreshes IPs in diagram, inventory and mobile', async () => {
+  const { topologyAddresses } = await import('./collector.ts');
+  const { readFileSync } = await import('node:fs');
+  const topology = topologyAddresses([
+    "$env:ROUTER_HOST = '192.0.2.1'", "$env:SWITCH_HOST = '192.0.2.2'",
+    "$env:OMADA_URL = 'https://192.0.2.3:8043'", "$env:NAS_HOST = '192.0.2.4'",
+    "$env:HPE_HOST = '192.0.2.5'", "$env:ROUTER_PASS = 'private'"
+  ].join('\n'), 'ip: "192.0.2.6", port: "ether19"', { hypernet: '192.0.2.8/29', ether23: 'invalid', password: '192.0.2.22' });
+  assert.deepEqual(Object.keys(topology).sort(), ['core','ether19','hpe','hypernet','nas','omada','router']);
+  const panels: Record<string, string> = {};
+  const fields = ['rt-ip','core-ip','dev-7-ip','isp-hypernet-ip'].map(u => ({dataset:{u},textContent:''}));
+  const root = {
+    classList: {add(){}, remove(){}}, innerHTML: '',
+    querySelector: () => ({style:{},addEventListener(){},clientWidth:1200}),
+    querySelectorAll: (selector: string) => selector === '[data-u]' ? fields : []
+  };
+  const context = {
+    window:{}, addEventListener(){}, KEYS:['hypernet','indibiz'], nf0:new Intl.NumberFormat(),
+    esc: (s: string) => String(s ?? ''), $: (id: string) => id === '#phys' ? root : id,
+    setHtml: (id: string, key: string, sig: string, html: string) => { panels[id] = html; }
+  };
+  const render = runInNewContext(readFileSync(new URL('./infrastructure/topology.js', import.meta.url), 'utf8') + '\nphysPanel', context);
+  render({error:'unavailable', topology});
+  for (const value of Object.values(topology)) for (const html of Object.values(panels)) assert.ok(html.includes(value));
+  for (const field of fields) assert.ok(root.innerHTML.includes('data-u="' + field.dataset.u + '"'));
+  for (const ip of ['192.0.2.10','192.0.2.11']) {
+    render({topology, data:{system:{cpu:12},infra:[{key:'SERVER',host:'192.0.2.7',status:'up'}]},
+      wifi:{enabled:true,data:{aps:[{name:'Office',ip,online:true,clients:1}]}}});
+    for (const id of ['#physDoc','#physM']) {
+      assert.ok(panels[id].includes(ip));
+      assert.ok(panels[id].includes('192.0.2.7'));
+    }
+    assert.deepEqual(fields.map(f=>f.textContent),[topology.router, topology.core, ip, topology.hypernet]);
+  }
+  render({error:'unavailable', topology});
+  assert.equal(fields[2].textContent,'');
+  assert.ok(!panels['#physDoc'].includes('192.0.2.11'));
+});
+
+test('Infrastructure skips overlapping polls and recovers after a timeout', async () => {
+  const { readFileSync } = await import('node:fs');
+  const js = readFileSync(new URL('./infrastructure/app.js', import.meta.url), 'utf8');
+  let calls = 0;
+  const results: any[] = [];
+  const tick = runInNewContext(js.slice(js.indexOf('let polling = false;'), js.lastIndexOf('\ntick();')) + '\ntick', {
+    AbortSignal, lastD: null, render: (p: unknown) => results.push(p),
+    fetch: async () => {
+      if (++calls === 1) throw new Error('timeout');
+      return {json: async () => ({data: true})};
+    }
+  });
+  await Promise.all([tick(),tick()]);
+  assert.equal(calls, 1);
+  assert.match(results[0].error, /could not be reached/);
+  await tick();
+  assert.equal(results[1].data, true);
+});

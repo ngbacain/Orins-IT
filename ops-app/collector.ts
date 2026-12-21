@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { createConnection } from 'node:net';
+import { createConnection, isIPv4 } from 'node:net';
 import { resolve } from 'node:path';
 
 const source = resolve(import.meta.dirname, '..', 'OrinsCorp Infrastructure');
@@ -13,8 +13,7 @@ function localTarget(url?: string) {
   }
 }
 
-function launchCollector(port?: number) {
-  const settings = readFileSync(resolve(source, 'monitoring.ps1'), 'utf8');
+function collectorEnvironment(settings: string, port?: number) {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     const upper = key.toUpperCase();
@@ -32,6 +31,49 @@ function launchCollector(port?: number) {
       env[name.toUpperCase()] = value.replace(/''/g, "'");
     }
   }
+  return env;
+}
+
+// Read only known address fields. Never evaluate the legacy dashboard or send its source.
+export function topologyAddresses(settings: string, legacy: string, overrides: Record<string, string> = {}) {
+  const env = collectorEnvironment(settings);
+  const addresses: Record<string, string> = {};
+  const keys = ['router','core','hpe','nas','omada','ether19','ether21','ether10','ether9','ether16','ether11','ether2','ether23','hypernet','indibiz'];
+  function put(key: string, value?: string) {
+    if (!keys.includes(key) || typeof value !== 'string') return;
+    const [ip, prefix, ...extra] = value.split('/');
+    if (!isIPv4(ip) || extra.length || (prefix !== undefined && !/^(?:[0-9]|[12]\d|3[0-2])$/.test(prefix))) return;
+    addresses[key] = value;
+  }
+  for (const line of legacy.split(/\r?\n/)) {
+    const ip = line.match(/\bip:\s*"([^"]+)"/)?.[1];
+    const key = line.match(/\bmon:\s*"(hpe|nas|omada)"/)?.[1] || line.match(/\bport:\s*"(ether\d+)"/)?.[1];
+    if (key) put(key, ip);
+    for (const [, name, addr] of line.matchAll(/row\("(Hypernet|IndiBiz)",\s*"ISP [12]",\s*"([^"]+)"/g)) put(name.toLowerCase(), addr);
+  }
+  for (const key of keys) put(key, overrides[key]);
+  put('router', env.ROUTER_HOST);
+  put('core', env.SWITCH_HOST);
+  put('hpe', env.HPE_HOST);
+  put('nas', env.NAS_HOST);
+  put('omada', URL.parse(env.OMADA_URL || '')?.hostname);
+  return addresses;
+}
+
+export function localTopology(url?: string) {
+  if (!localTarget(url)) return {};
+  function optional(path: string) {
+    try { return readFileSync(path, 'utf8'); } catch { return ''; }
+  }
+  const file = optional(resolve(import.meta.dirname, 'data', 'topology.json'));
+  let overrides = {};
+  try { overrides = JSON.parse(file || '{}') || {}; }
+  catch { console.warn('Invalid data/topology.json. Using collector settings.'); }
+  return topologyAddresses(optional(resolve(source, 'monitoring.ps1')), optional(resolve(source, 'static', 'topology.js')), overrides);
+}
+
+function launchCollector(port?: number) {
+  const env = collectorEnvironment(readFileSync(resolve(source, 'monitoring.ps1'), 'utf8'), port);
   if (!env.ROUTER_HOST || !env.ROUTER_USER || !env.ROUTER_PASS) {
     throw new Error('Lengkapi konfigurasi router pada monitoring.ps1 atau environment collector.');
   }
