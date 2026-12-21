@@ -408,6 +408,11 @@ export const server = createServer(async (req, res) => {
             ? { ...change, fields: { ...change.fields, pos: formatPostalCode(change.fields.pos) } }
             : change) });
       }
+      if (path === '/api/billing-sync') {
+        if (!records.ready()) return json(res,503,{ok:false});
+        const preview=billing.syncPreview(searchParams.get('month')||'',searchParams.get('vendor')||'');
+        return json(res,preview?200:400,preview||{ok:false});
+      }
       if (path === '/api/billing-summary') {
         const month=searchParams.get('month');
         const from=searchParams.get('from')??month, to=searchParams.get('to')??month;
@@ -443,13 +448,18 @@ export const server = createServer(async (req, res) => {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
     }
-    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/billing'].includes(path)) {
+    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/billing','/api/billing-sync'].includes(path)) {
       const expected = path === '/api/assets' || path === '/api/outlet-records' ? 'text/plain' : 'application/json';
       const origin = req.headers.origin;
       if (!req.headers['content-type']?.startsWith(expected) ||
           (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { ok: false });
       const body = await requestBody(req).catch(() => null);
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false });
+      if (path === '/api/billing-sync') {
+        if(!records.ready())return json(res,503,{ok:false});
+        const result=billing.syncPhones(body);
+        return json(res,result.ok?200:409,result);
+      }
       if (path === '/api/billing') {
         if (!records.ready()) return json(res,503,{ok:false});
         const result=billing.save(body);

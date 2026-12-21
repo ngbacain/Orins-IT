@@ -527,3 +527,90 @@ test('Batch generation keeps repeated providers separate and pairs only unambigu
   assert.equal(one.invoice.file,'ambiguous.pdf');
   assert.equal(other.invoice,null);
 });
+
+test('Bulk billing skips repeated sheets and invoices, preserving distinct months', async () => {
+  const {readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../Generator%20Tagihan.html',import.meta.url),'utf8');
+  const code=html.slice(html.indexOf('function getBatch(v)'),html.indexOf('function batchControls('))+
+    html.slice(html.indexOf('async function ingestSheet('),html.indexOf('async function ingestPdf('));
+  const batches=new Map();
+  const {ingestSheet,duplicateDocument,requiresReview}=runInNewContext(code+'\n;({ingestSheet,duplicateDocument,requiresReview})',{
+    batches,PPL:[],profile:{},todayISO:()=>'',pemohonOf:()=>({}),resetAuto(){},
+    readSheets:(f:{sheets:unknown[]})=>f.sheets,findHeader:()=>0,
+    parseXL:(sh:{rows:string[][]})=>({kind:'xl',rows:[{key:'8111111111'}],end:sh.rows[0][0]})
+  });
+  const sheet={name:'Original',rows:[['2026-01-31']]};
+  const f={name:'Bills.xlsx',sheets:[sheet,{...sheet,name:'Copy'},{name:'February',rows:[['2026-02-28']]}]};
+  await ingestSheet(f,[]);
+  await ingestSheet(f,[]);
+  assert.equal(batches.size,2);
+  assert.equal([...batches.values()].filter(b=>b.selected).length,2);
+  const first=[...batches.values()][0];
+  first.invoice={info:{no:'inv-1'},bytes:new Uint8Array([10,20])};
+  assert.equal(duplicateDocument(new Uint8Array([10,20]),'invoice',{},'xl'),first);
+  assert.equal(duplicateDocument(new Uint8Array([11,22]),'invoice',{no:'inv-1'},'xl'),first);
+  assert.equal(duplicateDocument(new Uint8Array([11,22]),'invoice',{no:'inv-2'},'xl'),undefined);
+  assert.equal(requiresReview({faktur:{}}),true);
+});
+
+test('Outlet exports total each number and outlet once for the inclusive period', async () => {
+  const {readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../Outlet/Outlet.html',import.meta.url),'utf8');
+  const part=(a:string,b:string)=>html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)));
+  const build=runInNewContext(part('const vendorName=', 'const billRange=')+part('function inPeriod(', 'function render360(')+
+    part('function billingExport(', 'async function exportOutlets(')+'\nbillingExport');
+  const rows=[['Code','Outlet'],['MPO-001','Test'],['MPO-002','Other']];
+  const entry={code:'001',vendor:'xl',number:'0811111111',amount:50000};
+  const bills=[{...entry,month:'2025-11'},{...entry,month:'2025-12'},{...entry,month:'2026-01'},
+    {...entry,month:'2026-01',number:'0822222222',amount:60000},{...entry,month:'2026-02'}];
+  const {csv,summary,numbers,lines}=build(rows,bills,{from:'2025-12',to:'2026-01'});
+  assert.equal(summary[1].at(-2),160000);
+  assert.equal(summary[2].at(-2),'');
+  assert.equal(numbers[1].at(-1),100000);
+  assert.equal(numbers[2].at(-1),60000);
+  assert.equal(csv[1].at(-1),160000);
+  assert.equal(csv[2].at(-1),'');
+  assert.equal(lines.length,4);
+  assert.equal(build(rows,bills,{from:'2026-01',to:'2026-01'}).summary[1].at(-2),110000);
+});
+
+test('Billing sync moves contacts atomically, keeps raw bills and limits removals to reviewed provider',async()=>{
+  const {Billing}=await import('./billing.ts');
+  const db=new DatabaseSync(':memory:');
+  try{
+    const records=new Records(db,':memory:');
+    records.import([{gid:'a',name:'Router',headers:['Outlet'],calc:[false],readonly:false,rows:[]}],{
+      info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif'],['MPO-002 Other','B','Aktif']],
+      jam:[],spv:[],pos:[],phone:[['Outlet Code','Phone Number','Provider','Type','Platforms'],
+        ['001','081234567890','XL','Internet','GrabFood'],['001','081234567890','XL','Platform','GoFood'],
+        ['001','081234567891','XL','Internet',''],['001','081234567892','Telkomsel','Internet','']]});
+    const billing=new Billing(db,records);
+    const month='2026-01',vendor='xl';
+    billing.save({month,vendor,rows:[{number:'081234567890',code:'001',amount:50000,unit:'MPO-002 Other'},
+      {number:'081234567893',code:'',amount:30000,unit:'MPO Other'}]});
+    const raw=()=>db.prepare('SELECT * FROM outlet_bill ORDER BY number').all();
+    const before=raw();
+    const preview=billing.syncPreview(month,vendor)!;
+    assert.equal(preview.entries[0].unit,'MPO-002 Other');
+    assert.deepEqual(preview.removals.map(p=>p.number),['081234567891']);
+    assert.deepEqual(billing.syncPreview(month,'telkomsel')!.removals,[]);
+    const payload={month,vendor,revision:preview.revision,assign:preview.entries.map(p=>({number:p.number,code:'002'})),remove:preview.removals};
+    assert.equal(billing.syncPhones({...payload,remove:[{number:'081234567892',code:'001'}]}).ok,false);
+    assert.equal(billing.list('002').length,0);
+    assert.deepEqual(billing.syncPhones(payload),{ok:true,changed:2,assigned:2,removed:1});
+    assert.equal(billing.syncPhones(payload).ok,false);
+    assert.deepEqual(raw(),before);
+    assert.equal(billing.monthly()[0].unmatched,0);
+    assert.equal(billing.monthly()[0].total,8000000);
+    assert.equal(billing.list('002').length,2);
+    assert.deepEqual(records.outletPhones().get('001')!.map(p=>p.num),['081234567892']);
+    assert.deepEqual(records.outletPhones().get('002')!.flatMap(p=>p.tags),['GrabFood','GoFood']);
+    const backups=db.prepare('SELECT phones FROM outlet_phone_backup').all();
+    assert.equal(backups.length,2);
+    assert.ok(!JSON.stringify(backups).includes('081234567890'));
+    billing.save({month,vendor:'telkomsel',rows:[{number:'081234567890',amount:1}]});
+    const conflict=billing.syncPreview(month,vendor)!;
+    assert.ok(conflict.entries[0].conflict);
+    assert.equal(billing.syncPhones({...payload,remove:[],revision:conflict.revision}).ok,false);
+  }finally{db.close()}
+});

@@ -268,6 +268,40 @@ export class Records {
     }));
     return { source, changes };
   }
+  outletPhones(){
+    const {source,changes}=this.outletData();
+    const lists=new Map<string,OutletPhone[]>();
+    const header=source.phone.findIndex(r=>r.some(h=>/outlet code/i.test(h)));
+    const col=(p:RegExp)=>source.phone[header]?.findIndex(h=>p.test(h))??-1;
+    for(const row of source.phone.slice(header+1)){
+      const code=outletCode(row[col(/outlet code/i)]||'');
+      const num=formatOutletPhone(row[col(/phone|msisdn|number/i)]||'');
+      if(!code||!num)continue;
+      const label=(row[col(/type/i)]||'').trim();
+      const type=/internet/i.test(label)?'internet':!label||/platform|digital/i.test(label)?'platform':label;
+      const tags=(row[col(/^platforms?$/i)]||'').split(/[,;|]/).map(t=>t.trim()).filter(Boolean);
+      if(!tags.length&&!/^(platform|internet|other)/i.test(type))tags.push(type);
+      const list=lists.get(code)||[];
+      list.push({num,provider:(row[col(/provider/i)]||'').trim(),type,tags,review:/check/i.test(row[col(/review/i)]||'')});
+      lists.set(code,list);
+    }
+    for(const change of changes){
+      if(change.action==='delete')lists.delete(change.code);
+      else if(change.fields.phones)lists.set(change.code,change.fields.phones);
+    }
+    return lists;
+  }
+
+  // Called within the same transaction as the billing links.
+  replaceBillingPhones(code:string,before:OutletPhone[],after:OutletPhone[],period:string){
+    const previous=this.db.prepare('SELECT action,fields FROM ops_outlet_change WHERE code=?').get(code);
+    const fields=previous?this.open<Fields>(String(previous.fields)):{};
+    this.db.prepare('INSERT INTO outlet_phone_backup(code,period,created,phones) VALUES(?,?,?,?)')
+      .run(code,period,new Date().toISOString(),this.seal(before));
+    this.db.prepare('INSERT OR REPLACE INTO ops_outlet_change VALUES (?,?,?)')
+      .run(code,String(previous?.action||'update'),this.seal({...fields,phones:after}));
+  }
+
   outlets() {
     const { source, changes } = this.outletData();
     const outlets = baseOutlets(source);

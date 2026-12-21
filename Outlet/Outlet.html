@@ -158,6 +158,15 @@ body>section[id]{scroll-margin-top:145px}
   nav.glass #addBtn{grid-column:2;grid-row:1}
   #outletHome{padding-top:155px}
 }
+.bill-download,.export-period{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bill-download{margin:12px 0}
+.export-period label,.billhead label{color:var(--v);font-weight:700;font-size:13px}
+.export-period select,.billhead select{display:block;min-height:42px;font:inherit;color:var(--v);padding:6px 10px;border:1px solid #d7c7eb;border-radius:12px;background:#fff9}
+.bill-number{border:1px solid #63358c24;border-radius:16px;background:#ffffffa8;margin:8px 0;padding:12px;color:var(--v)}
+.bill-number summary{cursor:pointer}
+.bill-number strong{float:right}
+.bill-number div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-top:8px;font-size:13px}
+@media(max-width:520px){.billhead,.export-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}.billhead span{grid-column:1/-1}.billhead select,.export-period select{width:100%;padding:6px}.bill-number strong{float:none;display:block}.bill-download .btn{flex:auto;padding-inline:8px}}
 </style>
 </head>
 <body>
@@ -188,6 +197,7 @@ body>section[id]{scroll-margin-top:145px}
     <h2>All outlets</h2>
     <div class="directory-actions">
       <div class="seg" role="group" aria-label="Outlet view"><button type="button" data-view="cards" aria-pressed="true" class="on">Cards</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
+      <div class="export-period"><label>From<select data-bill-range="from" disabled></select></label><label>To<select data-bill-range="to" disabled></select></label></div>
       <button type="button" class="btn ghost" id="exportCsv">Export CSV</button>
       <button type="button" class="btn ghost" id="exportExcel">Export Excel</button>
       <button type="button" class="btn ghost" id="clearOutletFilter" hidden>Clear outlet filter</button>
@@ -298,12 +308,12 @@ async function sync(first){
       const area=areas.get(o.sa);area.n++;area.so+=o.spv.length;
     }
     m.areas=[...areas.values()].filter(a=>a.n||a.flo.length);
-    m.list.forEach(o=>{const p=pending[o.kode];if(p){if(Date.now()-p.t>60000)delete pending[o.kode];else Object.assign(o,p.f)}});
+    m.list.forEach(o=>{const p=pending[o.kode];if(p){if(Date.now()-p.t>60000)delete pending[o.kode];else {const {phones,...rest}=p.f;Object.assign(o,rest)}}});
     for(const k in pendNew){if(Date.now()-pendNew[k].t>60000||m.list.some(o=>o.kode===k))delete pendNew[k];else m.list.push(pendNew[k].o)}
     m.list.sort((x,y)=>x.kode-y.kode);
     const h=todayISO()+JSON.stringify(m.list)+JSON.stringify(m.areas);
     $("#lastUp").textContent=m.lu?(pd(m.lu)?fmtD(pd(m.lu)):m.lu):"–";
-    if(h!==HASH){const old=Object.fromEntries(DATA.map(o=>[o.kode,JSON.stringify(o)]));HASH=h;DATA=m.list;AREAS=m.areas;render(first,old)}
+    if(h!==HASH){const old=Object.fromEntries(DATA.map(o=>[o.kode,JSON.stringify(o)]));HASH=h;DATA=m.list;AREAS=m.areas;render(first,old);if($("#snapshot"))$("#box").updateNumbers?.()}
     setSync("live","Live · SQLite · "+new Date().toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"}))
   }catch(e){setSync("err",DATA.length?"Offline · showing last data":"Database unavailable");
     if(!DATA.length){$("#grid").innerHTML='<div class="glass empty">Could not load the outlet database.</div>';$("#outletList").textContent="Could not load the outlet database."}
@@ -448,7 +458,15 @@ function outletTabs(o){
     }
   };
   controls[0].focus({preventScroll:true});
-  $("#box").onbilling=load;
+  box.onbilling=load;
+  box.updateNumbers=()=>{
+    const fresh=DATA.find(item=>item.kode===o.kode);
+    if(!fresh||!controls[0].isConnected||JSON.stringify(fresh.phones)===JSON.stringify(o.phones))return;
+    o.phones=fresh.phones;
+    box.querySelector('[data-page="Numbers"]').innerHTML=phoneHtml(o);
+    box.querySelectorAll('[data-page="Numbers"] .cp[data-c]').forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));
+    void load();
+  };
   void load();
 }
 addEventListener("orins:records-changed",e=>{if(e.detail==="billing"&&$("#snapshot"))void $("#box").onbilling?.()});
@@ -456,29 +474,93 @@ addEventListener("orins:records-changed",e=>{if(e.detail==="billing"&&$("#snapsh
 const money=v=>"Rp "+Number(v).toLocaleString("id-ID",{maximumFractionDigits:2});
 const vendorName={isp:"ISP",xl:"XL",telkomsel:"Telkomsel"};
 const sumBill=lines=>lines.reduce((sum,x)=>sum+Math.round(x.amount*100),0)/100;
+const billRange={from:"",to:"",months:[],custom:false};
+function billPeriodText(){
+  return billRange.from===billRange.to?billRange.from:billRange.from+" – "+billRange.to;
+}
+function applyBillMonths(months){
+  if(!months.length)return;
+  const dates=[...months].sort(),first=dates[0],last=dates.at(-1);
+  const choices=[];
+  const cursor=new Date(first+"-01T00:00:00Z");
+  while(cursor.toISOString().slice(0,7)<=last){
+    choices.push(cursor.toISOString().slice(0,7));
+    cursor.setUTCMonth(cursor.getUTCMonth()+1);
+  }
+  billRange.months=choices;
+  if(!billRange.custom){
+    billRange.from=choices[Math.max(0,choices.length-12)];
+    billRange.to=last;
+  }
+  bindBillRange();
+}
+function bindBillRange(){
+  const choices=billRange.months;
+  const html=choices.slice().reverse().map(m=>'<option value="'+m+'">'+new Date(m+'-01T00:00:00Z').toLocaleDateString('en-GB',{month:'short',year:'numeric',timeZone:'UTC'})+'</option>').join('');
+  for(const field of $$("[data-bill-range]")){
+    const key=field.dataset.billRange;
+    field.innerHTML=html||'<option>No bills</option>';
+    field.disabled=!choices.length;
+    field.value=billRange[key];
+    field.onchange=()=>{
+      billRange.custom=true;
+      billRange[key]=field.value;
+      if(billRange.from>billRange.to)billRange[key==="from"?"to":"from"]=field.value;
+      for(const other of $$("[data-bill-range]"))other.value=billRange[other.dataset.billRange];
+      $("#billLines")?.redraw?.();
+    };
+  }
+  $("#billLines")?.redraw?.();
+}
+let rangeRequest=0;
+async function refreshBillRange(){
+  const version=++rangeRequest;
+  try{
+    const r=await fetch("/api/billing-summary",{cache:"no-store",signal:AbortSignal.timeout(8000)});
+    if(!r.ok)return;
+    const {months}=await r.json();
+    if(version===rangeRequest)applyBillMonths(months.map(m=>m.month));
+  }catch{ /* The outlet response can still populate the range. */ }
+}
+function inPeriod(bills,{from,to}){
+  return bills.filter(x=>(!from||x.month>=from)&&(!to||x.month<=to));
+}
+function perNumber(lines){
+  const groups=new Map();
+  for(const x of lines){
+    if(!groups.has(x.number))groups.set(x.number,[]);
+    groups.get(x.number).push(x);
+  }
+  return groups;
+}
 function render360(o,{assets,bills}){
-  const months=[...new Set(bills.map(x=>x.month))].sort().reverse();
   const billPanel=$('#box [data-page="Bills"]');
-  billPanel.innerHTML=months.length?`<div class="billhead"><label>Billing month <select id="billMonth">${months.map(m=>`<option>${esc(m)}</option>`).join("")}</select></label><span>Total bill <strong id="billTotal"></strong></span></div><div id="billLines"></div><small>From Billing Generator · Period ending month</small>`:
-    '<p class="nbox">No generated bills for this outlet yet.</p>';
+  if(bills.length&&!billRange.months.length)applyBillMonths(bills.map(x=>x.month));
+  billPanel.innerHTML=`<div class="billhead">
+    <label>From<select data-bill-range="from"></select></label><label>To<select data-bill-range="to"></select></label>
+    <span>Total bill<strong id="billTotal"></strong></span></div>
+    <div class="bill-download"><button class="btn ghost" data-format="csv">Export CSV</button><button class="btn ghost" data-format="xlsx">Export Excel</button></div>
+    <div id="billLines"></div><small>From Billing Generator · Period ending month</small>`;
+  billPanel.querySelectorAll("[data-format]").forEach(btn=>btn.onclick=()=>exportOutlets(btn.dataset.format,o,btn));
   function showBills(){
-    const month=$("#billMonth")?.value;
-    const lines=bills.filter(x=>x.month===month);
+    const month=billPeriodText();
+    const lines=inPeriod(bills,billRange);
     const total=lines.length?money(sumBill(lines)):"No bills";
-    if(month){
-      $("#billTotal").textContent=total;
-      const numbers=[...new Set([...lines.map(x=>x.number),...o.phones.map(p=>p.num.replace(/\D/g,"").replace(/^62/,"0"))])];
-      $("#billLines").innerHTML=numbers.map(num=>{
-        const items=lines.filter(x=>x.number===num);
-        return `<div class="outrow"><span><b>${esc(num)}</b><br><small>${items.map(x=>vendorName[x.vendor]+" · "+money(x.amount)).join(" + ")||"No bill this month"}</small></span><strong>${items.length?money(sumBill(items)):"—"}</strong></div>`;
-      }).join("");
+    $("#billTotal").textContent=total;
+    const grouped=perNumber(lines);
+    for(const p of o.phones){
+      const num=p.num.replace(/\D/g,"").replace(/^62/,"0");
+      if(num&&!grouped.has(num))grouped.set(num,[]);
     }
+    $("#billLines").innerHTML=(lines.length?"":'<p class="nbox">No generated bills for this period.</p>')+
+      [...grouped].map(([num,items])=>`<details class="bill-number"><summary><b>${esc(num)}</b><strong>${items.length?money(sumBill(items)):"—"}</strong></summary>
+        ${items.map(x=>`<div><span>${esc(x.month)} · ${vendorName[x.vendor]}</span><span>${money(x.amount)}</span></div>`).join("")||"No charges in this period"}</details>`).join("");
     const metrics=[["Assets",assets.length],["Numbers",o.phones.length],["Bills",total]];
     $("#snapshot").innerHTML=metrics.map(([key,value])=>`<button type="button" data-jump="${key}"><span>${key==="Bills"?"Total bill "+(month||""):key} ↗</span><strong>${esc(value)}</strong></button>`).join("");
     $$("#snapshot button").forEach(btn=>btn.onclick=()=>$('#box [data-view="'+btn.dataset.jump+'"]').click());
   }
-  if(months.length)$("#billMonth").onchange=showBills;
-  showBills();
+  $("#billLines").redraw=showBills;
+  bindBillRange();
   $("#related-assets").innerHTML=assets.map(a=>
     `<a class="outrow" href="/#/aset?${esc(new URLSearchParams({gid:a.gid,row:a.row,outlet:o.kode}))}" target="_top"><span><small>${esc(a.category)}</small><br><b>${esc([a.name,a.serial].filter(Boolean).join(" · ")||"Asset #"+a.row)}</b></span><span>${esc(a.status)} ↗</span></a>`).join("")||"No linked assets.";
 }
@@ -647,9 +729,9 @@ async function create(f){
   return true}
 function toast(t){const e=$("#toast");e.textContent=t;e.style.opacity=1;e.style.transform="translate(-50%,0)";clearTimeout(toast.t);toast.t=setTimeout(()=>{e.style.opacity=0;e.style.transform="translate(-50%,40px)"},3200);return;M.animate?M.animate(e,{opacity:[0,1,1,0],transform:["translate(-50%,30px)","translate(-50%,0)","translate(-50%,0)","translate(-50%,30px)"]},{duration:3.2}):0}
 
-function outletExportRows(){
+function outletExportRows(outlets){
   return [["Code","Outlet","Status","Opening date","Address","Sub-district","District","City","Province","Postal code","Email","Phone","Weekday hours","Weekend hours","Area supervisor","Outlet supervisors","Internet and platform numbers","Online sales platforms"],
-    ...filteredOutlets().map(o=>[`MPO-${o.kode}`,o.name.replace(/^MPO-\d+\s*/,""),stl[eff(o)],o.open,o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos,o.email,o.telp,
+    ...outlets.map(o=>[`MPO-${o.kode}`,o.name.replace(/^MPO-\d+\s*/,""),stl[eff(o)],o.open,o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos,o.email,o.telp,
       o.jam?.wd?.[0]?jamTxt(o.jam.wd):"",o.jam?.we?.[0]?jamTxt(o.jam.we):"",o.sa,o.spv.map(s=>s.name).join("; "),
       o.phones.map(p=>[p.num,p.provider,phoneTypes[p.type]||p.type].filter(Boolean).join(" · ")).join("; "),
       [...new Set(o.phones.flatMap(p=>p.tags).filter(tag=>onlinePlatforms.includes(tag)))].join("; ")])];
@@ -673,31 +755,52 @@ function loadExcel(){
   }).catch(error=>{excelLibrary=undefined;throw error});
   return excelLibrary;
 }
-function billingExport(base,bills){
-  const summary=[[...base[0],"Billing month","Total bill (IDR)","Bills by number (IDR)"]];
+function billingExport(base,bills,period){
+  const summary=[[...base[0],"From","To","Outlet total (IDR)","Totals by number (IDR)"]];
+  const numbers=[["Code","Outlet","From","To","Number","Providers","Number total (IDR)"]];
   const lines=[["Code","Outlet","Billing month","Number","Provider","Amount (IDR)"]];
-  for(const row of base.slice(1)){
-    const entries=bills.filter(x=>"MPO-"+x.code===row[0]);
-    if(!entries.length)summary.push([...row,"","",""]);
-    for(const month of new Set(entries.map(x=>x.month))){
-      const items=entries.filter(x=>x.month===month);
-      summary.push([...row,month,sumBill(items),items.map(x=>x.number+" · "+vendorName[x.vendor]+" · "+x.amount).join("; ")]);
-      for(const x of items)lines.push([row[0],row[1],month,x.number,vendorName[x.vendor],x.amount]);
-    }
+  const csv=[[...base[0],"From","To","Number","Providers","Number total (IDR)","Outlet total (IDR)"]];
+  const byOutlet=new Map();
+  for(const x of inPeriod(bills,period)){
+    const code="MPO-"+x.code;
+    if(!byOutlet.has(code))byOutlet.set(code,[]);
+    byOutlet.get(code).push(x);
   }
-  return {summary,lines};
+  for(const row of base.slice(1)){
+    const entries=byOutlet.get(row[0])||[],groups=perNumber(entries);
+    const total=entries.length?sumBill(entries):"";
+    const dates=[period.from,period.to];
+    summary.push([...row,...dates,total,[...groups].map(([n,items])=>n+" · "+sumBill(items)).join("; ")]);
+    let first=true;
+    for(const [num,items] of groups){
+      const values=[...dates,num,[...new Set(items.map(x=>vendorName[x.vendor]))].join(", "),sumBill(items)];
+      numbers.push([row[0],row[1],...values]);
+      csv.push([...row,...values,first?total:""]);
+      first=false;
+    }
+    if(first)csv.push([...row,...dates,"","","",""]);
+    for(const x of entries)lines.push([row[0],row[1],x.month,x.number,vendorName[x.vendor],x.amount]);
+  }
+  return {summary,numbers,lines,csv};
 }
-async function exportOutlets(type){
-  const rows=outletExportRows(),filename="orins-it-outlets-"+todayISO();
+async function exportOutlets(type,outlet=null,control=null){
+  const rows=outletExportRows(outlet?[outlet]:filteredOutlets());
   if(rows.length===1)return;
-  const button=$(type==="csv"?"#exportCsv":"#exportExcel");button.disabled=true;
+  const button=control||$(type==="csv"?"#exportCsv":"#exportExcel");button.disabled=true;
+  const period={from:billRange.from,to:billRange.to};
   try{
     const res=await fetch("/api/billing",{cache:"no-store",signal:AbortSignal.timeout(10000)});
     if(!res.ok)throw Error();
-    const {summary,lines}=billingExport(rows,(await res.json()).bills);
-    if(type==="csv"){downloadCsv(summary,filename+".csv");return}
+    const {bills}=await res.json();
+    if(!period.from&&bills.length){
+      applyBillMonths(bills.map(x=>x.month));
+      period.from=billRange.from;period.to=billRange.to;
+    }
+    const filename="orins-it-"+(outlet?"MPO-"+outlet.kode:"outlets")+"-"+(period.from?period.from+"_"+period.to:todayISO());
+    const {summary,numbers,lines,csv}=billingExport(rows,bills,period);
+    if(type==="csv"){downloadCsv(csv,filename+".csv");return}
     const XLSX=await loadExcel(),book=XLSX.utils.book_new();
-    for(const [name,values] of [["Outlets",summary],["Bill details",lines]]){
+    for(const [name,values] of [["Outlets",summary],["Number totals",numbers],["Bill details",lines]]){
       const sheet=XLSX.utils.aoa_to_sheet(values);
       sheet["!autofilter"]={ref:sheet["!ref"]};
       sheet["!cols"]=values[0].map((h,i)=>({wch:i===1?35:Math.max(16,h.length+3)}));
@@ -705,10 +808,13 @@ async function exportOutlets(type){
     }
     XLSX.writeFile(book,filename+".xlsx");
   }catch{toast("Export failed. Check billing data and retry.")}
-  finally{button.disabled=!filteredOutlets().length}
+  finally{button.disabled=!control&&!filteredOutlets().length}
 }
 
 /* ===== EVENTS ===== */
+void refreshBillRange();
+addEventListener("orins:records-changed",event=>{if(event.detail==="billing")void refreshBillRange()});
+addEventListener("message",event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==="orins:module-visible")void refreshBillRange()});
 $("#addBtn").onclick=addOutlet;
 $("#clearOutletFilter").onclick=()=>{linkedOutlet="";list(false)};
 $("#outletList").addEventListener("click",event=>{

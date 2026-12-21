@@ -37,11 +37,17 @@ Pilih outlet untuk melihat detail aset, nomor, Bills, dan POS. Ubah status menja
 
 Unduh PDF atau rekap Excel dari Billing Generator untuk menyimpan rincian ke SQLite. Bulan mengikuti akhir periode, atau awal periode bila tanggal akhir kosong. Nomor harus cocok dengan satu outlet. Untuk ISP, cek pilihan nomor internet sebelum mengunduh. Invoice ISP memakai total formulir, XL memakai Tagihan Bulan Ini dan Telkomsel memakai subtotal per nomor ditambah PPN sesuai generator. Biaya bersama di luar rincian nomor telekomunikasi tidak dibagi ke outlet.
 
-Ekspor ulang memperbarui nomor dan provider yang sama untuk bulan itu. Baris yang tidak ada di ekspor baru tetap tersimpan. Pemindahan nomor tidak memindahkan tagihan sebelumnya. CSV dan Excel memuat satu baris per outlet dan bulan sesuai filter, ditambah sheet Bill details di Excel. Tagihan yang dibuat sebelum fitur ini perlu diekspor ulang.
+Ekspor ulang memperbarui nomor dan provider yang sama untuk bulan itu. Baris yang tidak ada di ekspor baru tetap tersimpan. Pemindahan nomor tidak memindahkan tagihan sebelumnya. Pilih From dan To di direktori atau Outlet 360° untuk mengatur periode tagihan. Kedua batas termasuk dalam perhitungan. Ekspor dari Bills hanya memuat outlet yang sedang dibuka. Ekspor direktori mengikuti filter outlet. CSV memuat total per nomor dan mencantumkan total outlet sekali pada baris pertama. Excel memisahkan Outlets, Number totals dan Bill details. Tagihan yang dibuat sebelum fitur ini perlu diekspor ulang.
+
+### Sinkronisasi nomor dari Billing ke Outlet
+
+Di Billing Generator buka **Sync outlet numbers** setelah ekspor. Pilih bulan dan provider. Nama unit dari Unit lookup disimpan saat ekspor baru. Untuk tagihan lama, pratinjau menggunakan lookup di browser jika tersedia. Periksa saran berdasarkan kode MPO atau nama yang cocok persis, lalu pilih outlet untuk nomor yang belum dikenali. Pilihan kosong dilewati. Nomor yang muncul di XL dan Telkomsel pada bulan yang sama tidak dapat dipindahkan lewat fitur ini.
+
+Buka **Remove from Outlets** setelah semua file provider dan bulan tersebut lengkap. Centang hanya nomor yang harus dihapus, lalu pilih **Apply selected changes** dan konfirmasi. Nomor yang masih ditagihkan pada bulan itu dilindungi. ISP tanpa nomor dan provider tanpa tagihan tidak digunakan untuk menghapus kontak. Sinkronisasi mengubah kontak saat ini, termasuk jika memilih bulan lama. SQLite menyimpan cadangan kontak terenkripsi di outlet_phone_backup dan relasi per periode di billing_assignment. Transaksi asli tetap utuh.
 
 ### Billing Generator untuk beberapa tagihan
 
-Pilih beberapa berkas sekaligus. Setiap sheet rincian XL atau Telkomsel mendapat kartu tersendiri. Periksa periode, nominal, dan pasangan invoice serta faktur. Jika sistem tidak bisa menentukan pasangan, gunakan menu Move to di kartu dokumen. Centang tagihan yang ingin diproses lalu pilih format dan Download ZIP. PDF tersedia untuk semua jenis tagihan, Excel untuk rincian XL dan Telkomsel.
+Pilih beberapa berkas sekaligus. Setiap sheet rincian XL atau Telkomsel mendapat kartu tersendiri. Periksa periode, nominal, dan pasangan invoice serta faktur. Jika sistem tidak bisa menentukan pasangan, gunakan menu Move to di kartu dokumen. Unggahan ulang sheet identik dari file yang sama dan dokumen PDF duplikat dilewati. Periksa kartu bernomor tumpang tindih, terutama untuk periode yang belum terbaca. Kartu yang perlu diperiksa tidak ikut Select all. Centang tagihan yang ingin diproses lalu pilih format dan Download ZIP. PDF tersedia untuk semua jenis tagihan, Excel untuk rincian XL dan Telkomsel.
 
 ZIP memuat dokumen terpisah dengan awalan nomor kartu. Nomor, provider dan periode yang sama di dua kartu pilihan perlu diperiksa sebelum ekspor agar tagihan tidak saling menimpa. Hanya ekspor yang berhasil dibuat yang diteruskan ke sinkronisasi. Periksa status sinkronisasi di setiap kartu.
 
@@ -49,7 +55,7 @@ ZIP memuat dokumen terpisah dengan awalan nomor kartu. Nomor, provider dan perio
 
 Pilih From dan To untuk menjumlahkan seluruh bulan dalam rentang, termasuk kedua batas. Tampilan awal mencakup maksimal 12 bulan terakhir hingga bulan dengan catatan terbaru. Pilih bulan yang sama untuk melihat satu bulan atau perluas rentang hingga seluruh riwayat. Perbandingan memakai periode sebelumnya dengan jumlah bulan yang sama dan hanya muncul bila datanya lengkap. Klik batang untuk memeriksa rincian satu bulan tanpa mengubah total periode.
 
-Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum cocok. Buka kartu Unmatched untuk melihat nomor, invoice tanpa nomor, dan alasan. Setelah memperbaiki master, muat ulang berkas di Billing Generator lalu ekspor ulang periode yang sama. Untuk ISP gunakan referensi invoice yang sama. Data yang belum cocok tidak masuk ke tagihan Outlet 360°. Tagihan yang sudah terhubung tidak dipindahkan otomatis ke outlet lain. Baris yang dilewati oleh versi lama hanya dapat dipulihkan lewat ekspor ulang berkas sumber.
+Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum cocok. Buka kartu Unmatched untuk melihat nomor, invoice tanpa nomor, dan alasan. Gunakan Sync outlet numbers untuk menghubungkan nomor langsung. Untuk invoice tanpa nomor, muat ulang berkas dan ekspor ulang periode yang sama setelah memilih nomor. Untuk ISP gunakan referensi invoice yang sama. Data yang belum cocok tidak masuk ke tagihan Outlet 360°. Tagihan yang sudah terhubung tidak dipindahkan otomatis ke outlet lain. Baris yang dilewati oleh versi lama hanya dapat dipulihkan lewat ekspor ulang berkas sumber.
 
 ### IP di Inventory & Documentation
 
