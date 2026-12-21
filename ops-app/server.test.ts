@@ -10,7 +10,7 @@ import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
-import { inventoryIps } from './collector.ts';
+import { inventoryIps, watchInventory } from './collector.ts';
 
 test('Inventory matches only bound, uniquely identified devices and active WANs', () => {
   const wan = [{interface:'Hypernet',address:'192.0.2.1/29'}, {interface:'ether2',address:'192.0.2.2/24',disabled:'true'}];
@@ -23,7 +23,39 @@ test('Inventory matches only bound, uniquely identified devices and active WANs'
   const arp={address:'192.0.2.4','mac-address':'AA',complete:'true',status:'reachable'};
   assert.deepEqual(inventoryIps([],[port],[],[arp]),{ether19:arp.address});
   assert.deepEqual(inventoryIps([],[port],[],[arp,{...arp,address:'192.0.2.5'}]),{});
+  assert.deepEqual(inventoryIps([],[port],[{...lease,'host-name':''}],[{...arp,address:lease.address,status:'stale'}]),{ether19:lease.address});
+  assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[lease],[{...arp,address:lease.address}]),{ether19:lease.address});
+  assert.deepEqual(inventoryIps([],[port,{...port,'mac-address':'BB'}],[{...lease,'host-name':''}],[{...arp,address:lease.address}]),{});
   assert.deepEqual(inventoryIps([],[],[],[],[{interface:'ether1',status:'bound',address:'192.0.2.1/29'}]),{hypernet:'192.0.2.1/29'});
+});
+
+test('Inventory polls RouterOS with an external collector and Python autostart disabled', async t => {
+  const router = createServer((req, res) => {
+    const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+    const rows = path === '/rest/ip/address' ? [{interface:'Hypernet', address:'192.0.2.1/29'}] :
+      path === '/rest/interface/bridge/host' ? [{'on-interface':'ether19', 'mac-address':'00:00:00:00:00:19'}] :
+      path === '/rest/ip/arp' ? [{address:'192.0.2.19', 'mac-address':'00:00:00:00:00:19', complete:'true', status:'reachable'}] : [];
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(rows));
+  });
+  router.listen(0, '127.0.0.1');
+  await once(router, 'listening');
+  t.after(() => router.close());
+  const port=(router.address() as AddressInfo).port;
+  const settings=['ROUTER','SWITCH'].flatMap(device=>
+    ["$env:"+device+"_HOST = '127.0.0.1'", "$env:"+device+"_PORT = '"+port+"'",
+     "$env:"+device+"_SCHEME = 'http'", "$env:"+device+"_PASS = 'fixture'"]).join('\n');
+  const autostart=process.env.OPS_AUTOSTART_COLLECTOR;
+  process.env.OPS_AUTOSTART_COLLECTOR='0';
+  t.after(()=>{
+    if(autostart===undefined)delete process.env.OPS_AUTOSTART_COLLECTOR;
+    else process.env.OPS_AUTOSTART_COLLECTOR=autostart;
+  });
+  const topology:Record<string,string>={};
+  const stop=watchInventory('http://192.0.2.31:8080',topology,settings);
+  t.after(()=>stop?.());
+  await t.waitFor(()=>assert.equal(topology.ether19,'192.0.2.19'));
+  assert.equal(topology.hypernet,'192.0.2.1/29');
 });
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 
@@ -73,7 +105,7 @@ test('Summary Board, enam modul, dan pencatatan aktivitas', async t => {
   t.after(() => mock.close());
   const upstream = 'http://127.0.0.1:' + (mock.address() as AddressInfo).port;
   Object.assign(process.env, {
-    OPS_PORT: '0', OPS_DB: ':memory:', OPS_MONITOR_URL: upstream,
+    OPS_PORT: '0', OPS_DB: ':memory:', OPS_MONITOR_URL: upstream, OPS_TOPOLOGY_DISCOVERY: '0',
     OPS_ASSETS_URL: upstream + '/assets', OPS_ASSETS_TOKEN: 'fixture-token', OPS_OUTLET_URL: '',
     OPS_OUTLET_CSV_URL: upstream + '/outlets.csv',
   });

@@ -6,6 +6,14 @@ import { resolve } from 'node:path';
 const source = resolve(import.meta.dirname, '..', 'OrinsCorp Infrastructure');
 const allowed = /^(ROUTER_|OMADA_|SWITCH_|NAS_|HPE_|DSM_)/;
 
+function optionalText(path: string) {
+  try { return readFileSync(path, 'utf8'); } catch { return ''; }
+}
+
+function inventorySettings() {
+  return optionalText(resolve(source, 'monitoring.ps1'));
+}
+
 function localTarget(url?: string) {
   const target = url ? URL.parse(url) : null;
   if (target?.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(target.hostname) && target.port) {
@@ -55,22 +63,19 @@ export function topologyAddresses(settings: string, legacy: string, overrides: R
   put('router', env.ROUTER_HOST);
   put('core', env.SWITCH_HOST);
   put('hpe', env.HPE_HOST);
-  put('nas', env.NAS_HOST);
+  put('nas', env.NAS_HOST || URL.parse(env.DSM_URL || '')?.hostname);
   put('omada', URL.parse(env.OMADA_URL || '')?.hostname);
   return addresses;
 }
 
 export function localTopology(url?: string) {
   if (!url) return {};
-  function optional(path: string) {
-    try { return readFileSync(path, 'utf8'); } catch { return ''; }
-  }
-  const file = optional(resolve(import.meta.dirname, 'data', 'topology.json'));
+  const file = optionalText(resolve(import.meta.dirname, 'data', 'topology.json'));
   let overrides = {};
   try { overrides = JSON.parse(file.trim() || '{}') || {}; }
   catch { console.warn('Invalid data/topology.json. Using collector settings.'); }
-  if (!localTarget(url)) return topologyAddresses('', '', overrides, false);
-  return topologyAddresses(optional(resolve(source, 'monitoring.ps1')), optional(resolve(source, 'static', 'topology.js')), overrides);
+  const legacy = localTarget(url) ? optionalText(resolve(source, 'static', 'topology.js')) : '';
+  return topologyAddresses(inventorySettings(), legacy, overrides);
 }
 
 function launchCollector(port?: number) {
@@ -167,7 +172,8 @@ export function inventoryIps(wan: RouterRow[], bridge: RouterRow[], leases: Rout
       isIPv4(r.address?.split('/')[0])).map(r=>r.address);
     if (ips.length||dynamic.length) result[key] = [...new Set(ips.length?ips:dynamic)].join(', ');
   }
-  // Only consider dedicated inventory ports. Never use the first client behind a trunk.
+  // Start from the documented device ports. A port with several MACs needs both
+  // a matching DHCP identity and ARP confirmation for that address.
   const devices: Record<string,RegExp> = {
     ether19:/wdmycloud|mycloud/i, ether21:/proliant|dl20/i,
     ether2:/wr840n|^gym$/i, ether23:/ec230|^mess$/i,
@@ -176,46 +182,71 @@ export function inventoryIps(wan: RouterRow[], bridge: RouterRow[], leases: Rout
   for (const [port, expected] of Object.entries(devices)) {
     const macs = new Set(bridge.filter(r => r['on-interface']===port && String(r.local)!=='true')
       .map(r=>r['mac-address']?.toUpperCase()).filter(Boolean));
-    if (macs.size!==1) continue;
-    const matches = leases.filter(r => r.status==='bound' && macs.has((r['active-mac-address']||r['mac-address'])?.toUpperCase()));
+    if (!macs.size) continue;
+    const mac = (row:RouterRow) => (row['active-mac-address']||row['mac-address'])?.toUpperCase();
+    const confirmed = (r:RouterRow) => ['true','yes'].includes(String(r.complete)) &&
+      !['true','yes'].includes(String(r.invalid)) &&
+      (!r.status||['reachable','permanent','stale','delay','probe'].includes(r.status)) && isIPv4(r.address);
+    const arpForPort = arp.filter(r => macs.has(mac(r)) && confirmed(r));
+    const matches = leases.filter(r => r.status==='bound' && macs.has(mac(r)));
+    const named = (r:RouterRow) => [r['host-name'],r.comment].some(s=>expected.test((s||'').replace(/[^a-z0-9]/gi,'')));
+    const leaseAddress = (r:RouterRow) => r['active-address'] || r.address;
+    const corroborated = (r:RouterRow) => arpForPort.some(a=>mac(a)===mac(r) && a.address===leaseAddress(r));
+    if (macs.size>1) {
+      const identified=matches.filter(r=>named(r) && corroborated(r));
+      if(identified.length===1)result[port]=leaseAddress(identified[0]);
+      continue;
+    }
     if (!matches.length) {
-      // Static devices may have no DHCP lease. Require a single MAC on the dedicated
-      // port and one complete, reachable address for that MAC in the ARP table.
-      const ips=new Set(arp.filter(r=>macs.has(r['mac-address']?.toUpperCase()) &&
-        ['true','yes'].includes(String(r.complete)) &&
-        (!r.status||['reachable','permanent'].includes(r.status)) &&
-        !['true','yes'].includes(String(r.invalid)) && isIPv4(r.address)).map(r=>r.address));
+      // A static address needs to be unique for the MAC. Stale ARP alone does
+      // not establish the current address without a DHCP lease as well.
+      const ips=new Set(arpForPort.filter(r=>!r.status||['reachable','permanent'].includes(r.status)).map(r=>r.address));
       if(ips.size===1)result[port]=[...ips][0];
       continue;
     }
     if (matches.length!==1) continue;
-    const row = matches[0], ip = row['active-address'] || row.address;
-    const identity = [row['host-name'],row.comment].some(s=>expected.test((s||'').replace(/[^a-z0-9]/gi,'')));
-    if (isIPv4(ip) && identity) result[port] = ip;
+    const row = matches[0], ip = leaseAddress(row);
+    if (isIPv4(ip) && (named(row) || corroborated(row))) result[port] = ip;
   }
   return result;
 }
 
-export function watchInventory(url: string | undefined, target: Record<string,string>) {
-  if (!localTarget(url) || process.env.OPS_AUTOSTART_COLLECTOR==='0') return;
-  let env: NodeJS.ProcessEnv;
-  try { env = collectorEnvironment(readFileSync(resolve(source,'monitoring.ps1'),'utf8')); }
-  catch { return; }
+export function watchInventory(url: string | undefined, target: Record<string,string>, settings = inventorySettings()) {
+  if (!url || process.env.OPS_TOPOLOGY_DISCOVERY==='0') return;
+  // Collector autostart controls the Python process only. A separate collector
+  // can feed /api/data while the portal still reads RouterOS for inventory.
+  const env = collectorEnvironment(settings);
+  const configuredDevice = (device: 'ROUTER'|'SWITCH') => Boolean(
+    env[device+'_HOST'] && env[device+'_PASS']
+  );
+  if (!configuredDevice('ROUTER') && !configuredDevice('SWITCH')) {
+    console.warn('Topology IP lookup is waiting for RouterOS settings in monitoring.ps1 or the portal environment.');
+    return;
+  }
   const configured = {...target};
+  const results = new Map<string,string>();
+  let lastWarning = '';
   async function rows(device: 'ROUTER'|'SWITCH', path: string): Promise<RouterRow[]> {
     const get = (key:string) => env[device+'_'+key];
     const host=get('HOST'), scheme=get('SCHEME')||'http', port=Number(get('PORT')||80);
     if (!host || !isIPv4(host) || !get('PASS') || !['http','https'].includes(scheme)) return [];
     const token=Buffer.from((get('USER')||'dashboard')+':'+get('PASS')).toString('base64');
+    const key=device+' '+path.split('?')[0];
     try {
       const res=await fetch(scheme+'://'+host+':'+port+'/rest/'+path,{
-        headers:{Authorization:'Basic '+token}, redirect:'error', signal:AbortSignal.timeout(6000)
+        headers:{Authorization:'Basic '+token,Accept:'application/json'}, redirect:'error', signal:AbortSignal.timeout(6000)
       });
       if (res.ok) {
         const list=await res.json();
-        if (Array.isArray(list)) return list;
+        if (Array.isArray(list)) {
+          results.delete(key);
+          return list;
+        }
       }
-    } catch {}
+      results.set(key,'HTTP '+res.status);
+    } catch {
+      results.set(key,'unreachable or TLS validation failed');
+    }
     return [];
   }
   async function refresh(){
@@ -229,6 +260,9 @@ export function watchInventory(url: string | undefined, target: Record<string,st
     const live=inventoryIps(wan,bridge,leases,arp,dhcpClients);
     for(const key of Object.keys(target)) delete target[key];
     Object.assign(target,configured,live);
+    const warning=[...results].sort(([a],[b])=>a.localeCompare(b)).map(([path,status])=>path+' ('+status+')').join(', ');
+    if(warning && warning!==lastWarning)console.warn('Topology IP lookup: '+warning);
+    lastWarning=warning;
   }
   const poll=()=>refresh().catch(()=>console.warn('Inventory refresh failed.'));
   void poll();

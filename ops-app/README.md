@@ -59,9 +59,9 @@ Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum c
 
 ### IP di Inventory & Documentation
 
-Saat autostart collector lokal aktif, portal membaca alamat WAN router dan mencocokkan tabel bridge switch dengan lease DHCP router setiap dua menit. Alamat LAN dari lease hanya dipakai untuk port khusus dengan satu MAC, satu lease aktif, dan identitas yang sesuai. Jika tidak ada kecocokan, portal memakai inventaris. File lokal tetap bisa digunakan dengan collector terpisah.
+Portal membaca IP WAN router dan mencocokkan tabel bridge switch dengan lease DHCP atau ARP router setiap dua menit. Pengambilan ini tetap berjalan saat collector Python dikelola terpisah, selama portal memiliki konfigurasi RouterOS di `monitoring.ps1` atau environment prosesnya. Alamat LAN hanya diambil dari port khusus dengan satu MAC dan data yang cukup untuk memastikan alamatnya. Untuk menonaktifkan pengambilan IP dari RouterOS, gunakan `OPS_TOPOLOGY_DISCOVERY=0`.
 
-Saat portal dimulai dengan collector lokal, portal membaca alamat perangkat dari konfigurasi collector. Netwatch dan Omada memperbarui alamat yang tersedia saat polling. Switch unmanaged tanpa alamat manajemen ditampilkan dengan tanda strip.
+Portal memakai alamat NAS dan Omada dari konfigurasi collector jika tersedia. Netwatch dan Omada memperbarui alamat yang tersedia saat polling. Kegagalan pembacaan RouterOS dicatat di log portal tanpa kredensial. Switch unmanaged ditampilkan tanpa alamat manajemen.
 
 Untuk alamat tambahan, salin `ops-app/data/topology.json` secara privat ke lokasi yang sama di server sebelum restart. Gunakan objek JSON dengan kunci `hypernet`, `indibiz` (IPv4/CIDR), `ether19`, `ether21`, `ether2`, `ether23` (IPv4 sesuai port core). Verifikasi ulang jika perangkat pindah port. Jika tersedia, inventaris lama di `OrinsCorp Infrastructure/static/topology.js` hanya dibaca sebagai cadangan. Jangan unggah kedua file ini ke GitHub. Pengguna yang bisa mengakses API infrastruktur juga bisa membaca alamat tersebut.
 
