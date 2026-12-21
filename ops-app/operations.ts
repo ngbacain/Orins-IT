@@ -36,11 +36,6 @@ export class Operations {
     this.records = records;
     this.organization = new Organization(db);
     db.exec(`
-      CREATE TABLE IF NOT EXISTS outlet_log (
-        id INTEGER PRIMARY KEY, code TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT NOT NULL,
-        amount INTEGER, status TEXT NOT NULL, created TEXT NOT NULL
-      ) STRICT;
-      CREATE INDEX IF NOT EXISTS outlet_log_code ON outlet_log(code,id);
       CREATE TABLE IF NOT EXISTS ops_attention (
         id TEXT PRIMARY KEY, scope TEXT NOT NULL, item TEXT NOT NULL, assigned TEXT,
         first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, state TEXT NOT NULL,
@@ -193,31 +188,17 @@ export class Operations {
     });
   }
 
-  recordOutlet(input: Record<string,unknown>) {
-    const {code,kind,detail,amount,status,id} = input;
-    if (typeof code !== 'string' || !this.records.ready() || !this.records.outlets().has(code)) return false;
-    if (typeof id === 'number' && Number.isSafeInteger(id)) {
-      return this.db.prepare(`UPDATE outlet_log SET status=CASE kind WHEN 'Bill' THEN 'Paid' ELSE 'Done' END
-        WHERE id=? AND code=? AND status IN ('Unpaid','Open')`).run(id,code).changes === 1;
-    }
-    if (typeof detail !== 'string' || !detail.trim() || detail.length>180) return false;
-    if (kind==='Bill') {
-      if (typeof amount!=='number' || !Number.isSafeInteger(amount) || amount<=0 || amount>1e12) return false;
-    } else if (kind==='Connection') {
-      if (status!=='Online' && status!=='Offline' && status!=='Degraded') return false;
-    } else if (kind!=='Ticket') return false;
-    this.db.prepare('INSERT INTO outlet_log(code,kind,detail,amount,status,created) VALUES(?,?,?,?,?,?)')
-      .run(code,kind,detail.trim(),kind==='Bill'? Number(amount):null,
-        kind==='Connection'?String(status):kind==='Bill'?'Unpaid':'Open',new Date().toISOString());
-    return true;
-  }
-
-  outletView(code: string) {
-    const categories = this.relatedAssets(code);
-    const log = this.db.prepare('SELECT * FROM outlet_log WHERE code=? ORDER BY id DESC').all(code);
-    const issues = this.attention().filter(item => item.id === 'outlet:opening:'+code ||
-      (item.source==='Asset Inventory' && outletAssetCode(item.impact)===code));
-    return {categories, log, issues};
+  outletAssets(code:string) {
+    return this.assetSheets().flatMap(sheet=>{
+      const location=heading(sheet,/^(outlet|lokasi|location)$/i);
+      const field=(re:RegExp)=>heading(sheet,re);
+      const name=field(/^(name|nama( aset| perangkat)?|asset name|device|tipe|model|merk|brand|jenis)$/i);
+      const serial=field(/^(serial( number)?|s\/?n|kode aset|asset tag|no\.? seri)$/i);
+      const status=field(/^status$/i);
+      return sheet.rows.filter(row=>outletAssetCode(row.v[location])===code).map(row=>({
+        gid:sheet.gid,row:row.row,category:sheet.name,name:row.v[name]||'',serial:row.v[serial]||'',status:row.v[status]||''
+      }));
+    });
   }
 
   inventory(now = new Date()) {

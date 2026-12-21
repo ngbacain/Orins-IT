@@ -542,6 +542,7 @@ function getBatch(v) {
   return batches.get(v.key);
 }
 async function ingest(files) {
+  try { await refreshNumbers(); } catch { outletNumbers.clear(); toast('Outlet directory unavailable'); }
   $('#busy').classList.add('on');
   const notes = [];
   try {
@@ -593,7 +594,7 @@ async function ingestPdf(f, notes) {
   const inv = parseInvoiceText(text);
   if (inv) {
     const v = inv.vendor === 'telkomsel' ? { vendor: 'telkomsel', name: 'Telkomsel', key: 'telkomsel' } : { vendor: 'isp', name: inv.brand, key: 'isp:' + slug(inv.brand) };
-    const b = getBatch(v); b.invoice = { file: f.name, bytes, info: inv }; resetAuto(b); notes.push(`${b.name}: invoice`); return;
+    const b = getBatch(v); b.form.line = ""; b.invoice = { file: f.name, bytes, info: inv }; resetAuto(b); notes.push(`${b.name}: invoice`); return;
   }
   const vg = vendorFromText(text);
   if (vg) { const b = getBatch(vg); if (!b.invoice) { b.invoice = { file: f.name, bytes, info: { vendor: vg.vendor } }; resetAuto(b); notes.push(`${b.name}: invoice (isi tidak terbaca otomatis — isi angka manual)`); return; } }
@@ -684,10 +685,58 @@ function autoFill(b) {
 
 /* ================= compute ================= */
 function natCmp(a, b) { return a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }); }
+let outletNumbers = new Map();
+async function refreshNumbers(){
+  const r=await fetch('/api/billing-directory',{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!r.ok)throw Error('Outlet directory unavailable');
+  const {numbers}=await r.json();
+  outletNumbers=new Map(numbers.map(o=>[normKey(o.number),o]));
+}
+function outletOptions(b){
+  const options=[...outletNumbers.values()].filter(o=>o.internet&&!o.ambiguous);
+  const text=(b.invoice?.info?.text||'').replace(/(\d)[ -](?=\d)/g,'$1');
+  const hits=options.filter(o=>(text.match(/\d{8,}/g)||[]).some(n=>normKey(n)===normKey(o.number)));
+  if(!b.form.line&&hits.length===1)b.form.line=hits[0].number;
+  return options.map(o=>'<option value="'+esc(o.number)+'">'+esc(o.name+' · '+o.number)+'</option>').join('');
+}
+function syncPayload(b,c){
+  if(b.vendor==='domain')return null;
+  const month=(b.form.end||b.form.start||'').slice(0,7);
+  if(b.vendor==='isp'&&!b.form.line){
+    return confirm('No outlet number selected. Export this ISP bill without adding it to Outlet 360°?')?null:false;
+  }
+  const items=b.vendor==='isp'?[{key:normKey(b.form.line),total:formTotal(b)}]:c.rows;
+  if(!month||!items.length)return confirm('Missing billing period or line items. Export without updating Outlet 360°?')?null:false;
+  const rows=[],skipped=[];
+  for(const item of items){
+    const o=outletNumbers.get(item.key);
+    if(!o||o.ambiguous||(b.vendor==='isp'?!o.internet:/^(xl|telkomsel)$/i.test(o.provider.trim())&&o.provider.trim().toLowerCase()!==b.vendor)){
+      skipped.push(item.key);continue;
+    }
+    rows.push({number:o.number,code:o.code,amount:item.total});
+  }
+  if(skipped.length&&!confirm('Outlet 360° · '+month+'\n'+skipped.length+' rows excluded (missing, ambiguous or provider mismatch)\n'+skipped.join(', ')+'\nContinue with '+rows.length+' matched rows?'))return false;
+  return rows.length?{vendor:b.vendor,month,rows}:null;
+}
+async function publishBills(b,payload){
+  if(!payload)return;
+  const status=b.el.querySelector('[data-sync-bill]');
+  try{
+    const r=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
+    const result=await r.json();
+    if(!r.ok||!result.ok)throw Error();
+    status.textContent='Outlet 360° · '+payload.month+' · '+result.saved+' numbers synced';
+    if(result.rejected.length)alert('Outlet assignment changed or conflicted. Not saved: '+result.rejected.join(', '));
+    window.opsChanged?.('billing');
+  }catch{
+    status.textContent='Outlet sync failed';
+    alert('File exported. Outlet sync could not be confirmed. Export again to retry.');
+  }
+}
 function compute(b) {
   const rate = profile.ppn / 100; let rows = [];
-  if (b.vendor === 'xl' && b.data) rows = b.data.rows.map(r => { const sub = r.total / (1 + rate); return { key: r.key, unit: lookup[r.key] || '', sub, tax: r.total - sub, total: r.total }; });
-  else if (b.vendor === 'telkomsel' && b.data) rows = b.data.rows.map(r => ({ key: r.key, unit: lookup[r.key] || '', sub: r.sub, tax: r.sub * rate, total: r.sub * (1 + rate) }));
+  if (b.vendor === 'xl' && b.data) rows = b.data.rows.map(r => { const sub = r.total / (1 + rate); return { key: r.key, unit: (!outletNumbers.get(r.key)?.ambiguous && outletNumbers.get(r.key)?.name) || lookup[r.key] || '', sub, tax: r.total - sub, total: r.total }; });
+  else if (b.vendor === 'telkomsel' && b.data) rows = b.data.rows.map(r => ({ key: r.key, unit: (!outletNumbers.get(r.key)?.ambiguous && outletNumbers.get(r.key)?.name) || lookup[r.key] || '', sub: r.sub, tax: r.sub * rate, total: r.sub * (1 + rate) }));
   rows = rows.map((r, i) => ({ ...r, i })).sort((a, b2) => natCmp(a.unit, b2.unit) || a.i - b2.i);
   const sums = rows.reduce((s, r) => ({ sub: s.sub + r.sub, tax: s.tax + r.tax, total: s.total + r.total }), { sub: 0, tax: 0, total: 0 });
   return { rows, sums, unmatched: rows.filter(r => !r.unit) };
@@ -773,6 +822,8 @@ function buildCard(b) {
         <label class="f">Jatuh tempo<input type="date" data-f="due"></label>
         <label class="f">Periode dari<input type="date" data-f="start"></label>
         <label class="f">Periode hingga<input type="date" data-f="end"></label>
+        ${b.vendor==='isp'?'<label class="f full">Outlet internet number<select data-f="line"><option value="">Unassigned / office</option>'+outletOptions(b)+'</select></label>':''}
+        <span class="sm-note" data-sync-bill></span>
       </div>
       <div class="amt">
         <span>${b.vendor === 'domain' ? 'Harga domain' : 'Tagihan ' + esc(b.name)}</span><input data-a="base" inputmode="numeric">
@@ -836,6 +887,7 @@ function refresh(b, keepInputs) {
   if (!keepInputs) { card.querySelectorAll('[data-f]').forEach(i => { i.value = f[i.dataset.f] || ''; }); card.querySelectorAll('[data-p]').forEach(i => { i.value = f.people[i.dataset.p] || ''; }); const sg = card.querySelector('[data-sig]'); if (sg) sg.value = f.sigUser; }
   card.querySelectorAll('[data-a]').forEach(i => { if (document.activeElement !== i) i.value = f.amt[i.dataset.a] == null ? '' : fmt(f.amt[i.dataset.a]); });
   card.querySelector('[data-total]').textContent = idr(formTotal(b));
+  card.querySelector('[data-sync-bill]').textContent=b.vendor==='domain'?'':'Outlet 360° · '+((f.end||f.start||'').slice(0,7)||'Set billing period')+' · Sync on export';
   const checks = runChecks(b, c); b.checks = checks;
   const ic = { ok: ['ok', '✓'], bad: ['bad', '!'], warn: ['warn', '!'], info: ['info', 'i'] };
   card.querySelector('[data-checks]').innerHTML = checks.map(k => `<li><span class="ic ${ic[k.st][0]}">${ic[k.st][1]}</span><span>${esc(k.text)}</span></li>`).join('') || '<li class="sm-note">Belum ada data.</li>';
@@ -1196,7 +1248,7 @@ async function exportPdf(b, ready) {
   if (c.unmatched.length && !confirm(`${c.unmatched.length} nomor belum ada di lookup dan akan tampil “BELUM ADA DI LOOKUP” di PDF. Tetap export?`)) return;
   if (b.checks?.some(k => k.st === 'bad') && !confirm('Ada pemeriksaan yang gagal (tanda merah). Tetap export PDF?')) return;
   $('#busy').classList.add('on');
-  try { const bytes = ready || await buildPdf(b); if (b._noteCut && !confirm('Catatan terlalu panjang untuk 1 halaman, sebagian akan terpotong di PDF. Tetap unduh?')) return; download(bytes, safeName(b.form.label || 'Tagihan') + '.pdf', 'application/pdf'); toast('PDF dibuat: ' + safeName(b.form.label)); }
+  try { const bytes = ready || await buildPdf(b); if (b._noteCut && !confirm('Catatan terlalu panjang untuk 1 halaman, sebagian akan terpotong di PDF. Tetap unduh?')) return; const payload=syncPayload(b,c); if(payload===false)return; download(bytes, safeName(b.form.label || 'Tagihan') + '.pdf', 'application/pdf'); toast('PDF dibuat: ' + safeName(b.form.label)); await publishBills(b,payload); }
   catch (e) { console.error(e); alert('Gagal membuat PDF: ' + e.message); }
   finally { $('#busy').classList.remove('on'); }
 }
@@ -1225,7 +1277,7 @@ async function previewPdf(b) {
   } catch (e) { console.error(e); alert('Gagal menampilkan preview: ' + e.message); }
   finally { $('#busy').classList.remove('on'); }
 }
-function exportXlsx(b) {
+async function exportXlsx(b) {
   const c = b.calc || compute(b), rate = profile.ppn / 100, n = c.rows.length;
   const hd = [b.vendor === 'xl' ? ['MSISDN', 'Unit', 'Subtotal', 'PPN/VAT', 'Total'] : ['MSISDN', 'Unit', 'Sub Total', 'PPN', 'Total']];
   const ws = XLSX.utils.aoa_to_sheet(hd);
@@ -1242,7 +1294,9 @@ function exportXlsx(b) {
   const fa = [['Permohonan Pembayaran'], ['Aktivitas', b.form.label], ['Periode', fmtDate(b.form.start) + ' s/d ' + fmtDate(b.form.end)], ['Jatuh tempo', fmtDate(b.form.due)], [], ['Tagihan', b.form.amt.base], [b.vendor === 'xl' ? 'VAT' : 'PPN', b.form.amt.tax]];
   if (b.vendor !== 'xl') fa.push(['Materai', b.form.amt.materai]); fa.push(['Total Permohonan Pembayaran', formTotal(b)]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(fa), 'Form');
+  const payload=syncPayload(b,c); if(payload===false)return;
   XLSX.writeFile(wb, 'Rekap ' + safeName((b.form.label || 'Tagihan').replace(/^Tagihan\s*/i, '')) + '.xlsx');
+  await publishBills(b,payload);
 }
 
 /* ================= settings & lookup dialogs ================= */

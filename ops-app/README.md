@@ -33,7 +33,11 @@ Di server non-Windows, jalankan `node ops-app/github-pull.mjs` dari root proyek 
 
 ### Outlet 360°
 
-Pilih outlet di kartu atau daftar untuk membuka ringkasan, aset, koneksi, nomor, tagihan, tiket dan POS. Data dicocokkan lewat kode outlet. Bills dan Connection mencatat input manual, terpisah dari Billing Generator dan pemantauan jaringan kantor. Tickets menampilkan tiket manual dan masalah terkait dari Needs Attention. Selesaikan masalah otomatis lewat Needs Attention. Riwayat manual tetap melekat pada kode outlet. Hindari memakai ulang kode untuk lokasi berbeda dan jangan isi kata sandi pada catatan.
+Pilih outlet untuk melihat detail aset, nomor, Bills, dan POS. Ubah status menjadi Inactive bila outlet tutup. Penghapusan outlet dinonaktifkan. Data catatan manual lama tetap tersimpan di database.
+
+Unduh PDF atau rekap Excel dari Billing Generator untuk menyimpan rincian ke SQLite. Bulan mengikuti akhir periode, atau awal periode bila tanggal akhir kosong. Nomor harus cocok dengan satu outlet. Untuk ISP, cek pilihan nomor internet sebelum mengunduh. Invoice ISP memakai total formulir, XL memakai Tagihan Bulan Ini dan Telkomsel memakai subtotal per nomor ditambah PPN sesuai generator. Biaya bersama di luar rincian nomor telekomunikasi tidak dibagi ke outlet.
+
+Ekspor ulang memperbarui nomor dan provider yang sama untuk bulan itu. Baris yang tidak ada di ekspor baru tetap tersimpan. Pemindahan nomor tidak memindahkan tagihan sebelumnya. CSV dan Excel memuat satu baris per outlet dan bulan sesuai filter, ditambah sheet Bill details di Excel. Tagihan yang dibuat sebelum fitur ini perlu diekspor ulang.
 
 ### IP di Inventory & Documentation
 

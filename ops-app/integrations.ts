@@ -66,7 +66,7 @@ export async function legacyPage(root: string, id: string, sqlite = false) {
     case 'tagihan':
       replace("toast('PDF dibuat: ' + safeName(b.form.label));",
         "window.opsEvent('billing_pdf');toast('PDF dibuat: ' + safeName(b.form.label));");
-      replace(/ \+ '\.xlsx'\);(?=\r?\n})/, " + '.xlsx');window.opsEvent('billing_xlsx');");
+      replace(/ \+ '\.xlsx'\);(?=\r?\n  await publishBills)/, " + '.xlsx');window.opsEvent('billing_xlsx');");
       break;
     case 'label':
       replace("fit($('pages'));window.print()", "fit($('pages'));window.opsEvent('label_print');window.print()");

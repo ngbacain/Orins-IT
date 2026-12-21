@@ -214,17 +214,7 @@ test('Needs Attention links, ownership, history and outlet inventory use measure
     assert.equal(asset?.route, '#/aset?gid=a&v=att&row=2');
     assert.deepEqual(ops.attention().filter(item => item.source === 'Asset Inventory').map(item => item.id), ['asset:a:2']);
     assert.equal(asset?.status, 'Open');
-    assert.equal(ops.outletView('001').issues.length,2);
-    assert.equal(ops.recordOutlet({code:'002',kind:'Ticket',detail:'Wrong outlet'}),false);
-    assert.equal(ops.recordOutlet({code:'001',kind:'Bill',detail:'ISP',amount:-1}),false);
-    assert.equal(ops.recordOutlet({code:'001',kind:'Bill',detail:'ISP',amount:100}),true);
-    assert.equal(ops.recordOutlet({code:'001',kind:'Connection',detail:'ISP',status:'Offline'}),true);
-    assert.equal(ops.recordOutlet({code:'001',kind:'Ticket',detail:'Line down'}),true);
-    const logs = ops.outletView('001').log;
-    assert.deepEqual(logs.map(r=>r.status),['Open','Offline','Unpaid']);
-    assert.equal(ops.recordOutlet({code:'001',id:logs[0].id}),true);
-    assert.equal(ops.recordOutlet({code:'001',id:logs[2].id}),true);
-    assert.deepEqual(ops.outletView('001').log.map(r=>r.status),['Done','Offline','Paid']);
+    assert.equal(ops.outletAssets('001')[0].name,'Router fixture');
     assert.equal(ops.updateAttention('asset:a:2', 'IT Support', 'In Progress', 'Awaiting spare parts', asset?.version), 'saved');
     assert.equal(ops.updateAttention('asset:a:2', 'Other PIC', 'Done', '', asset?.version), 'conflict');
     const active = ops.attention().find(item => item.id === 'asset:a:2')!;
@@ -330,9 +320,9 @@ test('Impor atomik, SQLite sebagai sumber utama dan perubahan tersimpan', async 
     assert.deepEqual(records.assetList('1').rows, [{ row: 3, v: ['Added',''] }]);
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Contoh', fields: { status: 'Upcoming' } }).ok, true);
     assert.equal(records.outlets().get('001')?.status, 'Upcoming');
-    assert.equal(records.outletWrite({ action: 'delete', outlet: 'MPO-001 Contoh', kode: '001' }).ok, true);
-    assert.equal(records.outlets().size, 0);
-    assert.equal(records.outletWrite({ action: 'create', fields: { name: 'MPO-001 Baru', kode: '001', status: 'Aktif' } }).ok, true);
+    assert.equal(records.outletWrite({ action: 'delete', outlet:'MPO-001 Contoh',kode:'001' }).ok,false);
+    assert.equal(records.outlets().size,1);
+    assert.equal(records.outletWrite({ outlet:'MPO-001 Contoh', fields:{name:'MPO-001 Baru'} }).ok,true);
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { status: 'Non Aktif' } }).ok, true);
     assert.equal(records.outlets().get('001')?.name, 'MPO-001 Baru');
     assert.equal(records.outlets().get('001')?.status, 'Non Aktif');
@@ -444,4 +434,35 @@ test('Infrastructure skips overlapping polls and recovers after a timeout', asyn
   assert.match(results[0].error, /could not be reached/);
   await tick();
   assert.equal(results[1].data, true);
+});
+
+test('Monthly billing validates the outlet directory, preserves history and deduplicates exports', async () => {
+  const {Billing}=await import('./billing.ts');
+  const db=new DatabaseSync(':memory:');
+  try {
+    const records=new Records(db,':memory:');
+    records.import([{gid:'a',name:'Router',headers:['Outlet'],calc:[false],readonly:false,rows:[]}],{
+      info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif'],['MPO-002 Test','B','Aktif']],
+      jam:[],spv:[],pos:[],phone:[['Outlet Code','Phone Number','Provider','Type'],
+        ['001','8.123456789E10','XL','Internet'],['001','085512345678','XL','Internet'],['002','085512345678','XL','Internet']]});
+    const billing=new Billing(db,records);
+    const row={number:'+62 812-3456-7890',code:'001',amount:100};
+    const payload={month:'2026-10',vendor:'xl',rows:[row,{...row,amount:5}]};
+    assert.equal(billing.save(payload).saved,1);
+    assert.equal(billing.save(payload).saved,1);
+    assert.equal(billing.list().length,1);
+    assert.equal(billing.list()[0].amount,105);
+    assert.equal(billing.save({...payload,month:'2026-13'}).ok,false);
+    assert.equal(billing.save({...payload,vendor:'telkomsel'}).saved,0);
+    assert.equal(billing.save({...payload,vendor:'isp',rows:[row]}).saved,1);
+    assert.equal(billing.save({...payload,rows:[{...row,number:'085512345678'}]}).saved,0);
+    assert.equal(billing.save({...payload,rows:[{...row,code:'002'}]}).saved,0);
+    assert.equal(billing.save({...payload,month:'2026-11'}).saved,1);
+    assert.equal(billing.list('001').length,3);
+    assert.ok(records.outletWrite({outlet:'MPO-001 Test',fields:{phones:[]}}).ok);
+    assert.ok(records.outletWrite({outlet:'MPO-002 Test',fields:{phones:[{num:'081234567890',type:'internet',provider:'XL',tags:[]}]}}).ok);
+    assert.equal(billing.save({...payload,rows:[{...row,code:'002'}]}).saved,0);
+    assert.equal(billing.save({...payload,month:'2026-12',rows:[{...row,code:'002'}]}).saved,1);
+    assert.equal(billing.list('002').length,1);
+  } finally {db.close()}
 });

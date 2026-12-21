@@ -294,13 +294,13 @@ export class Records {
   outletWrite(body: Fields) {
     const action = body.action ?? 'update';
     const input = body.fields as Fields | undefined;
-    if (!['create', 'update', 'delete'].includes(String(action))) return { ok: false, error: 'Invalid action.' };
+    if (action !== 'create' && action !== 'update') return { ok: false, error: 'Invalid action.' };
     const code = outletCode(String(action === 'create' ? input?.kode ?? '' : body.kode ?? body.outlet ?? ''));
     if (!code || code === '000') return { ok: false, error: 'Invalid outlet code.' };
     return this.transaction(() => {
       const existing = this.outlets().get(code);
       if (action === 'create' ? existing : !existing || existing.name !== body.outlet) return { ok: false, error: 'The outlet has changed. Reload the data.' };
-      if (action !== 'delete' && (!input || typeof input !== 'object' || Array.isArray(input))) return { ok: false, error: 'Outlet details are incomplete.' };
+      if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'Outlet details are incomplete.' };
       const fields: Fields = {};
       for (const field of ['name','status','open','telp','email','alamat','kel','kec','kota','prov','pos','cv','geo','sa']) {
         if (input && typeof input[field] === 'string') fields[field] = input[field];

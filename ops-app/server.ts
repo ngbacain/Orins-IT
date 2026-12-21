@@ -1,3 +1,4 @@
+import { Billing } from './billing.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -38,6 +39,7 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS activity_day ON activity(day);
 `);
 const records = new Records(db, database);
+const billing = new Billing(db,records);
 const operations = new Operations(db, records);
 
 const html = readFileSync(join(app, 'index.html'), 'utf8');
@@ -406,10 +408,14 @@ export const server = createServer(async (req, res) => {
             ? { ...change, fields: { ...change.fields, pos: formatPostalCode(change.fields.pos) } }
             : change) });
       }
+      if (path === '/api/billing' || path === '/api/billing-directory') {
+        if (!records.ready()) return json(res,503,{ok:false});
+        return json(res,200,path==='/api/billing'?{bills:billing.list()}:{numbers:billing.directory()});
+      }
       if (path === '/api/outlet-assets') {
         const code = searchParams.get('code') || '';
         if (!/^\d{3,}$/.test(code) || !records.ready() || !records.outlets().has(code)) return json(res, 404, { ok: false });
-        return json(res, 200, operations.outletView(code));
+        return json(res, 200, {assets:operations.outletAssets(code), bills:billing.list(code)});
       }
       if (path === '/api/outlet-master') {
         return records.ready() ? json(res, 200, { outlets: records.outletMaster() })
@@ -429,16 +435,17 @@ export const server = createServer(async (req, res) => {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
     }
-    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/outlet-log'].includes(path)) {
+    if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/billing'].includes(path)) {
       const expected = path === '/api/assets' || path === '/api/outlet-records' ? 'text/plain' : 'application/json';
       const origin = req.headers.origin;
       if (!req.headers['content-type']?.startsWith(expected) ||
           (origin && new URL(origin).host !== req.headers.host)) return json(res, 403, { ok: false });
       const body = await requestBody(req).catch(() => null);
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res, 400, { ok: false });
-      if (path === '/api/outlet-log') {
-        const ok = operations.recordOutlet(body);
-        return json(res, ok ? 200 : 400, {ok});
+      if (path === '/api/billing') {
+        if (!records.ready()) return json(res,503,{ok:false});
+        const result=billing.save(body);
+        return json(res,result.ok?200:400,result);
       }
       if (path === '/api/organization') {
         const result = operations.organization.save(body);
