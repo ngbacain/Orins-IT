@@ -39,6 +39,12 @@ Unduh PDF atau rekap Excel dari Billing Generator untuk menyimpan rincian ke SQL
 
 Ekspor ulang memperbarui nomor dan provider yang sama untuk bulan itu. Baris yang tidak ada di ekspor baru tetap tersimpan. Pemindahan nomor tidak memindahkan tagihan sebelumnya. CSV dan Excel memuat satu baris per outlet dan bulan sesuai filter, ditambah sheet Bill details di Excel. Tagihan yang dibuat sebelum fitur ini perlu diekspor ulang.
 
+### Billing Generator untuk beberapa tagihan
+
+Pilih beberapa berkas sekaligus. Setiap sheet rincian XL atau Telkomsel mendapat kartu tersendiri. Periksa periode, nominal, dan pasangan invoice serta faktur. Jika sistem tidak bisa menentukan pasangan, gunakan menu Move to di kartu dokumen. Centang tagihan yang ingin diproses lalu pilih format dan Download ZIP. PDF tersedia untuk semua jenis tagihan, Excel untuk rincian XL dan Telkomsel.
+
+ZIP memuat dokumen terpisah dengan awalan nomor kartu. Nomor, provider dan periode yang sama di dua kartu pilihan perlu diperiksa sebelum ekspor agar tagihan tidak saling menimpa. Hanya ekspor yang berhasil dibuat yang diteruskan ke sinkronisasi. Periksa status sinkronisasi di setiap kartu.
+
 ### Monthly billing di Summary Board
 
 Grafik memperlihatkan 12 sampai 60 bulan kalender sampai bulan pilihan. Bulan dengan data paling baru dipilih saat membuka portal. Riwayat di SQLite tidak dipangkas setelah lima tahun. Perubahan dihitung terhadap bulan kalender sebelumnya. Bulan tanpa catatan berbeda dari tagihan nol.

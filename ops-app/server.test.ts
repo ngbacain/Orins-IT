@@ -487,3 +487,36 @@ test('Monthly billing validates the outlet directory, preserves history and dedu
     assert.equal(billing.monthly()[0].total,10000);
   } finally {db.close()}
 });
+
+test('Batch generation keeps repeated providers separate and pairs only unambiguous documents', async () => {
+  const {readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../Generator%20Tagihan.html',import.meta.url),'utf8');
+  const code=html.slice(html.indexOf('function getBatch(v)'),html.indexOf('function batchControls('));
+  const batches=new Map();
+  const {newBill,groupBills,attach}=runInNewContext(code+'\n;({newBill,groupBills,attach})',{
+    batches,PPL:[],profile:{},todayISO:()=>'',pemohonOf:()=>({}),autoFill:()=>{}
+  });
+  const provider={vendor:'xl',name:'XL',key:'xl'};
+  const one=newBill(provider),two=newBill(provider),invoice=newBill(provider);
+  one.data={end:'2026-11-30'};
+  two.data={end:'2026-12-31'};
+  invoice.invoice={file:'test.pdf',info:{no:'A',end:'2026-12-31'}};
+  const tax=newBill(provider);
+  tax.faktur={file:'tax.pdf',info:{ref:'A'}};
+  groupBills();
+  assert.equal(batches.size,2);
+  assert.equal(two.invoice.file,'test.pdf');
+  assert.equal(two.faktur.file,'tax.pdf');
+  assert.equal(one.invoice,null);
+  const other=newBill(provider);
+  other.data={end:'2026-11-30'};
+  const extra=newBill(provider);
+  extra.invoice={file:'ambiguous.pdf',info:{end:'2026-11-30'}};
+  groupBills();
+  assert.equal(batches.size,4);
+  assert.equal(extra.selected,false);
+  attach(extra,one,'invoice');
+  assert.equal(batches.size,3);
+  assert.equal(one.invoice.file,'ambiguous.pdf');
+  assert.equal(other.invoice,null);
+});
