@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { modules, outletOpeningStatus, outletOperatingStatus, parseOutletDate } from './model.ts';
+import { assertModuleFiles, moduleFiles } from './module-files.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
@@ -249,6 +250,9 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.deepEqual(modules.map(module=>module.name), [
       'Asset Inventory','Asset Labels','Billing Generator','Infrastructure','Number Requests','Outlets','Shift Generator',
     ]);
+    assert.deepEqual(Object.keys(moduleFiles).sort(),modules.map(module=>module.id).sort());
+    assert.doesNotThrow(()=>assertModuleFiles(resolve(import.meta.dirname,'..')));
+    assert.throws(()=>assertModuleFiles(import.meta.dirname),/Generator_Jadwal_Support\.html/);
     for (const module of modules) {
       const response = await get('/modul/' + module.id + '/');
       assert.equal(response.status, 200, module.id);

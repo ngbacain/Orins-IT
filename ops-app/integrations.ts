@@ -1,17 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { moduleFiles } from './module-files.mjs';
 import { formatOutletPhone, outletCode } from './records.ts';
 import type { OutletChange } from './records.ts';
 
-export const files: Record<string, string> = {
-  infrastruktur: 'ops-app/infrastructure/index.html',
-  aset: 'Asset Data.html',
-  outlet: 'Outlet/Outlet.html',
-  telekomunikasi: 'Form Permintaan Nomor Telekomunikasi.html',
-  tagihan: 'Generator Tagihan.html',
-  label: 'Label_Aset_Orins_TnJ107.html',
-  shift: 'Generator_Jadwal_Support.html',
-};
+export const files: Readonly<Record<string,string>> = moduleFiles;
 
 export async function legacyPage(root: string, id: string, sqlite = false) {
   let html = await readFile(join(root, files[id]), 'utf8');

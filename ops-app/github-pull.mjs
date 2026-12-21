@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { assertModuleFiles } from './module-files.mjs';
 
 const rootUrl = new URL('../', import.meta.url);
 const root = fileURLToPath(rootUrl);
@@ -38,6 +39,7 @@ async function pull() {
     console.log(`Kode diperbarui: ${before.slice(0, 7)} -> ${incoming.slice(0, 7)}.`);
   }
 
+  assertModuleFiles(root);
   if (process.argv.includes('--deploy')) {
     const { deployWindows } = await import('./windows-runtime.mjs');
     await deployWindows();

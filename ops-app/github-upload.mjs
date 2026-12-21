@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { assertModuleFiles, moduleFiles } from './module-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const target = /^(?:https:\/\/github\.com\/ngbacain\/Orins-IT(?:\.git)?\/?|git@github\.com:ngbacain\/Orins-IT(?:\.git)?)$/i;
 const rootFiles = new Set([
   'README.md', 'AGENTS.md', '.gitignore', 'Upload ke GitHub.cmd', 'Tarik dari GitHub.cmd',
-  'Asset Data.html', 'Form Permintaan Nomor Telekomunikasi.html', 'Generator Tagihan.html',
-  'Label_Aset_Orins_TnJ107.html', 'Orins.png', 'color palete orins.jpeg',
+  ...Object.values(moduleFiles).filter(path=>!path.includes('/')),
+  'Orins.png', 'color palete orins.jpeg',
 ]);
 const sourceFile = /\.(?:[cm]?js|[cm]?ts|tsx|jsx|html|css|md|json|cmd|bat|ps1|png|jpe?g|webp|svg|ico|woff2?)$/i;
 
@@ -51,6 +52,7 @@ function upload({ preview = false } = {}) {
 
   const blockedStage = staged().filter(path => !canUpload(path));
   if (blockedStage.length) throw new Error(`Ada file di luar cakupan unggahan yang sudah di-stage. Periksa dulu:\n${blockedStage.join('\n')}`);
+  assertModuleFiles(root);
   const changes = fields(git('status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignore-submodules=all', '--no-renames'));
   const files = changes.map(change => change.slice(3)).filter(canUpload);
   const skipped = changes.length - files.length;
@@ -89,10 +91,11 @@ function upload({ preview = false } = {}) {
   if (staged().some(path => !files.includes(path))) throw new Error('Daftar stage berubah. Jalankan tombol lagi untuk meninjaunya.');
   if (files.length) {
     git('--literal-pathspecs', 'add', '-A', '--', ...files);
-    const ready = staged();
-    if (ready.some(path => !files.includes(path))) throw new Error('Daftar stage berubah. Jalankan tombol lagi untuk meninjaunya.');
-    if (ready.length) git('commit', '-m', `Update Orins IT (${new Date().toISOString().slice(0, 10)})`);
   }
+  const ready = staged();
+  if (ready.some(path => !files.includes(path))) throw new Error('Daftar stage berubah. Jalankan tombol lagi untuk meninjaunya.');
+  git('--literal-pathspecs','ls-files','--error-unmatch','--',...Object.values(moduleFiles));
+  if (ready.length) git('commit', '-m', `Update Orins IT (${new Date().toISOString().slice(0, 10)})`);
   console.log('Mengunggah ke GitHub...');
   if (git('remote', 'get-url', '--push', '--all', 'origin').trim() !== destination) {
     throw new Error('Tujuan push berubah. Periksa remote sebelum menjalankan tombol lagi.');

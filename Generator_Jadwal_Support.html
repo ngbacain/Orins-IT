@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shift Generator · Orins IT</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<script async src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<style>
+:root{
+  --purple:#5B3489; --yellow:#FFD000; --pink:#FF0A8C; --pinkbg:#FDE7F5;
+  --ink:#1D1530; --muted:#8A8499; --faint:#C9C5D3; --line:#E4E1EA;
+  --ui-bg:#F4F2F8; --ui-card:#FFFFFF; --ui-line:#DDD8E8; --holiday-red:#B42332;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ui-bg);font-family:'Outfit',system-ui,sans-serif;color:var(--ink);}
+.app{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:24px;padding:24px;align-items:start;max-width:1400px;margin:0 auto}
+@media (max-width:1000px){.app{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.app{padding:12px;gap:16px}.person>input{min-width:0}}
+
+/* ---------- panel ---------- */
+.panel{background:var(--ui-card);border:1px solid var(--ui-line);border-radius:14px;padding:20px;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}
+@media (max-width:1000px){.panel{position:static;max-height:none}}
+.panel h1{font-size:20px;margin:0 0 2px;color:var(--purple);font-weight:700}
+.panel p.sub{margin:0 0 16px;color:var(--muted);font-size:13px}
+.panel h2{font-size:13px;margin:20px 0 8px;font-weight:600;color:var(--purple)}
+label{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
+input[type=text],input[type=number],input[type=date],input[type=password],select,textarea{
+  width:100%;padding:8px 10px;border:1px solid var(--ui-line);border-radius:8px;font:inherit;font-size:14px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;font-size:12.5px;resize:vertical;line-height:1.5}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--purple);outline-offset:1px}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+.person{display:grid;grid-template-columns:1fr 130px 30px;gap:6px;margin-bottom:6px;align-items:center}
+.person button{padding:6px 0}
+button{font:inherit;font-size:13.5px;font-weight:500;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:var(--purple);color:#fff}
+button.ghost{background:#EFEAF7;color:var(--purple)}
+button.small{padding:6px 10px;font-size:12.5px}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.hint{font-size:12px;color:var(--muted);line-height:1.5;margin:6px 0 0}
+.status{font-size:12.5px;margin-top:8px;min-height:18px}
+.status.err{color:#C4175E}.status.ok{color:#1E7B4B}
+.check{display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink);margin:8px 0 0}
+.check input{width:auto}
+
+/* ---------- lembar jadwal ---------- */
+.stage{min-width:0;overflow:auto}
+#sheet{width:794px;min-height:1123px;margin-inline:auto;background:#fff;padding:40px 48px 36px;box-shadow:0 6px 30px rgba(60,30,100,.12);color:var(--ink);position:relative}
+.hd{display:flex;justify-content:space-between;align-items:flex-start}
+.logo{height:48px;max-width:150px;object-fit:contain}
+.logo-text{font-weight:800;font-size:30px;color:var(--purple);font-style:italic;letter-spacing:-1px;line-height:1}
+.hd-r{text-align:right}
+.hd-r .t1{font-weight:600;letter-spacing:.2em;font-size:12.5px;color:var(--ink)}
+.hd-r .t2{font-weight:300;font-size:13px;color:#666;margin-top:2px}
+.month{font-size:60px;line-height:1;margin:10px 0 8px;letter-spacing:-1.5px;font-weight:300}
+.month b{color:var(--purple);font-weight:700}
+.bars{display:flex;gap:7px;margin-bottom:18px}
+.bars i{display:block;height:4px;border-radius:3px}
+.bars i:nth-child(1){width:96px;background:var(--yellow)}
+.bars i:nth-child(2){width:48px;background:var(--pink)}
+.bars i:nth-child(3){width:24px;background:var(--purple)}
+
+.week{border-top:1px solid var(--line);padding:8px 0 5px}
+.grid{display:grid;grid-template-columns:182px repeat(7,1fr);column-gap:4px;align-items:center}
+.wlabel{font-size:11.5px;line-height:1.2}
+.wlabel b{display:block;font-weight:500;color:var(--purple);font-size:12.5px}
+.wlabel span{color:#777}
+.dh{display:flex;justify-content:center;align-items:center;gap:5px;height:28px;font-size:11px;color:#555;border-radius:8px;letter-spacing:.02em}
+.dh strong{font-size:15px;font-weight:400;color:var(--ink);min-width:18px;text-align:center}
+.dh.we{background:var(--pinkbg)}
+.dh.out,.dh.out strong{color:var(--faint)}
+.holiday-badge{border:2px solid var(--holiday-red);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:600;white-space:nowrap}
+.holiday-badge.national{background:var(--holiday-red);color:#fff}
+.holiday-badge.collective{background:#fff;color:var(--holiday-red);border-style:dashed}
+.dh strong.holiday-badge{width:24px;height:24px;font-size:13px}
+.pname{font-size:13px;font-weight:500;height:26px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{height:22px;border-radius:7px;font-size:12.5px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:2px 0}
+.pill.P{background:var(--yellow);color:#2A1F00}
+.pill.M{background:var(--purple);color:#fff}
+.pill.OFF{color:#8A8A93;font-weight:400;font-size:12px}
+.pill.out{background:none!important;color:var(--faint)!important;font-weight:400}
+
+.sum-title{margin:12px 0 4px;font-size:12.5px;font-weight:600;letter-spacing:.2em;color:var(--ink)}
+.sum-title span{letter-spacing:0;font-weight:300;color:#777;font-size:12px;margin-left:4px}
+table.sum{width:100%;border-collapse:collapse;border-top:2px solid var(--ink);font-size:12px}
+table.sum th{font-weight:400;color:#777;text-align:center;padding:7px 2px}
+table.sum td{text-align:center;padding:5px 2px;border-top:1px solid var(--line);color:#444}
+table.sum tr:last-child td{border-bottom:1px solid var(--line)}
+table.sum th:first-child,table.sum td:first-child{text-align:left;font-weight:500;font-size:13px;color:var(--ink)}
+table.sum th:last-child,table.sum td:last-child{text-align:right}
+table.sum td.b{font-weight:700;color:var(--ink);font-size:13px}
+.chip{display:inline-block;min-width:34px;padding:3px 0;border-radius:7px;font-weight:700;font-size:13px}
+.chip.P{background:var(--yellow);color:#2A1F00}.chip.M{background:var(--purple);color:#fff}
+.tot{font-size:23px;font-weight:700;color:var(--purple)}
+.tot small{font-size:12px;font-weight:400;color:#666;margin-left:2px}
+
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;font-size:12.5px;color:#666}
+.lg{display:flex;align-items:center;gap:10px;margin-bottom:4px;min-height:24px}
+.lg .pill{width:60px;margin:0;flex:none;height:20px}
+.lg .pill.OFF{color:#666;font-size:12.5px}
+.lg .dot{width:30px;height:30px;flex:none;font-size:13px}
+.lg .hn{color:var(--ink);font-weight:500;font-size:13.5px}
+.note{margin:4px 0 0 40px;font-size:12.5px;color:#777}
+.foot{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;text-align:center;color:#777;font-size:12px;line-height:1.55;white-space:pre-line}
+
+@media print{
+  @page{size:A4;margin:0}
+  body{background:#fff}
+  .panel{display:none}
+  .app{display:block;padding:0}
+  .stage{display:block;overflow:visible}
+  #sheet{box-shadow:none;width:210mm;min-height:297mm;padding:12mm 14mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
+</style>
+</head>
+<body>
+<div class="app">
+
+<!-- ================= PANEL KONTROL ================= -->
+<aside class="panel">
+  <h1>Shift Generator</h1>
+  <p class="sub">Rotasi tiap orang: 2 Pagi, 2 Malam, 2 Libur. Siklus berlanjut lintas bulan.</p>
+
+  <div class="row">
+    <div><label for="bulan">Bulan</label><select id="bulan"></select></div>
+    <div><label for="tahun">Tahun</label><input type="number" id="tahun" min="2020" max="2100"></div>
+  </div>
+
+  <h2>Personel dan awal siklus</h2>
+  <p class="hint" style="margin-top:0">Tanggal di kolom kanan = hari pertama shift Pagi dalam siklus orang itu. Selisih 2 hari antar orang membuat tiap hari selalu ada 1 Pagi, 1 Malam, 1 Libur.</p>
+  <div id="people" style="margin-top:8px"></div>
+  <div class="btns"><button class="ghost small" id="addPerson">+ Tambah personel</button></div>
+
+  <h2>Pola dan jam</h2>
+  <label for="pola">Pola siklus (P = Pagi, M = Malam, OFF = Libur)</label>
+  <input type="text" id="pola" value="P,P,M,M,OFF,OFF">
+  <label for="jam">Jam kerja per hari kerja</label>
+  <input type="number" id="jam" value="8" min="1" max="24" step="0.5">
+
+  <h2>Tanggal merah (Google Calendar)</h2>
+  <label for="apikey">Google API key (Calendar API aktif)</label>
+  <input type="password" id="apikey" placeholder="AIza..." autocomplete="off">
+  <div class="check"><input type="checkbox" id="cuti"><label for="cuti" style="margin:0;color:var(--ink)">Sertakan cuti bersama</label></div>
+  <div class="btns"><button id="fetchHol">Ambil dari Google Calendar</button></div>
+  <div class="status" id="holStatus" role="status"></div>
+  <label for="holText">Daftar libur nasional dan cuti bersama</label>
+  <p class="hint" id="holidayFormat">Satu baris per tanggal. Gunakan <code>YYYY-MM-DD | Nama</code> untuk libur nasional, atau <code>YYYY-MM-DD | Nama | Cuti bersama</code> untuk cuti bersama.</p>
+  <textarea id="holText" aria-describedby="holidayFormat" spellcheck="false"></textarea>
+
+  <h2>Teks lembar</h2>
+  <label for="alamat">Alamat footer</label>
+  <textarea id="alamat" style="min-height:64px">Rumah Orins - Jl. Qadr Raya No. 9, Kelurahan Kelapa Dua, Kecamatan Kelapa Dua,
+Kab. Tangerang, Banten 15810 | Telepon (+62) 811 1198 001</textarea>
+  <label for="logoFile">Logo (opsional, PNG/SVG)</label>
+  <input type="file" id="logoFile" accept="image/*">
+
+  <div class="btns" style="margin-top:18px">
+    <button id="btnPng">Unduh PNG</button>
+    <button class="ghost" id="btnPrint">Cetak / Simpan PDF</button>
+  </div>
+</aside>
+
+<!-- ================= LEMBAR ================= -->
+<main class="stage" tabindex="0" aria-label="Pratinjau jadwal"><div id="sheet"></div></main>
+</div>
+
+<script>
+(function(){
+const BULAN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+const BLN3=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const HARI=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+const HARI3=['MIN','SEN','SEL','RAB','KAM','JUM','SAB'];
+const DAY=864e5;
+const CAL_ID='id.indonesian#holiday@group.v.calendar.google.com';
+const $=id=>document.getElementById(id);
+
+const state={
+  logo:null,
+  people:[
+    {name:'Agung Permana',anchor:'2027-01-07'},
+    {name:'Siroj',anchor:'2027-01-09'},
+    {name:'Yudianto Agung Prasetio',anchor:'2027-01-11'}
+  ]
+};
+let holidays={};
+const holidayLabels={national:'Libur nasional',collective:'Cuti bersama'};
+const collectiveLeave=/\bcuti\s+bersama\b|\bcollective\s+leave\b/i;
+
+/* ---------- util tanggal (UTC, bebas zona waktu) ---------- */
+const U=(y,m,d)=>Date.UTC(y,m,d);
+const parseISO=s=>{const [y,m,d]=s.split('-').map(Number);return U(y,m-1,d)};
+const iso=t=>{const d=new Date(t);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0')};
+const isoWeek=t=>{const d=new Date(t);const dow=(d.getUTCDay()+6)%7;const th=new Date(t+(3-dow)*DAY);
+  const y=th.getUTCFullYear();const j1=U(y,0,1);return Math.floor((th.getTime()-j1)/DAY/7)+1;};
+
+/* ---------- penyimpanan lokal ---------- */
+function save(){
+  try{localStorage.setItem('jadwalSupport',JSON.stringify({
+    people:state.people,pola:$('pola').value,jam:$('jam').value,alamat:$('alamat').value,
+    hol:$('holText').value,cuti:$('cuti').checked,logo:state.logo,
+    bulan:$('bulan').value,tahun:$('tahun').value}))}catch(e){}
+}
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem('jadwalSupport')||'null');if(!s)return false;
+    if(s.people&&s.people.length)state.people=s.people;
+    if(s.pola)$('pola').value=s.pola;
+    if(s.jam)$('jam').value=s.jam;
+    if(s.alamat)$('alamat').value=s.alamat;
+    if(s.hol!=null)$('holText').value=s.hol;
+    $('cuti').checked=!!s.cuti;
+    state.logo=s.logo||null;
+    if(s.bulan)$('bulan').value=s.bulan;
+    if(s.tahun)$('tahun').value=s.tahun;
+    return true;
+  }catch(e){return false}
+}
+
+/* ---------- panel personel ---------- */
+function renderPeople(){
+  const box=$('people');box.innerHTML='';
+  state.people.forEach((p,i)=>{
+    const r=document.createElement('div');r.className='person';
+    r.innerHTML='<input type="text" aria-label="Nama personel '+(i+1)+'"><input type="date" aria-label="Awal siklus Pagi '+(i+1)+'"><button class="ghost" title="Hapus" aria-label="Hapus personel">×</button>';
+    const [n,a,b]=r.children;n.value=p.name;a.value=p.anchor;
+    n.oninput=()=>{p.name=n.value;draw()};
+    a.oninput=()=>{p.anchor=a.value;draw()};
+    b.onclick=()=>{if(state.people.length>1){state.people.splice(i,1);renderPeople();draw()}};
+    box.appendChild(r);
+  });
+}
+$('addPerson').onclick=()=>{
+  const last=state.people[state.people.length-1];
+  const next=last&&last.anchor?iso(parseISO(last.anchor)+2*DAY):iso(U(+$('tahun').value,+$('bulan').value,1));
+  state.people.push({name:'Personel '+(state.people.length+1),anchor:next});
+  renderPeople();draw();
+};
+
+/* ---------- tanggal merah ---------- */
+function parseHol(){
+  holidays={};
+  $('holText').value.split('\n').forEach(line=>{
+    const m=line.trim().match(/^(\d{4}-\d{2}-\d{2})\s*(?:\|\s*(.*))?$/);
+    if(!m||iso(parseISO(m[1]))!==m[1])return;
+    const label=(m[2]||'').trim();
+    const kind=collectiveLeave.test(label)?'collective':'national';
+    const name=label.replace(/\s*(?:\(cuti bersama\)|\|\s*cuti bersama)\s*$/i,'').trim();
+    // A national holiday still applies if the same day also has a collective leave entry.
+    if(holidays[m[1]]?.kind==='national'&&kind==='collective')return;
+    holidays[m[1]]={name:name||holidayLabels[kind],kind};
+  });
+}
+async function fetchHol(){
+  const key=$('apikey').value.trim(),st=$('holStatus');
+  if(!key){st.className='status err';st.textContent='Isi Google API key dulu.';return}
+  const y=+$('tahun').value;
+  const min=(y-1)+'-12-01T00:00:00Z',max=(y+1)+'-02-01T00:00:00Z';
+  const url='https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent(CAL_ID)+
+    '/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin='+encodeURIComponent(min)+
+    '&timeMax='+encodeURIComponent(max)+'&key='+encodeURIComponent(key);
+  st.className='status';st.textContent='Mengambil data...';
+  try{
+    const res=await fetch(url);const j=await res.json();
+    if(!res.ok)throw new Error((j.error&&j.error.message)||('HTTP '+res.status));
+    const withCuti=$('cuti').checked,out=[];
+    (j.items||[]).forEach(e=>{
+      const d=e.start&&e.start.date;if(!d)return;
+      const desc=(e.description||'').toLowerCase();
+      const isCuti=collectiveLeave.test(desc)||collectiveLeave.test(e.summary||'')||/\bcuti\b/i.test(desc);
+      const isLibur=/libur|public holiday|national holiday/i.test(desc)&&!isCuti;
+      if(isLibur||(withCuti&&isCuti))out.push(d+' | '+(e.summary||'')+(isCuti?' | Cuti bersama':''));
+    });
+    $('holText').value=out.join('\n');
+    parseHol();save();draw();
+    st.className='status ok';st.textContent=out.length+' entri libur nasional dan cuti bersama dimuat. Periksa daftar sebelum ekspor.';
+  }catch(err){
+    st.className='status err';st.textContent='Gagal: '+err.message+'. Cek API key dan pastikan Google Calendar API aktif.';
+  }
+}
+$('fetchHol').onclick=fetchHol;
+
+/* ---------- render lembar ---------- */
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+function draw(){
+  parseHol();
+  const y=+$('tahun').value,m=+$('bulan').value;
+  const pola=$('pola').value.split(',').map(s=>s.trim().toUpperCase()).filter(Boolean);
+  const hrs=parseFloat($('jam').value)||8;
+  if(!pola.length||!y)return;
+  const n=pola.length;
+  const shiftOf=(p,t)=>{
+    if(!p.anchor)return 'OFF';
+    const diff=Math.round((t-parseISO(p.anchor))/DAY);
+    return pola[((diff%n)+n)%n];
+  };
+  const first=U(y,m,1),last=U(y,m+1,0);
+  const lastD=new Date(last).getUTCDate();
+  // awal minggu (Senin)
+  let start=first-((new Date(first).getUTCDay()+6)%7)*DAY;
+  const weeks=[];
+  for(let s=start;s<=last;s+=7*DAY)weeks.push(s);
+
+  const stats=state.people.map(()=>({w:Array(weeks.length).fill(0),kerja:0,libur:0,P:0,M:0}));
+
+  let h='';
+  // header
+  h+='<div class="hd"><div>'+(state.logo?'<img class="logo" src="'+esc(state.logo)+'" alt="Logo">':'<div class="logo-text">Orins</div>')+
+     '</div><div class="hd-r"><div class="t1">TECH SUPPORT</div><div class="t2">Work Schedule</div></div></div>';
+  h+='<div class="month"><b>'+BULAN[m]+'</b> '+y+'</div><div class="bars"><i></i><i></i><i></i></div>';
+
+  weeks.forEach((ws,wi)=>{
+    const we=ws+6*DAY;
+    const sD=new Date(ws),eD=new Date(we);
+    const range=(sD.getUTCMonth()===eD.getUTCMonth())
+      ?sD.getUTCDate()+' - '+eD.getUTCDate()+' '+BLN3[eD.getUTCMonth()]
+      :sD.getUTCDate()+' '+BLN3[sD.getUTCMonth()]+' - '+eD.getUTCDate()+' '+BLN3[eD.getUTCMonth()];
+    h+='<div class="week"><div class="grid"><div class="wlabel"><b>Minggu '+isoWeek(ws)+'</b><span>'+range+'</span></div>';
+    for(let d=0;d<7;d++){
+      const t=ws+d*DAY,dt=new Date(t),inM=dt.getUTCMonth()===m;
+      const dow=dt.getUTCDay(),we_=dow===0||dow===6,hol=holidays[iso(t)];
+      h+='<div class="dh'+(we_?' we':'')+(inM?'':' out')+'">'+HARI3[dow]+' <strong'+
+        (hol&&inM?' class="holiday-badge '+hol.kind+'" title="'+holidayLabels[hol.kind]+': '+esc(hol.name)+'"':'')+'>'+dt.getUTCDate()+'</strong></div>';
+    }
+    h+='</div>';
+    state.people.forEach((p,pi)=>{
+      h+='<div class="grid"><div class="pname">'+esc(p.name)+'</div>';
+      for(let d=0;d<7;d++){
+        const t=ws+d*DAY,dt=new Date(t),inM=dt.getUTCMonth()===m;
+        const sh=shiftOf(p,t),hol=holidays[iso(t)];
+        let label=sh;
+        if(inM){
+          if(sh!=='OFF'){stats[pi].kerja++;stats[pi].w[wi]+=hrs;stats[pi][sh==='P'?'P':'M']++;if(hol)label+='*';}
+          else stats[pi].libur++;
+        }
+        h+='<div class="pill '+(sh==='P'||sh==='M'?sh:'OFF')+(inM?'':' out')+'">'+esc(label)+'</div>';
+      }
+      h+='</div>';
+    });
+    h+='</div>';
+  });
+
+  // ringkasan
+  h+='<div class="sum-title">RINGKASAN BULAN INI<span>· minggu dihitung dari awal bulan</span></div>';
+  h+='<table class="sum"><thead><tr><th>Nama</th>';
+  weeks.forEach((_,i)=>h+='<th>M'+(i+1)+'</th>');
+  h+='<th>Kerja</th><th>Libur</th><th>P</th><th>M</th><th>Total Jam</th></tr></thead><tbody>';
+  state.people.forEach((p,pi)=>{
+    const s=stats[pi];
+    h+='<tr><td>'+esc(p.name)+'</td>';
+    s.w.forEach(v=>h+='<td>'+(+v.toFixed(1))+'</td>');
+    h+='<td class="b">'+s.kerja+'</td><td class="b">'+s.libur+'</td>'+
+       '<td><span class="chip P">'+s.P+'</span></td><td><span class="chip M">'+s.M+'</span></td>'+
+       '<td><span class="tot">'+(+(s.kerja*hrs).toFixed(1))+'<small>jam</small></span></td></tr>';
+  });
+  h+='</tbody></table>';
+
+  // legenda
+  const hm=[];
+  for(let d=1;d<=lastD;d++){const k=y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');if(holidays[k])hm.push([d,holidays[k],HARI[new Date(U(y,m,d)).getUTCDay()]]);}
+  h+='<div class="legend"><div>'+
+     '<div class="lg"><div class="pill P">P</div><span>Pagi 10.00 - 19.00 · Weekday WFO · Weekend WFH</span></div>'+
+     '<div class="lg"><div class="pill M">M</div><span>Malam 18.30 - 02.00 · WFH</span></div>'+
+     '<div class="lg"><div class="pill OFF">OFF</div><span>Libur</span></div></div><div>'+
+     '<div class="lg"><span class="dot holiday-badge national" aria-hidden="true">●</span><span>Libur nasional</span></div>'+
+     '<div class="lg"><span class="dot holiday-badge collective" aria-hidden="true">○</span><span>Cuti bersama</span></div>';
+  hm.forEach(([day,holiday,dayName])=>{
+    h+='<div class="lg"><div class="dot holiday-badge '+holiday.kind+'">'+day+'</div>'+
+      '<span class="hn">'+dayName+' · '+holidayLabels[holiday.kind]+
+      (holiday.name===holidayLabels[holiday.kind]?'':' · '+esc(holiday.name))+'</span></div>';
+  });
+  if(hm.length)h+='<div class="note">(*) Shift WFH pada libur nasional atau cuti bersama</div>';
+  h+='</div></div>';
+  h+='<div class="foot">'+esc($('alamat').value)+'</div>';
+
+  $('sheet').innerHTML=h;
+  save();
+}
+
+/* ---------- aksi ---------- */
+$('logoFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();r.onload=()=>{state.logo=r.result;draw()};r.readAsDataURL(f);
+};
+$('btnPrint').onclick=()=>window.print();
+$('btnPng').onclick=async()=>{
+  if(typeof html2canvas==='undefined'){alert('html2canvas belum termuat (butuh internet). Gunakan Cetak / Simpan PDF.');return}
+  const c=await html2canvas($('sheet'),{scale:2,backgroundColor:'#fff',useCORS:true});
+  const a=document.createElement('a');
+  a.download='Jadwal Support - '+BULAN[+$('bulan').value]+' '+$('tahun').value+'.png';
+  a.href=c.toDataURL('image/png');a.click();
+};
+
+/* ---------- init ---------- */
+BULAN.forEach((b,i)=>{const o=document.createElement('option');o.value=i;o.textContent=b;$('bulan').appendChild(o)});
+$('bulan').value=0;$('tahun').value=2027;
+$('holText').value='2027-01-01 | Tahun Baru 2027\n2027-01-05 | Isra Mi\'raj';
+load();
+renderPeople();
+['bulan','tahun','pola','jam','alamat','holText','cuti'].forEach(id=>$(id).addEventListener('input',draw));
+$('apikey').addEventListener('input',save);
+draw();
+})();
+</script>
+</body>
+</html>
