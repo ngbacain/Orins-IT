@@ -68,6 +68,12 @@ h2{font-size:clamp(30px,5vw,52px);font-weight:800;margin-bottom:6px}.sub{color:v
 #modal{position:fixed;inset:0;z-index:100;display:none;place-items:center;padding:16px;background:rgba(42,24,69,.28);backdrop-filter:blur(6px)}
 #modal .box{width:min(640px,100%);max-height:90svh;overflow:auto;padding:28px;overscroll-behavior:contain}
 .x{position:absolute;top:14px;right:16px;border:0;background:#fff9;width:36px;height:36px;border-radius:50%;cursor:pointer;font-size:18px}
+.outlet-swipe-head{touch-action:pan-y;user-select:none}
+#box[data-outlet] > :is([data-page="Overview"],[data-page="Assets"],[data-page="Numbers"],[data-page="Bills"],[data-page="POS"]){touch-action:pan-y}
+.outlet-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:14px 0 10px;color:var(--v);font-size:12px;font-weight:700}
+.outlet-pager button{border:1px solid #d7c7eb;border-radius:999px;min-height:40px;padding:5px 12px;background:#fffc;color:inherit;font:inherit}
+.outlet-pager button:disabled{opacity:.42;cursor:default}
+.outlet-pager button:focus-visible{outline:2px solid var(--v);outline-offset:2px}
 .kv{display:grid;grid-template-columns:110px 1fr;gap:6px 12px;margin:14px 0;font-size:14px}.kv dt{color:var(--mut);font-weight:600}.kv dd{margin:0;word-break:break-word}
 .btn{cursor:pointer;border:0;font:700 14px inherit;padding:11px 20px;border-radius:99px;color:#fff;background:linear-gradient(100deg,var(--v),var(--p));box-shadow:0 8px 20px #ff009c44;transition:transform .15s}.btn:hover{transform:translateY(-2px) scale(1.03)}.btn.ghost{background:#fff;color:var(--v);box-shadow:none;border:1px solid #5b338a33}
 .f{display:grid;grid-template-columns:1fr 1fr;gap:10px}.f label{font-size:12px;font-weight:700;color:var(--mut);display:grid;gap:4px}.f .w{grid-column:1/-1}.f input,.f select{border-radius:14px;width:100%}
@@ -371,7 +377,7 @@ function render(first,old={}){
   renderTop(first);list(first,old);
   if(first&&linkedOutlet)requestAnimationFrame(()=>$("#directory").scrollIntoView({block:"start"}));
   $("#sas").innerHTML=AREAS.map(a=>`<div class="glass sa rv"><div class="row"><b>SA · ${esc(a.sa)}</b><span class="badge">${a.n} outlet${a.n===1?"":"s"} · ${a.so} SO</span></div><div class="chips">${DATA.filter(o=>o.sa===a.sa).map(o=>`<button class="mini" data-k="${o.kode}">${esc(o.name.replace(/^MPO-/,""))}</button>`).join("")}</div>${a.flo.length?`<small class="flo">Backup SO: ${a.flo.map(f=>esc(f.name)+(f.hp?" · "+wa(f.hp):"")).join(" · ")}</small>`:""}</div>`).join("");
-  $$(".mini").forEach(b=>b.onclick=()=>detail(b.dataset.k));
+  $$(".mini").forEach(b=>b.onclick=()=>detail(b.dataset.k,pagerCodes(b.closest(".sa"),".mini"),b));
   scrollFx(first)}
 let outletView="cards";
 let linkedOutlet=new URLSearchParams(location.search).get("code")||"";
@@ -393,7 +399,7 @@ function list(anim,old={}){
   $("#grid").hidden=!showCards;
   $("#outletList").hidden=showCards;
   $("#exportCsv").disabled=$("#exportExcel").disabled=!L.length;
-  $$("[data-view]").forEach(button=>{
+  $$(".directory-head [data-view]").forEach(button=>{
     const active=button.dataset.view===outletView;
     button.classList.toggle("on",active);button.setAttribute("aria-pressed",String(active));
   });
@@ -406,7 +412,12 @@ function list(anim,old={}){
   bind();const cards=$$("#grid .card");
   if(anim&&!reducedMotion.matches&&M.animate&&cards.length)try{M.animate(cards.slice(0,20),{opacity:[.65,1],y:[16,0]},{duration:.45,delay:M.stagger(.016)})}catch(e){}
   $$(".card").forEach(e=>{if(old[e.dataset.k]&&old[e.dataset.k]!==JSON.stringify(DATA.find(o=>o.kode===e.dataset.k)))e.classList.add("flash")})}
-function bind(){$$(".card").forEach(e=>e.onclick=()=>detail(e.dataset.k));
+function pagerCodes(container,selector){return [...(container?.querySelectorAll(selector)||[])].map(item=>item.dataset.k).filter(Boolean)}
+function bind(){$$(".card").forEach(e=>{
+    e.tabIndex=0;e.setAttribute("role","button");
+    e.onclick=()=>detail(e.dataset.k,pagerCodes(e.parentElement,".card"),e);
+    e.onkeydown=event=>{if(event.target===e&&(event.key==="Enter"||event.key===" ")){event.preventDefault();e.click()}};
+  });
   if(reducedMotion.matches||!matchMedia("(hover: hover)").matches)return;
   $$(".glass.card").forEach(e=>{e.onpointermove=ev=>{const r=e.getBoundingClientRect(),x=ev.clientX-r.left,y=ev.clientY-r.top;
     if(e.classList.contains("card"))e.style.transform=`perspective(700px) rotateX(${(.5-y/r.height)*7}deg) rotateY(${(x/r.width-.5)*9}deg) translateY(-4px)`};
@@ -420,9 +431,21 @@ function scrollFx(first){ScrollTrigger.getAll().forEach(t=>t.kill());
   ScrollTrigger.refresh()}
 
 /* ===== DETAIL & EDIT ===== */
-function modal(html){const m=$("#modal");$("#box").innerHTML=`<button class="x" aria-label="Close">✕</button>`+html;$(".x").onclick=close;m.style.display="grid";lenis?.stop();
-  if(!reducedMotion.matches){gsap.fromTo(m,{opacity:0},{opacity:1,duration:.32});gsap.fromTo("#box",{y:30,scale:.96,opacity:0},{y:0,scale:1,opacity:1,duration:.56,ease:"power3.out",clearProps:"transform,opacity"})}}
-function close(){gsap.killTweensOf("#box,#modal");$("#modal").style.display="none";lenis?.start()}
+let outletSequence=[],outletOpener=null,outletGesture=null;
+function modal(html,direction=0){const m=$("#modal"),box=$("#box"),wasOpen=m.style.display==="grid";
+  gsap.killTweensOf("#box,#modal");delete box.dataset.outlet;delete box.dataset.statusBusy;outletGesture=null;
+  gsap.set(box,{clearProps:"transform,opacity"});
+  gsap.set(m,{clearProps:"opacity"});
+  box.innerHTML=`<button class="x" aria-label="Close">✕</button>`+html;box.scrollTop=0;$(".x").onclick=close;m.style.display="grid";lenis?.stop();
+  if(!reducedMotion.matches){
+    if(!wasOpen)gsap.fromTo(m,{opacity:0},{opacity:1,duration:.32});
+    if(direction)gsap.fromTo(box,{x:direction*44,opacity:.76},{x:0,opacity:1,duration:.32,ease:"power3.out",clearProps:"transform,opacity"});
+    else gsap.fromTo(box,{y:30,scale:.96,opacity:0},{y:0,scale:1,opacity:1,duration:.45,ease:"power3.out",clearProps:"transform,opacity"});
+  }}
+function close(){const m=$("#modal"),box=$("#box");if(m.style.display!=="grid")return;
+  gsap.killTweensOf("#box,#modal");gsap.set(box,{clearProps:"transform,opacity"});gsap.set(m,{clearProps:"opacity"});
+  m.style.display="none";delete box.dataset.outlet;box.replaceChildren();outletGesture=null;outletSequence=[];lenis?.start();
+  outletOpener?.focus({preventScroll:true});outletOpener=null;}
 $("#modal").onclick=e=>{if(e.target.id==="modal")close()};addEventListener("keydown",e=>e.key==="Escape"&&close());
 function copyTxt(t){const ok=()=>toast("Copied"),fb=()=>{const x=document.createElement("textarea");x.value=t;x.style.position="fixed";x.style.opacity=0;document.body.appendChild(x);x.select();try{document.execCommand("copy");ok()}catch(e){toast("Copy failed")}x.remove()};
   navigator.clipboard?navigator.clipboard.writeText(t).then(ok,fb):fb()}
@@ -433,9 +456,51 @@ function posHtml(o){const h='<div class="sec">POS login (ESB POS Lite)</div>';
   if(!(o.logins||[]).length)return h+'<div class="nbox"><small style="color:var(--mut)">No POS login on file</small></div>';
   const kv=(l,v)=>`<div class="kvp"><span>${l}</span><b>${esc(v)||"–"}</b>${v?`<button class="cp" data-c="${esc(v)}" title="Copy">⧉</button>`:""}</div>`;
   return h+o.logins.map(x=>`<div class="nbox">${kv("Username",x.user)}${kv("Password",x.pass)}${kv("PIN",x.pin)}<div class="kvp"><span>Employee</span><b>${esc(x.emp)||"–"}</b>${x.role?`<span class="tag">${esc(x.role)}</span>`:""}</div></div>`).join("")}
-function detail(k){try{_detail(k)}catch(e){toast("Error: "+e.message);console.error(e)}}
+function detail(k,sequence,opener){try{
+  if(sequence){outletSequence=[...new Set(sequence)];outletOpener=opener||document.activeElement;}
+  else if(!outletSequence.includes(k))outletSequence=[k];
+  _detail(k);
+}catch(e){toast("Error: "+e.message);console.error(e)}}
 const viewLabels=["Overview","Assets","Numbers","Bills","POS"];
-function outletTabs(o){
+function adjacentOutlet(step,focusControl=false){
+  const box=$("#box");
+  if(!box.dataset.outlet||box.dataset.statusBusy)return false;
+  const index=outletSequence.indexOf(box.dataset.outlet),code=outletSequence[index+step];
+  if(index<0||!code||!DATA.some(o=>o.kode===code))return false;
+  const page=box.querySelector('[data-view][aria-pressed="true"]')?.dataset.view;
+  _detail(code,page,step);
+  if(focusControl){
+    const button=box.querySelector(`[data-outlet-step="${step}"]`);
+    if(button&&!button.disabled)button.focus({preventScroll:true});
+  }
+  return true;
+}
+const outletBox=$("#box"),swipeIgnore="button,a,input,select,textarea,iframe,[contenteditable],.oviews";
+outletBox.addEventListener("pointerdown",event=>{
+  if(!outletBox.dataset.outlet||!event.isPrimary||event.button!==0||event.target.closest(swipeIgnore))return;
+  if(event.pointerType==="mouse"&&!event.target.closest(".outlet-swipe-head"))return;
+  outletGesture={id:event.pointerId,x:event.clientX,y:event.clientY};
+});
+outletBox.addEventListener("pointermove",event=>{
+  const swipe=outletGesture;if(!swipe||event.pointerId!==swipe.id)return;
+  const dx=Math.abs(event.clientX-swipe.x),dy=Math.abs(event.clientY-swipe.y);
+  if(dy>12&&dy>dx){outletGesture=null;return;}
+  if(dx>16&&dx>dy*1.5&&!outletBox.hasPointerCapture(event.pointerId))outletBox.setPointerCapture(event.pointerId);
+});
+outletBox.addEventListener("pointerup",event=>{
+  const swipe=outletGesture;if(!swipe||event.pointerId!==swipe.id)return;
+  outletGesture=null;
+  const dx=event.clientX-swipe.x,dy=event.clientY-swipe.y;
+  if(Math.abs(dx)>=55&&Math.abs(dx)>Math.abs(dy)*1.5)adjacentOutlet(dx<0?1:-1);
+});
+outletBox.addEventListener("pointercancel",()=>{outletGesture=null});
+outletBox.addEventListener("lostpointercapture",()=>{outletGesture=null});
+outletBox.addEventListener("keydown",event=>{
+  if(event.defaultPrevented||event.altKey||event.ctrlKey||event.metaKey||event.target.closest("input,select,textarea,[contenteditable]"))return;
+  const step=event.key==="ArrowLeft"?-1:event.key==="ArrowRight"?1:0;
+  if(step&&adjacentOutlet(step,true))event.preventDefault();
+});
+function outletTabs(o,page){
   const box=$("#box");
   box.scrollTop=0;
   const controls=box.querySelectorAll("[data-view]");
@@ -458,7 +523,9 @@ function outletTabs(o){
       });
     }
   };
-  controls[0].focus({preventScroll:true});
+  const selected=[...controls].find(control=>control.dataset.view===page)||controls[0];
+  selected.click();
+  selected.focus({preventScroll:true});
   box.onbilling=load;
   box.updateNumbers=()=>{
     const fresh=DATA.find(item=>item.kode===o.kode);
@@ -573,9 +640,15 @@ function render360(o,{assets,bills}){
   $("#related-assets").innerHTML=assets.map(a=>
     `<a class="outrow" href="/#/aset?${esc(new URLSearchParams({gid:a.gid,row:a.row,outlet:o.kode}))}" target="_top"><span><small>${esc(a.category)}</small><br><b>${esc([a.name,a.serial].filter(Boolean).join(" · ")||"Asset #"+a.row)}</b></span><span>${esc(a.status)} ↗</span></a>`).join("")||"No linked assets.";
 }
-function _detail(k){const o=DATA.find(x=>x.kode===k),e=eff(o),status=operating(o),n=openNow(o),row=(a,b)=>b?`<dt>${a}</dt><dd>${b}</dd>`:"";
-  modal(`<div class="otitle">Outlet 360°</div><span class="badge ${cls(e)} ${e==="Upcoming"?"blink":""}">${stl[e]}</span>
-  <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}
+function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k),e=eff(o),status=operating(o),n=openNow(o),row=(a,b)=>b?`<dt>${a}</dt><dd>${b}</dd>`:"";
+  const index=outletSequence.indexOf(k),count=outletSequence.length;
+  const pager=index>=0&&count>1?`<div class="outlet-pager" role="group" aria-label="Browse outlets">
+    <button type="button" data-outlet-step="-1" ${index===0?'disabled':''}>← Previous</button>
+    <span aria-live="polite">${index+1} / ${count}</span>
+    <button type="button" data-outlet-step="1" ${index===count-1?'disabled':''}>Next →</button>
+  </div>`:"";
+  modal(`<div class="outlet-swipe-head"><div class="otitle">Outlet 360°</div><span class="badge ${cls(e)} ${e==="Upcoming"?"blink":""}">${stl[e]}</span>
+  <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}${pager}</div>
   <div class="oviews">${viewLabels.map((key,i)=>`<button data-view="${key}" aria-pressed="${i===0}">${key}</button>`).join("")}</div>
   <section data-page="Overview"><div id="snapshot" data-live>Loading overview…</div>
   <div class="note" style="margin:12px 0 0">Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
@@ -586,15 +659,20 @@ function _detail(k){const o=DATA.find(x=>x.kode===k),e=eff(o),status=operating(o
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="ed">Edit</button></div></section>
   <section data-page="Numbers" hidden>${phoneHtml(o)}</section><section data-page="POS" hidden>${posHtml(o)}</section>
   <section data-page="Assets" hidden><div class="sec">Linked assets</div><div id="related-assets" data-live>Loading…</div></section>
-  <section data-page="Bills" data-live hidden>Loading…</section>`);
+  <section data-page="Bills" data-live hidden>Loading…</section>`,direction);
+  outletBox.dataset.outlet=k;
+  $$("[data-outlet-step]").forEach(button=>button.onclick=()=>adjacentOutlet(Number(button.dataset.outletStep),true));
   $("#ed").onclick=()=>edit(o);
-  outletTabs(o);
+  outletTabs(o,page);
   $$("#box .cp[data-c]").forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));
 
   $$("#seg button").forEach(b=>b.onclick=async()=>{if(b.dataset.s===status)return;
     if(b.dataset.s==="Upcoming"&&pd(o.open)&&pd(o.open)<=todayISO())return toast("Set a future opening date in Edit to schedule this outlet.");
-    b.disabled=true;
-    if(await save(o,{status:b.dataset.s}))_detail(o.kode);else b.disabled=false})}
+    b.disabled=true;outletBox.dataset.statusBusy="true";
+    try{
+      if(await save(o,{status:b.dataset.s})&&b.isConnected)_detail(o.kode,page);
+    }finally{if(b.isConnected){b.disabled=false;delete outletBox.dataset.statusBusy;}}
+  })}
 async function save(o,f){
   if(!await post({outlet:o.name,fields:f},"Outlet changes saved"))return false;
   Object.assign(DATA.find(item=>item.kode===o.kode)||o,f);pending[o.kode]={t:Date.now(),f:{...pending[o.kode]?.f,...f}};HASH="";render(false);return true}
@@ -827,9 +905,9 @@ addEventListener("message",event=>{if(event.origin===location.origin&&event.sour
 $("#addBtn").onclick=addOutlet;
 $("#clearOutletFilter").onclick=()=>{linkedOutlet="";list(false)};
 $("#outletList").addEventListener("click",event=>{
-  const button=event.target.closest("[data-list-outlet]");if(button)detail(button.dataset.listOutlet);
+  const button=event.target.closest("[data-list-outlet]");if(button)detail(button.dataset.listOutlet,filteredOutlets().map(o=>o.kode),button);
 });
-$$("[data-view]").forEach(button=>button.onclick=()=>{
+$$(".directory-head [data-view]").forEach(button=>button.onclick=()=>{
   outletView=button.dataset.view;try{localStorage.setItem("orins-outlet-view",outletView)}catch{}list(false);
 });
 $("#exportCsv").onclick=()=>exportOutlets("csv");

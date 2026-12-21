@@ -516,6 +516,7 @@ async function loadCosts(){
       select('cost-caption').textContent='No billing records yet. Export a bill from Billing Generator to start tracking.';
       costCards.innerHTML='<a href="#/tagihan">Open Billing Generator ↗</a>';
       costFrom.replaceChildren();costTo.replaceChildren();select('cost-coverage').textContent='';chartObserver?.disconnect();
+      dismissCostTip?.();dismissCostTip=undefined;
       costChart.replaceChildren();costDetail.hidden=true;detailVersion++;costFilter=null;focusedMonth='';customPeriod=false;return;
     }
     const latest=months[0].month, earliest=months[months.length-1].month;
@@ -537,19 +538,60 @@ async function loadCosts(){
   }
 }
 let chartObserver:ResizeObserver|undefined;
+let dismissCostTip: (()=>void)|undefined;
+document.addEventListener('pointerdown',event=>{
+  if(!(event.target instanceof Element)||!event.target.closest('.cost-bar-hit'))dismissCostTip?.();
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')dismissCostTip?.()});
 function drawCostChart(months:string[],prior:string[],series:Provider[]){
   const hasPrior=prior.some(month=>series.some(provider=>costs.get(month)?.[provider]!=null));
   const groupSize=series.length*(hasPrior?2:1);
   const width=Math.max(370,66+months.length*Math.max(48,groupSize*10+12));
   costChart.innerHTML='<div class="cost-key">'+series.map(p=>'<span style="--series:'+colors[p]+'">'+(p==='isp'?'Hypernet / ISP':costLabels[p])+'</span>').join('')+
     '<small>Filled bars · Selected period / Outlined bars · Previous period / Blank · No saved bill</small></div>'+
-    '<div class="cost-scroll" data-lenis-prevent><div style="min-width:'+width+'px"><canvas class="cost-series" aria-label="Grouped monthly billing bar chart. Select a month below for details." role="img"></canvas>'+
+    '<div class="cost-scroll" data-lenis-prevent><div style="min-width:'+width+'px"><div class="cost-graph"><canvas class="cost-series" aria-hidden="true"></canvas>'+
+    '<div class="cost-bar-hits" role="group" aria-label="Monthly billing amounts by provider"></div></div>'+
     '<div class="cost-plot cost-months" style="--count:'+months.length+'">'+months.map((m,i)=>{
       const label=series.map(p=>costLabels[p]+' '+(costs.get(m)?.[p]==null?'No data':rupiah(costs.get(m)![p]!))+
         ' · previous '+(costs.get(prior[i])?.[p]==null?'No data':rupiah(costs.get(prior[i])![p]!))).join(' / ');
       return '<button data-period="'+m+'" aria-pressed="'+(m===focusedMonth)+'" title="'+label+'" aria-label="'+monthText(m)+' · '+label+'">'+monthText(m).slice(0,3)+'<small>'+m.slice(0,4)+'</small></button>';
-    }).join('')+'</div></div></div>';
+    }).join('')+'</div></div></div><div class="cost-tip" role="status" aria-live="polite" hidden></div>';
   const canvas=costChart.querySelector('canvas')!;
+  const hits=costChart.querySelector<HTMLElement>('.cost-bar-hits')!;
+  const tip=costChart.querySelector<HTMLElement>('.cost-tip')!;
+  const scroll=costChart.querySelector('.cost-scroll')!;
+  let pinned:HTMLButtonElement|null=null;
+  const dismiss=()=>{pinned=null;tip.hidden=true;tip.replaceChildren()};
+  dismissCostTip=dismiss;
+  scroll.addEventListener('scroll',dismiss,{passive:true});
+  function showTip(button:HTMLButtonElement){
+    const heading=document.createElement('span'),amount=document.createElement('strong');
+    heading.textContent=button.dataset.label||'';
+    amount.textContent=button.dataset.amount||'';
+    tip.replaceChildren(heading,amount);tip.hidden=false;
+    const bar=button.getBoundingClientRect();
+    const above=bar.top-tip.offsetHeight-8;
+    tip.style.left=Math.max(8,Math.min(innerWidth-tip.offsetWidth-8,bar.left+(bar.width-tip.offsetWidth)/2))+'px';
+    tip.style.top=Math.max(8,above>=8?above:Math.min(innerHeight-tip.offsetHeight-8,bar.bottom+8))+'px';
+  }
+  hits.addEventListener('pointerover',event=>{
+    if(event.pointerType!=='mouse'||pinned)return;
+    const button=(event.target as Element).closest<HTMLButtonElement>('.cost-bar-hit');
+    if(button)showTip(button);
+  });
+  hits.addEventListener('pointerleave',()=>{if(!pinned&&!hits.querySelector(':focus-visible'))dismiss()});
+  hits.addEventListener('focusin',event=>{
+    if(event.target instanceof HTMLButtonElement && event.target.matches(':focus-visible')){
+      pinned=null;showTip(event.target);
+    }
+  });
+  hits.addEventListener('focusout',()=>{if(!pinned)dismiss()});
+  hits.addEventListener('click',event=>{
+    const button=(event.target as Element).closest<HTMLButtonElement>('.cost-bar-hit');
+    if(!button)return;
+    if(pinned===button){dismiss();return;}
+    pinned=button;showTip(button);
+  });
   chartObserver?.disconnect();
   chartObserver=new ResizeObserver(()=>{
     const w=canvas.clientWidth,h=canvas.clientHeight;
@@ -577,6 +619,7 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
     ctx.strokeStyle='#68418d66';
     ctx.beginPath();ctx.moveTo(66,baseline);ctx.lineTo(w,baseline);ctx.stroke();
     const periods=hasPrior?[months,prior]:[months];
+    const buttons:HTMLButtonElement[]=[];
     series.forEach((provider,providerIndex)=>{
       ctx.strokeStyle=ctx.fillStyle=colors[provider];
       ctx.lineWidth=1.5;
@@ -589,9 +632,23 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
           const top=Math.min(baseline,y(value)),height=Math.max(2,Math.abs(y(value)-baseline));
           if(periodIndex)ctx.strokeRect(x+.75,top+.75,barWidth-1.5,height-1.5);
           else ctx.fillRect(x,top,barWidth,height);
+          const button=document.createElement('button');
+          button.type='button';
+          button.className='cost-bar-hit';
+          const label=(provider==='isp'?'Hypernet / ISP':costLabels[provider])+' · '+monthText(month);
+          const amount=rupiah(value);
+          button.dataset.label=label;
+          button.dataset.amount=amount;
+          button.setAttribute('aria-label',label+' · '+amount+(periodIndex?' · Previous period':''));
+          const hitHeight=Math.max(height,14);
+          Object.assign(button.style,{left:x+'px',top:Math.max(0,Math.min(h-hitHeight,top-(hitHeight-height)/2))+'px',
+            width:barWidth+'px',height:hitHeight+'px'});
+          buttons.push(button);
         });
       });
     });
+    dismiss();
+    hits.replaceChildren(...buttons);
   });
   chartObserver.observe(canvas);
 }
