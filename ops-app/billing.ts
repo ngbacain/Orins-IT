@@ -20,6 +20,12 @@ export class Billing {
       PRIMARY KEY(month,vendor,number)
     ) STRICT;
     CREATE INDEX IF NOT EXISTS bills_by_outlet ON outlet_bill(code,month);`);
+    if(!db.prepare('PRAGMA table_info(outlet_bill)').all().some(c=>c.name==='reason')){
+      db.exec("ALTER TABLE outlet_bill ADD COLUMN reason TEXT NOT NULL DEFAULT ''");
+    }
+    if(!db.prepare('PRAGMA table_info(outlet_bill)').all().some(c=>c.name==='reference')){
+      db.exec("ALTER TABLE outlet_bill ADD COLUMN reference TEXT NOT NULL DEFAULT ''");
+    }
   }
 
   directory(){
@@ -53,40 +59,64 @@ export class Billing {
       (vendor!=='xl'&&vendor!=='telkomsel'&&vendor!=='isp')||!Array.isArray(rows)||!rows.length||rows.length>2500||
       (vendor==='isp'&&rows.length!==1))return {ok:false};
     const owners=new Map(this.directory().map(o=>[o.number,o]));
-    const totals=new Map<string,number>();
-    const rejected:string[]=[];
+    const grouped=new Map<string,{amount:number;code:string;reason:string}>();
+    const ref=vendor==='isp' && typeof body.reference==='string' ? body.reference.trim().slice(0,120) : '';
     for(const row of rows){
       if(typeof row?.number!=='string'||typeof row.amount!=='number'||!Number.isFinite(row.amount)||Math.abs(row.amount)>1e12)return {ok:false};
-      const num=phone(row.number);
+      const num=phone(row.number) || (/^\d{8,16}$/.test(row.number)?row.number:!row.number&&ref?'ref:'+ref:'');
+      if(!num)return {ok:false};
       const owner=owners.get(num);
-      if(!owner||owner.ambiguous||owner.code!==row.code||
-        (vendor==='isp'?!owner.internet:/^(xl|telkomsel)$/i.test(owner.provider.trim())&&owner.provider.trim().toLowerCase()!==vendor)){
-        rejected.push(num||'Invalid number'); continue;
-      }
-      totals.set(num,(totals.get(num)||0)+row.amount);
+      const reason=num.startsWith('ref:')?'No outlet number':!owner?'Not in outlet master':
+        owner.ambiguous?'Multiple outlets':owner.code!==row.code?'Assignment changed':
+        (vendor==='isp'?!owner.internet:/^(xl|telkomsel)$/i.test(owner.provider.trim())&&owner.provider.trim().toLowerCase()!==vendor)?
+        'Provider or category mismatch':'';
+      const prior=grouped.get(num);
+      if(prior && prior.reason!==reason)return {ok:false};
+      grouped.set(num,{amount:(prior?.amount||0)+row.amount,code:reason?'':owner!.code,reason});
     }
     const existing=this.db.prepare('SELECT code FROM outlet_bill WHERE month=? AND vendor=? AND number=?');
-    const save=this.db.prepare(`INSERT INTO outlet_bill VALUES(?,?,?,?,?,?)
-      ON CONFLICT(month,vendor,number) DO UPDATE SET amount=excluded.amount,updated=excluded.updated`);
+    const save=this.db.prepare(`INSERT INTO outlet_bill(month,vendor,number,code,amount,updated,reason,reference) VALUES(?,?,?,?,?,?,?,?)
+      ON CONFLICT(month,vendor,number) DO UPDATE SET amount=excluded.amount,updated=excluded.updated,
+        code=excluded.code,reason=excluded.reason,reference=excluded.reference`);
     const updated=new Date().toISOString();
     let saved=0;
+    const rejected:string[]=[], unmatched:string[]=[];
     this.db.exec('BEGIN IMMEDIATE');
     try{
-      for(const [num,total] of totals){
-        const code=owners.get(num)!.code;
+      for(const [num,line] of grouped){
         const prior=existing.get(month,vendor,num);
-        const amount=Math.round(total*100);
-        if((prior&&prior.code!==code)||!Number.isSafeInteger(amount)){rejected.push(num);continue;}
-        save.run(month,vendor,num,code,amount,updated);
-        saved++;
+        const amount=Math.round(line.amount*100);
+        // Never reassign a previously posted bill after a number changes hands.
+        if((prior?.code&&prior.code!==line.code)||!Number.isSafeInteger(amount)){rejected.push(num);continue;}
+        if(ref && this.db.prepare("SELECT 1 FROM outlet_bill WHERE month=? AND vendor='isp' AND reference=? AND number<>? AND code<>''").get(month,ref,num)){
+          rejected.push(num);continue;
+        }
+        if(ref && line.code)this.db.prepare("DELETE FROM outlet_bill WHERE month=? AND vendor='isp' AND number=? AND code=''").run(month,'ref:'+ref);
+        save.run(month,vendor,num,line.code,amount,updated,line.reason,ref);
+        if(line.reason)unmatched.push(num);
+        else saved++;
       }
       this.db.exec('COMMIT');
     }catch(error){this.db.exec('ROLLBACK');throw error}
-    return {ok:true,saved,rejected};
+    return {ok:true,saved,rejected,unmatched};
+  }
+
+  monthly(){
+    return this.db.prepare(`SELECT month,
+      SUM(CASE WHEN vendor='isp' THEN amount END) AS isp,
+      SUM(CASE WHEN vendor!='isp' THEN amount END) AS telecom,
+      SUM(amount) AS total, SUM(code='') AS unmatched
+      FROM outlet_bill GROUP BY month ORDER BY month DESC`).all();
+  }
+
+  detail(month:string){
+    const outlets=this.records.ready()?this.records.outlets():new Map();
+    return this.db.prepare(`SELECT code,number,vendor,amount,reason FROM outlet_bill WHERE month=?
+      ORDER BY code,number,vendor`).all(month).map(row=>({...row,name:outlets.get(String(row.code))?.name||''}));
   }
 
   list(code?:string){
     return this.db.prepare('SELECT code,month,number,vendor,amount/100.0 AS amount FROM outlet_bill '+
-      (code?'WHERE code=? ':'')+'ORDER BY month DESC,code,number,vendor').all(...(code?[code]:[]));
+      (code?'WHERE code=? ':"WHERE code<>'' ")+'ORDER BY month DESC,code,number,vendor').all(...(code?[code]:[]));
   }
 }

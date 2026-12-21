@@ -749,3 +749,38 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
   #updated { background: #fff; backdrop-filter: none; }
 }
 @media (forced-colors: active) { .intro h1 { background: none; color: CanvasText; } }
+
+/* Monthly charges */
+.costs{margin-block:18px;min-width:0}
+.cost-controls,.cost-key,#cost-detail header,#cost-detail details>div{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.cost-controls select,#close-cost{font:inherit;font-size:.88rem;font-weight:700;color:var(--purple);border:1px solid #62358e26;background:#ffffffbe;border-radius:14px;min-height:42px;padding:7px 12px}
+#cost-cards{display:grid;grid-template-columns:1.3fr 1fr 1fr .8fr;gap:10px;margin:16px 0}
+#cost-cards button{min-width:0;display:grid;text-align:left;align-content:start;gap:6px;padding:16px;border-radius:18px;background:#ffffff94;border:1px solid #fff;color:var(--purple);overflow-wrap:anywhere}
+#cost-cards button:first-child{background:linear-gradient(120deg,#552b82,#753d91);color:white}
+#cost-cards button:last-child{background:linear-gradient(125deg,#fff8dfdb,#fff5f9ca);color:#854205}
+#cost-cards button:is(:hover,[aria-pressed=true]){box-shadow:0 0 0 2px #cc80ba,0 6px 18px #53267a14}
+#cost-cards strong{font-size:clamp(1.08rem,1.6vw,1.65rem);letter-spacing:-.035em;line-height:1.3}
+#cost-cards span,.cost-key{font-weight:700;font-size:.9rem}
+.cost-key{gap:16px;margin:18px 0 8px}
+.cost-key span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:4px;margin-right:6px;background:#7442a5}
+.cost-key span+span:before{background:#df3989}
+.cost-key small{margin-left:auto;color:var(--muted);font-weight:500}
+.cost-scroll{max-width:100%;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#c8afd9 transparent}
+.cost-plot{display:grid;grid-template-columns:repeat(var(--count),minmax(46px,1fr));padding:4px 2px 8px;gap:2px}
+.cost-plot button{padding:6px 0;border:none;border-radius:12px;color:var(--purple);font-size:.82rem;font-weight:700;background:transparent}
+.cost-plot button:disabled{cursor:default;color:var(--muted)}
+.cost-plot button:enabled:hover,.cost-plot button[aria-pressed=true]{background:#ffffffcc;box-shadow:inset 0 -3px #f8be10}
+.cost-plot span{height:145px;display:block;position:relative;line-height:265px;margin-bottom:6px;background:repeating-linear-gradient(#66378312 0 1px,transparent 1px 25%)}
+.cost-plot span:after{content:"";position:absolute;inset:auto 0 var(--base);height:1px;background:#55268338}
+.cost-plot i{position:absolute;width:min(32%,21px);right:52%;border-radius:6px 6px 2px 2px;background:linear-gradient(#9466c3,#653392);min-height:2px}
+.cost-plot .telecom{left:52%;background:linear-gradient(#fe80ac,#d0237c)}
+.cost-plot small,#cost-detail small{display:block;color:var(--muted)}
+#cost-detail{margin-top:12px;padding:14px;border-radius:16px;background:#ffffff9c;overflow-wrap:anywhere}
+#cost-detail header,#cost-detail details>div{justify-content:space-between}
+#cost-detail details{border-top:1px solid var(--line);margin-top:8px;padding:8px 0}
+#cost-detail summary{cursor:pointer;color:var(--purple);font-weight:650}
+#cost-detail summary b{display:inline-block;margin-left:10px}
+#cost-detail details>div{padding:9px 0}
+#cost-detail a{color:var(--purple);font-weight:700}
+@media(max-width:960px){#cost-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){#cost-cards{gap:7px}#cost-cards button{padding:11px}.cost-controls{gap:6px}.cost-controls select{max-width:100%;padding-inline:6px}.cost-key small{width:100%}.cost-plot span{height:115px;line-height:200px}}

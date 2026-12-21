@@ -464,5 +464,26 @@ test('Monthly billing validates the outlet directory, preserves history and dedu
     assert.equal(billing.save({...payload,rows:[{...row,code:'002'}]}).saved,0);
     assert.equal(billing.save({...payload,month:'2026-12',rows:[{...row,code:'002'}]}).saved,1);
     assert.equal(billing.list('002').length,1);
+    const october=billing.monthly().find(m=>m.month==='2026-10')!;
+    assert.equal(october.unmatched,2);
+    assert.equal(october.total,41000);
+    assert.equal(october.telecom,31000);
+    assert.equal(october.isp,10000);
+    assert.equal(billing.detail('2026-10').filter(d=>!d.code).length,2);
+    const isp={month:'2027-01',vendor:'isp',reference:'Invoice 1',rows:[{number:'',amount:555}]};
+    billing.save(isp);
+    billing.save(isp);
+    assert.equal(billing.monthly()[0].total,55500);
+    assert.equal(billing.monthly()[0].telecom,null);
+    assert.equal(billing.save({...isp,rows:[{...row,code:'002'}]}).saved,1);
+    billing.save(isp);
+    assert.equal(billing.monthly()[0].total,10000);
+    assert.equal(billing.monthly()[0].unmatched,0);
+    const pending={month:'2027-02',vendor:'xl',rows:[{...row,code:''}]};
+    billing.save(pending);
+    assert.equal(billing.monthly()[0].unmatched,1);
+    billing.save({...pending,rows:[{...row,code:'002'}]});
+    assert.equal(billing.monthly()[0].unmatched,0);
+    assert.equal(billing.monthly()[0].total,10000);
   } finally {db.close()}
 });

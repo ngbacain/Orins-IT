@@ -55,6 +55,21 @@
         <section aria-labelledby="ops-title">
           <div class="section-heading" data-reveal><h2 id="ops-title">Ops. &amp; Maintenance</h2></div>
           <div id="sources" class="sources" aria-busy="true" data-reveal></div>
+          <section class="panel costs" aria-labelledby="cost-title" data-reveal>
+            <header class="trend-header">
+              <div><h2 id="cost-title">Monthly billing</h2><p id="cost-caption">Loading billing history…</p></div>
+              <div class="cost-controls">
+                <select id="cost-month" aria-label="Billing month"></select>
+                <select id="cost-range" aria-label="Chart range">
+                  <option value="12">12 months</option><option value="24">2 years</option>
+                  <option value="36">3 years</option><option value="48">4 years</option><option value="60">5 years</option>
+                </select>
+              </div>
+            </header>
+            <div id="cost-cards"></div>
+            <div id="cost-chart"></div>
+            <div id="cost-detail" hidden></div>
+          </section>
           <section class="trends" aria-labelledby="trend-title" data-reveal>
             <div class="trend-header">
               <div><h2 id="trend-title">Operational trends</h2><p>Recorded daily · WIB</p></div>

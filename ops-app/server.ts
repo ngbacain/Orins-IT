@@ -408,6 +408,12 @@ export const server = createServer(async (req, res) => {
             ? { ...change, fields: { ...change.fields, pos: formatPostalCode(change.fields.pos) } }
             : change) });
       }
+      if (path === '/api/billing-summary') {
+        const month=searchParams.get('month');
+        if(month===null)return json(res,200,{months:billing.monthly()});
+        if(!/^20\d{2}-(0[1-9]|1[012])$/.test(month))return json(res,400,{ok:false});
+        return json(res,200,{lines:billing.detail(month)});
+      }
       if (path === '/api/billing' || path === '/api/billing-directory') {
         if (!records.ready()) return json(res,503,{ok:false});
         return json(res,200,path==='/api/billing'?{bills:billing.list()}:{numbers:billing.directory()});

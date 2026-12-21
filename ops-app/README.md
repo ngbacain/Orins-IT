@@ -39,6 +39,12 @@ Unduh PDF atau rekap Excel dari Billing Generator untuk menyimpan rincian ke SQL
 
 Ekspor ulang memperbarui nomor dan provider yang sama untuk bulan itu. Baris yang tidak ada di ekspor baru tetap tersimpan. Pemindahan nomor tidak memindahkan tagihan sebelumnya. CSV dan Excel memuat satu baris per outlet dan bulan sesuai filter, ditambah sheet Bill details di Excel. Tagihan yang dibuat sebelum fitur ini perlu diekspor ulang.
 
+### Monthly billing di Summary Board
+
+Grafik memperlihatkan 12 sampai 60 bulan kalender sampai bulan pilihan. Bulan dengan data paling baru dipilih saat membuka portal. Riwayat di SQLite tidak dipangkas setelah lima tahun. Perubahan dihitung terhadap bulan kalender sebelumnya. Bulan tanpa catatan berbeda dari tagihan nol.
+
+Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum cocok. Buka kartu Unmatched untuk melihat nomor, invoice tanpa nomor, dan alasan. Setelah memperbaiki master, muat ulang berkas di Billing Generator lalu ekspor ulang periode yang sama. Untuk ISP gunakan referensi invoice yang sama. Data yang belum cocok tidak masuk ke tagihan Outlet 360°. Tagihan yang sudah terhubung tidak dipindahkan otomatis ke outlet lain. Baris yang dilewati oleh versi lama hanya dapat dipulihkan lewat ekspor ulang berkas sumber.
+
 ### IP di Inventory & Documentation
 
 Saat autostart collector lokal aktif, portal membaca alamat WAN router dan mencocokkan tabel bridge switch dengan lease DHCP router setiap dua menit. Alamat LAN dari lease hanya dipakai untuk port khusus dengan satu MAC, satu lease aktif, dan identitas yang sesuai. Jika tidak ada kecocokan, portal memakai inventaris. File lokal tetap bisa digunakan dengan collector terpisah.

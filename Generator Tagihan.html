@@ -702,21 +702,21 @@ function outletOptions(b){
 function syncPayload(b,c){
   if(b.vendor==='domain')return null;
   const month=(b.form.end||b.form.start||'').slice(0,7);
-  if(b.vendor==='isp'&&!b.form.line){
-    return confirm('No outlet number selected. Export this ISP bill without adding it to Outlet 360°?')?null:false;
-  }
+  const reference=b.vendor==='isp'?[b.name,b.invoice?.info?.no||b.invoice?.file||b.faktur?.file||b.form.label].join(' · '):'';
+  if(b.vendor==='isp'&&!b.form.line&&!confirm('No outlet number selected. Include this ISP invoice in Summary Board as unmatched?'))return false;
   const items=b.vendor==='isp'?[{key:normKey(b.form.line),total:formTotal(b)}]:c.rows;
   if(!month||!items.length)return confirm('Missing billing period or line items. Export without updating Outlet 360°?')?null:false;
   const rows=[],skipped=[];
   for(const item of items){
     const o=outletNumbers.get(item.key);
     if(!o||o.ambiguous||(b.vendor==='isp'?!o.internet:/^(xl|telkomsel)$/i.test(o.provider.trim())&&o.provider.trim().toLowerCase()!==b.vendor)){
-      skipped.push(item.key);continue;
+      if(item.key)skipped.push(item.key);
+      rows.push({number:o?.number||item.key,code:o?.code||'',amount:item.total});continue;
     }
     rows.push({number:o.number,code:o.code,amount:item.total});
   }
-  if(skipped.length&&!confirm('Outlet 360° · '+month+'\n'+skipped.length+' rows excluded (missing, ambiguous or provider mismatch)\n'+skipped.join(', ')+'\nContinue with '+rows.length+' matched rows?'))return false;
-  return rows.length?{vendor:b.vendor,month,rows}:null;
+  if(skipped.length&&!confirm('Outlet 360° · '+month+'\n'+skipped.length+' unmatched rows will appear only in Summary Board.\n'+skipped.join(', ')+'\nContinue?'))return false;
+  return {vendor:b.vendor,month,rows,reference};
 }
 async function publishBills(b,payload){
   if(!payload)return;
@@ -725,7 +725,7 @@ async function publishBills(b,payload){
     const r=await fetch('/api/billing',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(10000)});
     const result=await r.json();
     if(!r.ok||!result.ok)throw Error();
-    status.textContent='Outlet 360° · '+payload.month+' · '+result.saved+' numbers synced';
+    status.textContent='Outlet 360° · '+payload.month+' · '+result.saved+' numbers synced · '+result.unmatched.length+' unmatched in Summary Board';
     if(result.rejected.length)alert('Outlet assignment changed or conflicted. Not saved: '+result.rejected.join(', '));
     window.opsChanged?.('billing');
   }catch{
