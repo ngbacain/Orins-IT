@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync, mkdirSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join, resolve, extname } from 'node:path';
+import { dirname, join, resolve, extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
@@ -78,18 +78,22 @@ function importDirectoryPackage(){
   nextDirectoryCheck=Date.now()+5000;
   let signature='';
   try{
-    const portable=join(dataDirectory,'directory-transfer.enc');
-    const legacy=join(dataDirectory,'directory-pack.enc');
-    const transfer=statSync(portable,{throwIfNoEntry:false});
-    const path=transfer?portable:legacy;
-    const pack=transfer||statSync(legacy,{throwIfNoEntry:false});
-    if(!pack)return;
-    const key=transfer?statSync(join(dataDirectory,'directory-transfer.key'),{throwIfNoEntry:false}):null;
-    if(transfer&&!key){directoryImportStatus='transfer-key-missing';return}
+    // The Windows installer and operators stage files in the app's data folder.
+    // OPS_DB may point to a separate drive, but still controls the encryption key.
+    const folders=[...new Set([dataDirectory,join(app,'data')])];
+    const locate=(name:string)=>folders.map(folder=>join(folder,name))
+      .find(path=>statSync(path,{throwIfNoEntry:false})?.isFile());
+    const portable=locate('directory-transfer.enc');
+    const path=portable||locate('directory-pack.enc');
+    if(!path){directoryImportStatus='package-missing';return}
+    const pack=statSync(path);
+    const transferStore=join(dirname(path),'directory-transfer');
+    const key=portable?statSync(transferStore+'.key',{throwIfNoEntry:false}):null;
+    if(portable&&!key){directoryImportStatus='transfer-key-missing';return}
     signature=[path,pack.mtimeMs,pack.size,key?.mtimeMs,key?.size].join(':');
     if(signature===lastDirectoryPackage)return;
     if(pack.size>16_000_000||key&&key.size!==32)throw Error('Invalid transfer files');
-    const source=transfer?new Records(db,join(dataDirectory,'directory-transfer')):records;
+    const source=portable?new Records(db,transferStore):records;
     const count=registry.importPackage(readFileSync(path,'utf8'),source);
     lastDirectoryPackage=signature;
     directoryImportStatus='imported';

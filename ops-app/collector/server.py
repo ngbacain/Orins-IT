@@ -756,16 +756,42 @@ class SwitchCollector:
 
     def __init__(self):
         self.r, self.prev, self.base, self.data, self.error = Router(SW), {}, {}, None, None
+        self.primary_host = SW["host"]
         self.last_ld, self.flap_log = {}, {}   # port -> link-downs terakhir, port -> waktu flap
 
     def run(self):
         while True:
             try:
-                self.data, self.error = self.collect(), None
+                self.data, self.error = self.collect_with_fallback(), None
             except Exception as exc:  # noqa: BLE001
                 self.r.close()
                 self.error = str(exc) if isinstance(exc, SwitchReadError) else f"{type(exc).__name__}: {exc}"
             time.sleep(CFG["poll"])
+
+    def collect_with_fallback(self):
+        try:
+            return self.collect()
+        except SwitchReadError:
+            # The Orins CRS326 has static VLAN IT management and DHCP on VLAN Server.
+            # Only use the documented server address when the router confirms it.
+            peer = next((item for item in (collector.snapshot or {}).get("infra", [])
+                         if item["key"] == "SWITCH" and item["status"] == "up"
+                         and item["host"] == "10.10.1.2"), None)
+            if self.primary_host != "10.10.60.2" or not peer:
+                raise
+            current = self.r.cfg["host"]
+            alternate = peer["host"] if current == self.primary_host else self.primary_host
+            self.r.close()
+            candidate = Router({**self.r.cfg, "host": alternate})
+            try:
+                identity = candidate.get("/system/identity") or {}
+                if identity.get("name") != "OrinsCorp-CoreSwitch":
+                    raise SwitchReadError("The alternate address did not identify as OrinsCorp-CoreSwitch.")
+            except Exception as exc:
+                candidate.close()
+                raise SwitchReadError(f"REST unavailable on VLAN IT and VLAN Server: {type(exc).__name__}") from exc
+            self.r = candidate
+            return self.collect()
 
     def optional(self, path, default):
         try:
@@ -837,7 +863,7 @@ class SwitchCollector:
                   if not truthy(r.get("local")) and not truthy(r.get("invalid")) and r.get("on-interface") in eth]
         addresses = self.optional("/ip/address?.proplist=address,interface,invalid,disabled", []) or []
         ips = [r["address"].split("/")[0] for r in addresses if r.get("address") and not truthy(r.get("disabled")) and not truthy(r.get("invalid"))]
-        return {"bridge": bridge, "ips": ips, "observed": now, "identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
+        return {"bridge": bridge, "ips": ips, "management_ip": self.r.cfg["host"], "observed": now, "identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
                 "uptime": res.get("uptime"), "cpu": num(res.get("cpu-load")), "mem_total": num(res.get("total-memory")),
                 "mem_free": num(res.get("free-memory")), "temperature": temp, "ports": ports,
                 "speed_source": "monitor" if link else "config", "speed_note": note}
