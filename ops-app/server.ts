@@ -72,7 +72,7 @@ const model = stripTypeScriptTypes(readFileSync(join(app, 'model.ts'), 'utf8'));
 const directory = phoneDirectory(root).catch(() => null);
 const assetsUrl = process.env.OPS_ASSETS_URL;
 const assetsToken = process.env.OPS_ASSETS_TOKEN ?? '';
-const monitorUrl = managed ? managedCollectorUrl(process.env.OPS_MONITOR_URL) : process.env.OPS_MONITOR_URL;
+const monitorUrl = import.meta.main ? managedCollectorUrl(process.env.OPS_MONITOR_URL) : process.env.OPS_MONITOR_URL;
 const topology = localTopology(monitorUrl);
 const topologyLeaseDiscovery:LeaseDiscovery={state:'waiting',matched:0};
 const collectorStartup:CollectorStartup={state:'idle'};
@@ -407,6 +407,7 @@ async function opsSend(path, data) {
   } catch {}
 }
 window.opsEvent = async kind => {
+  if(document.documentElement.dataset.guest==="true")return;
   let id;
   if (typeof crypto.randomUUID === 'function') id = crypto.randomUUID();
   else {
@@ -435,6 +436,11 @@ const uiAssets = new Map([
   ['/ui/Phosphor.woff2', '@phosphor-icons/web/src/regular/Phosphor.woff2'],
 ]);
 
+const guest:Actor & {guest:true}={id:0,username:'guest',name:'Sign in',role:'guest',admin:false,guest:true,
+  permissions:{outlet:'view',telekomunikasi:'view'}};
+const publicPaths=new Set(['/', '/client.js','/animation.js','/model.js','/bridge.js','/module-language.js','/module-theme.css',
+  '/static/favicon.png','/modul/outlet/','/modul/outlet/logo.png','/modul/outlet/assets/logo.png','/modul/telekomunikasi/',
+  '/api/outlet-records','/api/outlet-assets','/api/outlet-master']);
 const host = portalHost(process.env.OPS_HOST);
 export const server = createServer(async (req, res) => {
   if (host === deploymentHost && !deploymentClientAllowed(req.socket.remoteAddress)) {
@@ -478,7 +484,9 @@ export const server = createServer(async (req, res) => {
     if(req.method==='GET'&&path==='/favicon.ico')return respond(res,200,favicon,'image/x-icon');
     if(req.method==='GET'&&path==='/style.css')return respond(res,200,css,staticTypes['.css']);
     if(req.method==='GET'&&path==='/brand.png')return respond(res,200,await readFile(join(app,'infrastructure','logo.png')),'image/png');
-    const token=access.token(req.headers.cookie,secureCookie),user=access.session(token);
+    const token=access.token(req.headers.cookie,secureCookie),session=access.session(token);
+    if(req.method==='GET'&&path==='/api/portal-session')return json(res,200,{user:session||guest});
+    const user=session||(req.method==='GET'&&(publicPaths.has(path)||uiAssets.has(path))?guest:null);
     if(!user){
       if(path.startsWith('/api/'))return json(res,401,{ok:false,error:'Sign in required.'});
       res.writeHead(303,{'Location':'/login','Cache-Control':'no-store'});res.end();return;
@@ -527,7 +535,14 @@ export const server = createServer(async (req, res) => {
           }
           return json(res, 200, { ...data, topology, topologyLeaseDiscovery });
         } catch {
-          return json(res, 503, { error: 'The infrastructure collector did not respond.', topology, topologyLeaseDiscovery });
+          const startupErrors:Partial<Record<CollectorStartup['state'],string>>={
+            'missing-router-config':'Router settings are incomplete. Check the collector configuration.',
+            'python-unavailable':'Python 3 is unavailable. Check OPS_PYTHON on the portal server.',
+            'missing-script':'The Python collector script is missing.',
+            'starting':'Starting the infrastructure collector…',
+            'port-in-use':'The local collector port is occupied but did not return monitoring data.',
+          };
+          return json(res, 503, { error: startupErrors[collectorStartup.state] || 'The infrastructure collector did not respond.', topology, topologyLeaseDiscovery });
         }
       }
       if (path === '/api/assets') {
@@ -587,7 +602,7 @@ export const server = createServer(async (req, res) => {
       const id = /^\/modul\/([a-z]+)\/$/.exec(path)?.[1];
       if (id && Object.hasOwn(files, id)) {
         const page=(await legacyPage(root,id,records.ready())).replace(`data-module="${id}"`,
-          `data-module="${id}" data-can-edit="${allowed(user,id,'edit')}" data-billing-access="${allowed(user,'tagihan')}"`);
+          `data-module="${id}" data-can-edit="${allowed(user,id,'edit')}" data-billing-access="${allowed(user,'tagihan')}" data-guest="${user===guest}"`);
         return respond(res,200,page,htmlType);
       }
       const file = /^\/static\/([a-z]+\.(?:css|js|png|json))$/.exec(path)?.[1];

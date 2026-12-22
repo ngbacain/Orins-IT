@@ -482,6 +482,7 @@ function detail(k,sequence,opener){try{
   else if(!outletSequence.includes(k))outletSequence=[k];
   _detail(k);
 }catch(e){toast("Error: "+e.message);console.error(e)}}
+const canEditOutlet=document.documentElement.dataset.canEdit!=="false";
 const billingAccess=document.documentElement.dataset.billingAccess!=="false";
 const viewLabels=["Overview","Assets","Numbers",...(billingAccess?["Bills"]:[]),...(document.documentElement.dataset.canEdit!=="false"?["POS"]:[])];
 function adjacentOutlet(step,focusControl=false){
@@ -670,7 +671,7 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}</div>
   <div class="oviews">${viewLabels.map((key,i)=>`<button data-view="${key}" aria-pressed="${i===0}">${key}</button>`).join("")}</div>
   <section data-page="Overview"><div id="snapshot" data-live>Loading overview…</div>
-  <div class="note" style="margin:12px 0 0">Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
+  <div class="note" style="margin:12px 0 0" ${canEditOutlet?"":"hidden"}>Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
   <dl class="kv">${row("Opening date",o.open?`${fmtD(o.open)} (${rel(days(o.open))})`:(o.status==="Upcoming"?"Not set":""))}${row("Location",o.geo?`<a href="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}" target="_blank" rel="noopener">${esc(o.geo)} ↗</a>`:"")}${row("Address",esc([o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos].filter(Boolean).join(", ")))}${row("Phone",o.telp?`<a href="https://wa.me/${o.telp.replace(/^0/,"62")}" target="_blank" rel="noopener">${esc(o.telp)}</a>`:"")}${row("Email",esc(o.email))}${row("Company (CV)",esc(o.cv))}
   ${row("Weekday",o.jam?jamTxt(o.jam.wd):"")}${row("Weekend",o.jam?jamTxt(o.jam.we):"")}${row("SA (Area Supervisor)",esc(o.sa)||NA)}${row("SO (Outlet Supervisor)",o.spv.map(x=>`${esc(x.name)}${x.hp?" · "+wa(x.hp):""}`).join("<br>")||NA)}</dl>
   ${o.geo?`<iframe class="map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}&z=16&output=embed"></iframe>`:""}
@@ -687,7 +688,7 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   outletTabs(o,page);
   $$("#box .cp[data-c]").forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));
 
-  $$("#seg button").forEach(b=>b.onclick=async()=>{if(b.dataset.s===status)return;
+  $$("#seg button").forEach(b=>b.onclick=async()=>{if(!canEditOutlet||b.dataset.s===status)return;
     if(b.dataset.s==="Upcoming"&&pd(o.open)&&pd(o.open)<=todayISO())return toast("Set a future opening date in Edit to schedule this outlet.");
     b.disabled=true;outletBox.dataset.statusBusy="true";
     try{
@@ -773,7 +774,7 @@ function readContacts(){
 function postalField(id,value=""){
   return `<label>Postal code (5 digits)<input id="${id}" value="${esc(value)}" type="text" inputmode="numeric" autocomplete="postal-code" pattern="[0-9]{5}"></label>`;
 }
-function edit(o){const j=o.jam||{wd:["",""],we:["",""]},t=(id,v,l,w,ph)=>`<label class="${w||""}">${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||""}"></label>`;
+function edit(o){if(!canEditOutlet)return;const j=o.jam||{wd:["",""],we:["",""]},t=(id,v,l,w,ph)=>`<label class="${w||""}">${l}<input id="${id}" value="${esc(v)}" placeholder="${ph||""}"></label>`;
   modal(`<h2 style="color:var(--v);margin-bottom:14px">Edit ${esc(o.name)}</h2><div class="f">
   ${t("e_name",o.name.replace(/^MPO-\d+\s*/,""),"Outlet name (code MPO-"+o.kode+" is fixed)","w")}
   <label>Status<select id="e_status">${["Aktif","Non Aktif","Upcoming"].map(x=>`<option value="${x}" ${x===operating(o)?"selected":""}>${stl[x]}</option>`).join("")}</select></label><label>Opening date<input id="e_open" type="date" value="${esc(pd(o.open))}"></label>
@@ -802,10 +803,11 @@ function edit(o){const j=o.jam||{wd:["",""],we:["",""]},t=(id,v,l,w,ph)=>`<label
     const button=event.currentTarget;button.disabled=true;
     if(await save(o,f)){if(button.isConnected)detail(o.kode)}else button.disabled=false}}
 async function post(body,okMsg){
+  if(!canEditOutlet)return false;
   try{const r=await fetch(apiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(body)}).then(r=>r.json());
     if(r.ok){setTimeout(sync,250);window.opsChanged?.("outlets")}toast(r.ok?okMsg:"Failed: "+(r.error||"unknown error"));return !!r.ok}
   catch(e){toast("Could not reach the outlet database.");return false}}
-function addOutlet(){const nx=String(Math.max(0,...DATA.map(o=>+o.kode))+1).padStart(3,"0"),
+function addOutlet(){if(!canEditOutlet)return;const nx=String(Math.max(0,...DATA.map(o=>+o.kode))+1).padStart(3,"0"),
   t=(id,l,v,w,ph)=>`<label class="${w||""}">${l}<input id="${id}" value="${esc(v||"")}" placeholder="${ph||""}"></label>`;
   modal(`<h2 style="color:var(--v);margin-bottom:14px">Add outlet</h2><div class="f">
   ${t("n_kode","Outlet code (number)",nx)}${t("n_name","Outlet name","","","e.g. Andara")}

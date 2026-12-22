@@ -469,7 +469,7 @@ const hasCell = (r, re) => r.some(c => re.test(c));
 const colOf = (hdr, re) => hdr.findIndex(c => re.test(cellStr(c)));
 
 function parseXL(sheet, hi) {
-  const rows = sheet.rows, hdr = rows[hi].map(cellStr);
+  const rows = sheet.rows, hdr = rows[hi].map(v => cellStr(v).replace(/\s+/g,' ').replace(/\s*\(Rp\.?\)$/i,''));
   const ix = {
     cust: colOf(hdr, /^customer id$/i), acc: colOf(hdr, /^account id$/i), msisdn: colOf(hdr, /^msisdn$/i), name: colOf(hdr, /subscriber name/i),
     limit: colOf(hdr, /credit limit/i), ent: colOf(hdr, /entitle/i), status: colOf(hdr, /^status$/i), paid: colOf(hdr, /jumlah pembayaran/i), prev: colOf(hdr, /sisa tagihan lalu/i),
@@ -481,8 +481,19 @@ function parseXL(sheet, hi) {
   for (let i = 0; i < hi; i++) {
     const r = rows[i];
     r.forEach((c, j) => {
-      const k = cellStr(c).toLowerCase();
-      if (labels[k]) { for (let q = j + 1; q < r.length; q++) if (r[q] != null && cellStr(r[q]) !== '') { meta[labels[k]] = r[q]; break; } }
+      const [label, inline] = cellStr(c).split(/\s*:\s*/,2);
+      const k = label.toLowerCase().replace(/\s+/g,' ');
+      const field = Object.hasOwn(labels,k) ? labels[k] : null;
+      if (field) {
+        const money = ['prev','paid','cur','tot'].includes(field);
+        for (const value of [inline,...r.slice(j+1)]) {
+          const text = typeof value==='number' ? value : cellStr(value).replace(/^:\s*/, '');
+          if (text==='' || /^rp\.?$/i.test(text)) continue;
+          if (money && toNum(text)==null) break;
+          meta[field] = money ? toNum(text) : text;
+          break;
+        }
+      }
       else if (j === 0 && cellStr(c) && !/^no$/i.test(cellStr(c))) meta.head.push(cellStr(c));
     });
   }
@@ -491,19 +502,27 @@ function parseXL(sheet, hi) {
     const r = rows[i]; const key = normKey(r[ix.msisdn]);
     if (key.length < 8) continue;
     const cur = toNum(r[ix.cur]); if (cur == null) { skipped++; continue; }
-    data.push({ key, cust: r[ix.cust], acc: r[ix.acc], msisdnRaw: r[ix.msisdn], name: r[ix.name], limit: toNum(r[ix.limit]) || 0, ent: ix.ent >= 0 ? r[ix.ent] : '0', status: r[ix.status], paid: toNum(r[ix.paid]) || 0, prev: toNum(r[ix.prev]) || 0, total: cur, all: toNum(r[ix.tot]) || 0 });
+    data.push({ key, cust: r[ix.cust], acc: r[ix.acc], msisdnRaw: r[ix.msisdn], name: r[ix.name], limit: toNum(r[ix.limit]) || 0, ent: ix.ent >= 0 ? r[ix.ent] : '0', status: r[ix.status], paid: toNum(r[ix.paid]) || 0, prev: toNum(r[ix.prev]) || 0, total: cur, all: toNum(r[ix.tot]) });
+  }
+  if (data.length && !skipped) {
+    for (const [field,column] of [['prev','prev'],['paid','paid'],['cur','total'],['tot','all']]) {
+      if (toNum(meta[field])==null && data.every(row=>row[column]!=null))
+        meta[field]=data.reduce((sum,row)=>sum+row[column],0);
+    }
   }
   const dates = allDates(meta.periode);
   return { kind: 'xl', rows: data, skipped, hdrs: hdr, meta, start: dates[0], end: dates[1] || dates[0], due: parseDateText(meta.due) };
 }
 function toNum(v) {
   if (typeof v === 'number') return isFinite(v) ? v : null;
-  let s = String(v ?? '').replace(/rp/ig, '').replace(/\s/g, '').replace(/,-$/, '').replace(/-$/, '');
+  let s = String(v ?? '').replace(/rp\.?/ig, '').replace(/\s/g, '').replace(/,-$/, '').replace(/-$/, '');
   if (!/\d/.test(s)) return null;
+  const negative = /^-/.test(s) || /^\(.*\)$/.test(s);
+  s = s.replace(/^[-(]|\)$/g,'');
   if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');
   else if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) s = s.replace(/\./g, '').replace(',', '.');
   else if (/^\d+,\d{1,2}$/.test(s)) s = s.replace(',', '.');
-  const n = parseFloat(s); return isFinite(n) ? n : null;
+  const n = parseFloat(s); return isFinite(n) ? (negative ? -n : n) : null;
 }
 function parseTsel(sheet, hi) {
   const rows = sheet.rows, hdr = rows[hi].map(cellStr);
@@ -721,7 +740,7 @@ async function ingestSheet(f, notes) {
   const sheets = await readSheets(f);
   let recognized=false;
   for (const sh of sheets) {
-    const xl=findHeader(sh.rows,r=>hasCell(r,/^msisdn$/i)&&hasCell(r,/tagihan bulan ini/i));
+    const xl=findHeader(sh.rows,r=>hasCell(r,/^msisdn$/i)&&hasCell(r,/tagihan\s+bulan\s+ini/i));
     const tel=findHeader(sh.rows,r=>hasCell(r,/^msisdn$/i)&&hasCell(r,/sub\s*total/i));
     if(xl<0&&tel<0)continue;
     recognized=true;
@@ -1369,7 +1388,7 @@ async function drawLampiranXL(doc, F, FB, b) {
   const rel = [8, 13.5, 14.5, 16.5, 60, 17, 8.4, 8.4, 20, 24, 20, 18], sc = (W - 2 * mx) / rel.reduce((a, z) => a + z, 0), cw = rel.map(v => v * sc), hx = [mx]; cw.forEach((w, i) => hx.push(hx[i] + w));
   const fs = 5, rh = 6.8, blk = [0, 0, 0], grey = [221, 221, 221], yel = [255, 255, 0], blue = [137, 207, 240];
   const f2 = v => v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const acc = v => v < 0 ? `(${f2(-v)})` : Math.abs(v) < 0.005 ? '(-)' : f2(v);
+  const acc = v => v < 0 ? `(${f2(-v)})` : f2(v);
   const fit = (s, font, size, w) => { s = winAnsi(s); while (s.length > 3 && font.widthOfTextAtSize(s, size) > w) s = s.slice(0, -2); return s; };
   const logo = await embedImg(doc, LOGO_XL);
   const nRows = d.rows.length; let i = 0, pg = 0;
@@ -1388,7 +1407,7 @@ async function drawLampiranXL(doc, F, FB, b) {
       addrLines.forEach((t, j) => txt(t, rx - 2, rowY(11) + j * rh, F, fs, 'r'));
       [[16, 'Sisa Tagihan Lalu', m.prev], [17, 'Pembayaran diterima', m.paid], [18, 'Jumlah Tagihan Bulan Ini', m.cur], [19, 'Jumlah Tagihan', m.tot]].forEach(([r, l, v]) => {
         txt(l, L, rowY(r)); if (r === 18) page.drawRectangle({ x: kx, y: T(rowY(r) + 2), width: rx - kx, height: rh, color: PDFLib.rgb(137 / 255, 207 / 255, 240 / 255) });
-        txt('Rp', kx + 2, rowY(r)); txt(f2(toNum(v) || 0), rx - 2, rowY(r), F, fs, 'r');
+        txt('Rp', kx + 2, rowY(r)); txt(toNum(v)==null ? '-' : f2(toNum(v)), rx - 2, rowY(r), F, fs, 'r');
       });
       y = rowY(23) - 4;
     } else y = 30;
@@ -1398,7 +1417,7 @@ async function drawLampiranXL(doc, F, FB, b) {
     const cap = Math.floor((H - y - rh - 28) / rh); const slice = d.rows.slice(i, i + cap), y0 = y + rh;
     slice.forEach((r, q) => {
       const yy = y0 + q * rh; page.drawRectangle({ x: hx[10], y: T(yy + rh), width: cw[10], height: rh, color: PDFLib.rgb(1, 1, 0) });
-      const vals = [String(i + q + 1), r.cust, r.acc, r.msisdnRaw, r.name, r.limit, r.ent, r.status, r.paid, r.prev, r.total, r.all || (r.prev + r.total)];
+      const vals = [String(i + q + 1), r.cust, r.acc, r.msisdnRaw, r.name, r.limit, r.ent, r.status, r.paid, r.prev, r.total, r.all ?? (r.prev + r.total)];
       vals.forEach((v, j) => {
         const money = [5, 8, 9, 10, 11].includes(j);
         if (money) { txt('Rp', hx[j] + 1.5, yy + 5); txt(acc(toNum(v) || 0), hx[j + 1] - 1.5, yy + 5, F, fs, 'r'); }

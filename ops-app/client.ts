@@ -4,13 +4,18 @@ import type { AttentionHistory, AttentionItem, EventId, ITMember, ITOrganization
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const nav = select('nav');
-const sessionResponse=await fetch('/api/session',{cache:'no-store'});
+const sessionResponse=await fetch('/api/portal-session',{cache:'no-store'});
 if(sessionResponse.status===401)location.replace('/login');
 if(!sessionResponse.ok)throw Error('Portal session unavailable');
 const {user}=await sessionResponse.json();
 const canView=(module:string)=>user.admin||Boolean(user.permissions[module]);
 const canEdit=(module:string)=>user.admin||user.permissions[module]==='edit';
-const modules=allModules.filter(module=>canView(module.id));
+const modules=allModules.filter(module=>user.guest||canView(module.id));
+if(user.guest){
+  select('account-name').closest('a')!.href='/login';
+  document.querySelectorAll<HTMLElement>('.attention,.insights,.organization,#sources,#updated,.module-heading').forEach(el=>el.hidden=true);
+  document.querySelector('.intro-copy p')!.textContent='Open Number Request or browse Outlets. Sign in for more access.';
+}
 select('account-name').textContent=user.name;
 select('organization-add').hidden=!user.admin;
 select('cost-title').closest<HTMLElement>('.costs')!.hidden=!canView('tagihan');
@@ -40,7 +45,7 @@ nav.innerHTML = `<a href="#/" data-route="">${icon('grid')}<span>Summary Board</
   modules.map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('')+
   (user.admin?'<p><span>Administration</span></p><a href="/access#admin">'+icon('grid')+'<span>Administrator Dashboard</span></a><a href="/access#audit">'+icon('receipt')+'<span>Audit Trail</span></a>':'');
 select('modules').innerHTML = modules.map(module =>
-  `<a class="module" href="#/${module.id}">${icon(module.icon)}<span><strong>${module.name}</strong><small>${module.desc}</small></span>${arrow}</a>`).join('');
+  `<a class="module" href="#/${module.id}">${icon(module.icon)}<span><strong>${module.name}</strong><small>${canView(module.id)?module.desc:'Sign in required'}</small></span>${arrow}</a>`).join('');
 
 let organization: ITOrganization | undefined;
 const organizationTree = select('organization-tree');
@@ -173,9 +178,11 @@ function route() {
   select('board').hidden = !!module;
   setBoardAnimation(!module);
   select('workspace').hidden = !module;
-  select('refresh').hidden = !!module;
+  select('refresh').hidden = !!module || user.guest;
   const standalone = select<HTMLAnchorElement>('standalone');
-  standalone.hidden = !module;
+  const locked=!!module&&!canView(module.id);
+  standalone.hidden = !module||locked;
+  select('login-required').hidden=!locked;
   nav.querySelectorAll<HTMLAnchorElement>('a').forEach(link => {
     if (link.dataset.route === (module?.id || '')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
@@ -183,6 +190,7 @@ function route() {
   setMenuOpen(false);
   for (const [key, frame] of frames) frame.hidden = key !== module?.id;
   animateModule();
+  if(locked)return;
   if (module) {
     const url = `/modul/${module.id}/${query ? '?' + new URLSearchParams(query).toString() : ''}`;
     standalone.href = url;
@@ -817,6 +825,7 @@ let refreshing = false;
 let refreshQueued = false;
 const refreshButton = select<HTMLButtonElement>('refresh');
 async function refresh() {
+  if(user.guest)return;
   if (refreshing) { refreshQueued = true; return; }
   refreshing = true;
   if(canView('tagihan'))void loadCosts();
@@ -864,6 +873,7 @@ refreshButton.addEventListener('click', () => {
 });
 const recordsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orins-it:records') : undefined;
 recordsChannel?.addEventListener('message', event => {
+  if(user.guest)return;
   if (event.data === 'attention' && historyPanel.open) void loadHistory(true);
   if (!document.hidden && !select('board').hidden) void refresh();
 });

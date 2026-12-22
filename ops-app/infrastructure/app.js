@@ -441,9 +441,9 @@ function infraAlerts(p){
 const SM = {};
 const sm = (k, v, a = 1) => { if (v == null) return v; SM[k] = SM[k] == null ? v : SM[k] + (v - SM[k]) * a; return SM[k]; };
 function smoothData(d){
-  KEYS.forEach(k => { const x = d.isp[k]; x.dl = sm("dl" + k, x.dl); x.ul = sm("ul" + k, x.ul); });
+  KEYS.forEach(k => { const x = d.isp[k]; if(!x)return; x.dl = sm("dl" + k, x.dl); x.ul = sm("ul" + k, x.ul); });
   d.vlans.forEach(v => ["dl", "ul"].forEach(n => ["hyp", "ind"].forEach(i => { v[n][i] = sm(`v${v.key}${n}${i}`, v[n][i]); })));
-  d.system.cpu = sm("cpu", d.system.cpu);
+  if(d.system.cpu!=null)d.system.cpu = sm("cpu", d.system.cpu);
 }
 
 /* ---------- Synology NAS (SNMP) ---------- */
@@ -679,7 +679,15 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && NOTIF.open
 /* ---------- render utama ---------- */
 let built = false;
 function render(p){
-  const d = p.data, age = d ? p.server_time - d.ts : null;
+  const d = p.data, age = d ? Math.max(0,(p.server_time ?? Date.now()/1000) - d.ts) : null;
+  if(d){
+    d.alerts ??= [];
+    d.vlans ??= [];
+    d.system ??= {};
+    d.isp ??= {};
+    p.history ??= [];
+    p.events ??= [];
+  }
   const stale = !!p.error || age > (p.poll || 5) * 4;
   const connOk = d && !stale;
   $("#connDot").className = "dot " + (connOk ? "ok" : "crit");
@@ -695,6 +703,7 @@ function render(p){
   try { infraAlerts(p).forEach(a => alerts.push(a)); } catch (e) { console.error(e); }
   try { nasAlerts(p).forEach(a => alerts.push(a)); } catch (e) { console.error(e); }
   try { extraAlerts(p).forEach(a => alerts.push(a)); } catch (e) { console.error(e); }
+  if(d && KEYS.some(key=>!d.isp[key])) alerts.push({level:"warn",text:"Incomplete ISP data."});
   if (d && !alerts.length) alerts.push({level: "ok", text: "All internet links are up and there are no warnings."});
   try { notifPanel(alerts); } catch (e) { console.error(e); }
   const fails = [];
@@ -716,7 +725,7 @@ function render(p){
     return;
   }
 
-  smoothData(d);
+  run("smoothing", () => smoothData(d));
   lastD = d; lastP = p;
   const first = !built;
   if (first){
@@ -732,8 +741,8 @@ function render(p){
 
   const h = p.history;
   if (h.length > 1) $("#chartSpan").textContent = nf0.format((h[h.length - 1][0] - h[0][0]) / 60) + " min window";
-  updChart($("#chHyp"), h, 1, 2, d.isp.hypernet.state);
-  updChart($("#chInd"), h, 3, 4, d.isp.indibiz.state);
+  if(d.isp.hypernet)run("Hypernet",()=>updChart($("#chHyp"), h, 1, 2, d.isp.hypernet.state));
+  if(d.isp.indibiz)run("IndiBiz",()=>updChart($("#chInd"), h, 3, 4, d.isp.indibiz.state));
 
   [["vlan", () => updVlan(d)], ["router", () => updSys(d)], ["vpn", () => vpnPanel(d)], ["security", () => secPanel(d)], ["log", () => logPanel(d)], ["topoM", () => topoMobile(d, p)], ["summary", () => kpis(d, p.wifi)]].forEach(([n, f]) => run(n, f));
   showFailures();
@@ -749,7 +758,12 @@ async function tick(){
   polling = true;
   try {
     const r = await fetch("/api/data", {cache: "no-store", signal: AbortSignal.timeout(12000)});
-    render(await r.json());
+    const payload = await r.json();
+    try { render(payload); }
+    catch (error) {
+      console.error(error);
+      $("#jsErr").textContent = "Unable to display part of the collector data.";
+    }
   } catch (e) {
     render({error: "The infrastructure API could not be reached."});
     if (lastD && lastP){ try { topoBanner(lastD, {error: "dashboard server unreachable", events: lastP.events}, true, Date.now() / 1000 - lastD.ts); } catch (e2) {} }

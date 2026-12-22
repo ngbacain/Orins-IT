@@ -123,11 +123,23 @@ byId('audit-more').onclick=()=>void loadAudit(false).catch(error=>{status.textCo
 async function route(){
   const page=location.hash.slice(1)||(account.admin?'admin':'password');
   const destination=account.admin&&sections.includes(page)?page:'password';
+  for(const link of byId('account-nav').querySelectorAll('a')){
+    if(link.hash==='#'+destination)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
   sections.forEach(section=>{byId(section).hidden=section!==destination;});
   if(destination==='permissions')await loadRoster();
   if(destination==='admin'){
     const {users,roles}=await api('/api/access');
-    byId('admin-stats').textContent=users.filter(item=>item.active).length+' active accounts · '+roles.length+' roles';
+    const active=users.filter(item=>item.active).length;
+    const stats=[['Active accounts',active],['Inactive accounts',users.length-active],['Roles',roles.length]];
+    byId('admin-stats').replaceChildren(...stats.map(([label,count])=>{
+      const card=document.createElement('div'),value=document.createElement('strong');
+      card.className='panel';
+      value.textContent=count;
+      card.append(label,value);
+      return card;
+    }));
   }
   if(destination==='audit')await loadAudit(true);
 }

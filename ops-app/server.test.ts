@@ -251,6 +251,12 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
   };
   assert.equal((await fetch(base+'/api/assets?action=sheets')).status,401);
   assert.equal((await fetch(base+'/modul/shift/',{redirect:'manual'})).status,303);
+  for(const path of ['/','/modul/telekomunikasi/','/modul/outlet/'])assert.equal((await fetch(base+path)).status,200);
+  const guestPage=await (await fetch(base+'/modul/outlet/')).text();
+  assert.match(guestPage,/data-can-edit="false" data-billing-access="false"/);
+  assert.deepEqual((await (await fetch(base+'/api/portal-session')).json()).user.permissions,{outlet:'view',telekomunikasi:'view'});
+  for(const path of ['/api/summary','/api/data','/api/billing','/api/access'])assert.equal((await fetch(base+path)).status,401);
+  assert.equal((await fetch(base+'/api/outlet-records',{method:'POST',headers:{Origin:base},body:'{}'})).status,401);
   const healthBefore=await(await fetch(base+'/api/health')).json();
   assert.equal(healthBefore.accessReady,false);
   assert.match(await (await fetch(base+'/login')).text(),/Buat Admin Portal\.cmd/);
@@ -412,7 +418,7 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     const window = { addEventListener() {}, dispatchEvent() {} } as { opsEvent?: (kind: string) => Promise<void> };
     let tracked = '';
     runInNewContext(await (await get('/bridge.js')).text(), {
-      window, document: { addEventListener() {} },
+      window, document: { documentElement:{dataset:{}}, addEventListener() {} },
       crypto: { getRandomValues: (bytes: Uint8Array) => crypto.getRandomValues(bytes) },
       fetch: async (_url: string, request: RequestInit) => { tracked = JSON.parse(String(request.body)).id; return { ok: true }; },
     });
@@ -875,4 +881,23 @@ test('Billing sync moves contacts atomically, keeps raw bills and limits removal
     assert.ok(conflict.entries[0].conflict);
     assert.equal(billing.syncPhones({...payload,remove:[],revision:conflict.revision}).ok,false);
   }finally{db.close()}
+});
+
+test('XL attachment reads separate currency cells, multiline headers and explicit zero totals',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../Generator Tagihan.html',import.meta.url),'utf8');
+  const parse=runInNewContext(html.slice(html.indexOf('const cellStr ='),html.indexOf('function parseTsel('))+'\nparseXL',{
+    normKey:(v:string)=>v,allDates:()=>[],parseDateText:()=>null
+  });
+  const bill=parse({rows:[
+    ['Jumlah Tagihan Bulan Ini :',':','Rp.',null,'125.000,50'],
+    ['Pembayaran diterima','Rp',0],
+    ['MSISDN','Sisa Tagihan Lalu','Tagihan\nBulan Ini','Jumlah Tagihan (Rp)'],
+    ['081234567890','(1.200,00)',125000.5,0]
+  ]},2);
+  assert.equal(bill.meta.cur,125000.5);
+  assert.equal(bill.meta.paid,0);
+  assert.equal(bill.meta.prev,-1200);
+  assert.equal(bill.rows[0].all,0);
+  assert.equal(bill.meta.tot,0);
 });
