@@ -104,9 +104,10 @@ test('Laptop agent validates signed reports and updates a single read-only inven
     assert.equal(first.readonly,true);
     assert.equal(first.rows[0].v[0],'QA-PC');
     assert.equal(agents.list(first.rev).unchanged,true);
-    assert.equal(agents.accept(report(now+1,{model:'Updated'}),now+1),200);
+    assert.equal(agents.accept(report(now+1,{model:'Updated',macAddresses:['02-00-00-00-00-01']}),now+1),200);
     assert.equal(agents.list(first.rev).rows[0].row,first.rows[0].row);
     assert.equal(agents.list(first.rev).rows[0].v[2],'Updated');
+    assert.equal(agents.list(first.rev).rows[0].v[10],'02-00-00-00-00-01');
     assert.equal(agents.summary().count,1);
     const replacement=agents.enroll('QA-PC','http://10.10.1.20:3000');
     assert.equal(replacement.id,enrollment.id);
@@ -389,7 +390,7 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal(health.managed, false);
     assert.match(await (await get('/')).text(), /Ops\. &amp; Maintenance/);
     assert.deepEqual(modules.map(module=>module.name), [
-      'Asset Inventory','Asset Labels','Billing Generator','Infrastructure','Number Requests','Outlets','Shift Generator',
+      'Asset Inventory','Asset Labels','Billing Generator','Infrastructure','Number Requests','Outlets','Shift Generator','Nomor Telekomunikasi','Email','Dokumentasi',
     ]);
     assert.deepEqual(Object.keys(moduleFiles).sort(),modules.map(module=>module.id).sort());
     assert.doesNotThrow(()=>assertModuleFiles(resolve(import.meta.dirname,'..')));
@@ -583,8 +584,9 @@ test('Impor atomik, SQLite sebagai sumber utama dan perubahan tersimpan', async 
     assert.deepEqual(records.assetList('1').rows, [{ row: 3, v: ['Added',''] }]);
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Contoh', fields: { status: 'Upcoming' } }).ok, true);
     assert.equal(records.outlets().get('001')?.status, 'Upcoming');
-    assert.equal(records.outletWrite({ action: 'delete', outlet:'MPO-001 Contoh',kode:'001' }).ok,false);
+    assert.equal(records.outletWrite({ action:'bulk',rows:[{action:'update',outlet:'MPO-001 Contoh',fields:{status:'Aktif'}},{action:'update',outlet:'MPO-999 Missing',fields:{status:'Aktif'}}] }).ok,false);
     assert.equal(records.outlets().size,1);
+    assert.equal(records.outlets().get('001')?.status,'Upcoming');
     assert.equal(records.outletWrite({ outlet:'MPO-001 Contoh', fields:{name:'MPO-001 Baru'} }).ok,true);
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { status: 'Non Aktif' } }).ok, true);
     assert.equal(records.outlets().get('001')?.name, 'MPO-001 Baru');
@@ -928,4 +930,88 @@ test('XL PDF totals appear once below the final row across pages', async()=>{
   assert.equal(pages.length,3);
   assert.equal(pages.flat().filter(t=>t==='TOTAL').length,1);
   assert.deepEqual(pages.at(-1)?.slice(-5),['TOTAL','Rp 210.00','Rp 420.00','Rp 26,250,000.00','Rp 0.00']);
+});
+
+import {Directory} from './directory.ts';
+import {computerView,saveAgentLinks,bridgeIps,prepareComputerWrite} from './device-links.ts';
+
+test('Protected directory import, masks, role checks, revision and audit',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const records=new Records(db,':memory:'),access=new Access(db);
+    const registry=new Directory(db,records,new Billing(db,records),access);
+    const entry={area:'dokumentasi',id:'fixture',label:'Test',value:'Demo',category:'Test',notes:'',secret:'private-fixture'};
+    const pack=records.seal({kind:'orins-directory-v1',rows:[entry]});
+    assert.throws(()=>registry.importPackage('bad'+pack));
+    assert.equal(registry.importPackage(pack),1);
+    assert.equal(registry.importPackage(pack),0);
+    const actor={id:12,username:'fixture',name:'QA',admin:false,role:'fixture',permissions:{dokumentasi:'view' as const}};
+    const user={...actor,permissions:{dokumentasi:'edit' as const,rahasia:'view' as const}};
+    const reveal={action:'reveal',id:entry.id};
+    assert.equal(registry.request(actor,'people').status,403);
+    assert.equal(registry.request(actor,'email').status,403);
+    assert.equal(registry.request(actor,entry.area,reveal).status,403);
+    assert.equal(registry.request(user,entry.area,reveal,false).status,403);
+    assert.doesNotMatch(JSON.stringify(registry.request(user,entry.area)),/private-fixture/);
+    assert.doesNotMatch(String(db.prepare('SELECT body FROM directory_entry').get()?.body),/private-fixture/);
+    asActor(user,()=>{
+      assert.deepEqual(registry.request(user,entry.area,reveal).data,{secret:entry.secret});
+      assert.equal(registry.request(user,entry.area,{...entry,action:'save',rev:0}).status,409);
+      assert.equal(registry.request(user,entry.area,{...entry,action:'delete',rev:1}).status,200);
+    });
+    const audit=access.auditPage(Number.MAX_SAFE_INTEGER,entry.area);
+    assert.ok(audit.entries.some(e=>e.action==='reveal'));
+    assert.doesNotMatch(JSON.stringify(audit),/private-fixture/);
+    assert.equal(registry.importPackage(pack),0);
+    assert.equal(registry.list(entry.area).length,0);
+  }finally{db.close()}
+});
+
+test('Shared outlet phone and email, bulk edits and archive preserve related data',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const records=new Records(db,':memory:');
+    records.import([{gid:'1',name:'Test',headers:['Unit'],calc:[false],readonly:false,rows:[{row:2,v:['HQ']}]}],{info:[['Outlet','Alamat','Status','Email'],['MPO-001 Demo','A','Aktif','demo@example.org']],jam:[],spv:[],pos:[],phone:[]});
+    const billing=new Billing(db,records),registry=new Directory(db,records,billing,new Access(db));
+    const fields={kode:'002',name:'MPO-002 Test',status:'Aktif',email:'test@example.org',telp:'081234567891'};
+    assert.equal(records.outletWrite({action:'bulk',rows:[{action:'create',fields},{action:'update',outlet:'MPO-001 Demo',fields:{email:'new@example.org'}}]}).ok,true);
+    assert.deepEqual(registry.list('email').map(r=>r.value),['new@example.org','test@example.org']);
+    assert.equal(billing.directory()[0].number,fields.telp);
+    assert.equal(registry.numbers()[0].value,fields.telp);
+    assert.equal(records.outletWrite({action:'delete',outlet:fields.name}).ok,true);
+    assert.equal(registry.list('email').length,1);
+    assert.equal(billing.directory().length,0);
+    assert.equal(records.outletWrite({action:'create',fields}).ok,false);
+  }finally{db.close()}
+});
+
+test('PC migration, serial to MAC, live IP refresh and ambiguous links',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const records=new Records(db,':memory:');
+    records.import([{gid:'1',name:'PC/Laptop',headers:['Unit','Serial Number','User','Departemen'],calc:[false,false,false,false],readonly:false,rows:[{row:2,v:['HQ','S1','Demo','IT']}]}],
+      {info:[['Outlet','Alamat','Status'],['MPO-001 Demo','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
+    records.extendComputers();records.extendComputers();
+    const registry=new Directory(db,records,new Billing(db,records),new Access(db));
+    registry.seedPeople();registry.seedPeople();
+    assert.equal(registry.list('people').length,1);
+    const mac='02:00:00:00:00:01',ip='192.0.2.1';
+    saveAgentLinks(records,[{v:['','','','s1','','','','','','',mac]}]);
+    const sheet=records.assetList('1');
+    assert.ok(sheet.ok);
+    assert.deepEqual(sheet.rows[0].v,['HQ','S1','Demo','IT',mac]);
+    const wifi={data:{client_ips:[{mac,ip}]}};
+    const live=computerView(sheet,wifi,[],[]);
+    assert.equal(live.rows[0].v.at(-1),ip);
+    const body={action:'update',row:2,orig:live.rows[0].v,data:live.rows[0].v};
+    assert.equal(prepareComputerWrite(body,sheet),undefined);
+    assert.deepEqual(body.orig,sheet.rows[0].v);
+    wifi.data.client_ips.push({mac,ip:'192.0.2.2'});
+    assert.equal(computerView(sheet,wifi,[],[],live.rev).rows[0].v.at(-1),'No unique IP');
+    const port='ether20',sw={ports:[{name:port,running:true}],bridge:[{port,mac}]};
+    const payload={data:{devices:[{mac,ip}]},switch:{data:sw}};
+    assert.deepEqual(bridgeIps(payload),{ether20:ip});
+    sw.bridge.push({port,mac:'02:00:00:00:00:02'});
+    assert.deepEqual(bridgeIps(payload),{});
+  }finally{db.close()}
 });

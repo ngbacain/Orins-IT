@@ -42,7 +42,7 @@ const labels: Record<string, Record<string, string>> = {
     'Penonaktifan Nomor': 'Number deactivation',
     'Nomor Telepon yang Dinonaktifkan': 'Number to deactivate',
     'Nomor Telepon Eksisting': 'Existing phone number',
-    'Tujuan Penggunaan Baru (opsional)': 'New purpose (optional)',
+    'Tujuan Penggunaan Baru': 'New purpose',
     'Tujuan Penggunaan Nomor': 'Purpose of the number',
     'Jenis Paket Baru': 'New plan type',
     'Jenis Paket': 'Plan type',

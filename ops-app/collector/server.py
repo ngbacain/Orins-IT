@@ -376,6 +376,10 @@ class Collector:
         rules = safe("rule", "/routing/rule", None)
         peers = safe("vpn", "/interface/wireguard/peers", []) or []
         leases = safe("dhcp", "/ip/dhcp-server/lease?status=bound", []) or []
+        arp = safe("arp", "/ip/arp?.proplist=mac-address,address,disabled,invalid,status", []) or []
+        devices = [{"mac": r.get("mac-address"), "ip": r.get("address")} for r in arp
+                   if not truthy(r.get("disabled")) and not truthy(r.get("invalid")) and r.get("status") not in ("failed","incomplete")]
+        devices.extend({"mac": r.get("active-mac-address") or r.get("mac-address"), "ip": r.get("active-address") or r.get("address")} for r in leases if r.get("status") == "bound")
         dhcp_servers = safe("dhcp-server", "/ip/dhcp-server", []) or []
         ip_pools = safe("pool", "/ip/pool", []) or []
         addr = safe("addresslist", "/ip/firewall/address-list", []) or []
@@ -622,7 +626,7 @@ class Collector:
                              v("indibiz", "dl"), v("indibiz", "ul"), system["cpu"]])
 
         vprofile.add(now, {r["key"]: sum((r[d]["hyp"] or 0) + (r[d]["ind"] or 0) for d in ("dl", "ul")) for r in vlans})
-        return {"ts": now, "system": system, "isp": isps, "gateways": gateways,
+        return {"ts": now, "devices": devices, "system": system, "isp": isps, "gateways": gateways,
                 "vlan_profile": vprofile.view(), "failover": failover, "dns_isp": dns_isp, "vlans": vlans, "vpn": vpn, "security": security, "log": log,
                 "alerts": alerts, "errors": errors, "infra": infra}
 
@@ -712,7 +716,8 @@ def collect_wifi(om):
                       "ssid": c.get("ssid"), "band": {0: "2.4G", 1: "5G", 2: "5G", 3: "6G"}.get(c.get("radioId")),
                       "sig": c.get("signalLevel"), "rssi": c.get("rssi"),
                       "bytes": num(c.get("trafficDown")) + num(c.get("trafficUp"))} for c in rows[:200]]
-    return {"aps": aps, "other": dict(others), "clients_all": len(clients), "clients_wifi": len(wifi),
+    return {"observed": time.time(), "client_ips": [{"mac": c.get("mac"), "ip": c.get("ip")} for c in clients if c.get("mac") and c.get("ip")],
+            "aps": aps, "other": dict(others), "clients_all": len(clients), "clients_wifi": len(wifi),
             "ssids": [{"name": k, "count": v} for k, v in ssids.most_common()],
             "top": [{"name": c.get("name") or c.get("hostName") or c.get("mac"), "ip": c.get("ip"), "ssid": c.get("ssid"),
                      "ap": c.get("apName"), "bytes": num(c.get("trafficDown")) + num(c.get("trafficUp"))} for c in top]}
@@ -791,7 +796,7 @@ class SwitchCollector:
         ports = []
         for i in self.r.get("/interface") or []:
             n = i.get("name", "")
-            if not re.match(r"^(ether|sfp)", n):
+            if n not in eth and i.get("type") != "ether" and not re.match(r"^(ether|sfp)", n):
                 continue
             rx, tx, ld = num(i.get("rx-byte")), num(i.get("tx-byte")), num(i.get("link-downs"))
             p, rr, tr = self.prev.get(n), None, None
@@ -811,7 +816,12 @@ class SwitchCollector:
                           "flaps_recent": sum(1 for t in log if now - t <= 900),   # 15 menit terakhir
                           "last_flap": max(log) if log else None,
                           "errors": num(i.get("rx-error")) + num(i.get("tx-error"))})
-        return {"identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
+        learned = self.optional("/interface/bridge/host?.proplist=mac-address,on-interface,local,invalid", []) or []
+        bridge = [{"port": r.get("on-interface"), "mac": r.get("mac-address")} for r in learned
+                  if not truthy(r.get("local")) and not truthy(r.get("invalid")) and r.get("on-interface") in eth]
+        addresses = self.optional("/ip/address?.proplist=address,interface,invalid,disabled", []) or []
+        ips = [r["address"].split("/")[0] for r in addresses if r.get("address") and not truthy(r.get("disabled")) and not truthy(r.get("invalid"))]
+        return {"bridge": bridge, "ips": ips, "observed": now, "identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
                 "uptime": res.get("uptime"), "cpu": num(res.get("cpu-load")), "mem_total": num(res.get("total-memory")),
                 "mem_free": num(res.get("free-memory")), "temperature": temp, "ports": ports,
                 "speed_source": "monitor" if link else "config", "speed_note": note}

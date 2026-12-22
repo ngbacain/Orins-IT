@@ -23,7 +23,7 @@ select('account-name').textContent=user.name;
 select('organization-add').hidden=!user.admin;
 select('cost-title').closest<HTMLElement>('.costs')!.hidden=!canView('tagihan');
 const icons: Record<string, string> = {
-  grid: 'squares-four', network: 'pulse', box: 'package', store: 'storefront',
+  mail:'envelope',book:'book-open', grid: 'squares-four', network: 'pulse', box: 'package', store: 'storefront',
   phone: 'phone-call', receipt: 'receipt', tag: 'tag', calendar: 'calendar',
 };
 const statusText: Record<Source['status'], string> = {
@@ -222,6 +222,7 @@ function route() {
 }
 
 function card(id: string, name: string, iconName: string, source: Source | undefined, label: string, value: string, sub: string, reference = false) {
+  if(!canView(id))return '';
   const status = source?.status;
   const badge = reference ? 'CSV archive' : status ? statusText[status] : 'Loading';
   const date = source?.at ? time.format(new Date(source.at)) + ' WIB' : '';
@@ -250,9 +251,9 @@ function renderSources(summary?: Summary) {
         ? [`${format(outletCounts.total)} total`, `${format(outletCounts.upcoming)} upcoming`,
           ...(outletCounts.newOpening ? [`${format(outletCounts.newOpening)} new`] : [])].join(' · ')
         : 'Waiting for outlet data'),
-    card('outlet', 'Telecom Directory', 'phone',
+    card('nomor', 'Telecom Directory', 'phone',
       summary ? { status: directory ? 'live' : 'offline', at: null, values: {} } : undefined,
-      directory?.source === 'outlets' ? 'Unique numbers on file' : 'Unique numbers in CSV', format(directory?.numbers),
+      directory?.source ? 'Unique numbers on file' : 'Unique numbers in CSV', format(directory?.numbers),
       directory ? `${format(directory.outlets)} outlets · ${format(directory.review)} flagged for review` : 'Archived phone inventory', !!directory && !directory.source),
   ].join('');
   if (focusLabel) {

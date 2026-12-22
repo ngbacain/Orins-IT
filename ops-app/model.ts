@@ -6,6 +6,9 @@ export const modules = [
   { id: 'telekomunikasi', name: 'Number Requests', desc: 'Telecommunications number request form', icon: 'phone' },
   { id: 'outlet', name: 'Outlets', desc: 'Operating status and outlet directory', icon: 'store' },
   { id: 'shift', name: 'Shift Generator', desc: 'Plan and export tech support shifts', icon: 'calendar' },
+  { id:'nomor',name:'Nomor Telekomunikasi',desc:'Outlet and office phone numbers',icon:'phone' },
+  { id:'email',name:'Email',desc:'Company and outlet accounts',icon:'mail' },
+  { id:'dokumentasi',name:'Dokumentasi',desc:'Network and device documentation',icon:'book' },
 ] as const;
 
 export type ModuleId = typeof modules[number]['id'];
@@ -75,7 +78,7 @@ export type Summary = {
   network: Source;
   assets: Source;
   outlets: Source;
-  directory: { numbers: number; outlets: number; review: number; source?: 'outlets' } | null;
+  directory: { numbers: number; outlets: number; review: number; source?: 'outlets'|'nomor' } | null;
   activity: Array<{ date: string; counts: Partial<Record<EventId, number>> }>;
   attention: AttentionItem[];
   trends: OperationsDay[];

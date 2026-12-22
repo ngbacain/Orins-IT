@@ -337,8 +337,8 @@ $('pRow').onchange=$('pCol').onchange=onPos;
 function buildTypes(){
   var h=$('types');h.innerHTML='';
   TYPES.forEach(function(t){var b=el('button','',t.name);b.type='button';if(t.id===state.type)b.className='on';
-    b.onclick=function(){state.type=t.id;buildTypes();applyPh()};h.appendChild(b)});
-  $('customWrap').hidden=state.type!=='custom';
+    b.onclick=function(){if(t.id==='custom'&&state.type!=='custom')$('fJenis').value='';state.type=t.id;buildTypes();applyPh()};h.appendChild(b)});
+  $('customWrap').hidden=false;$('fJenis').readOnly=state.type!=='custom';if($('fJenis').readOnly)$('fJenis').value=typeName(state);
 }
 function applyPh(){var t=TYPES.filter(function(x){return x.id===state.type})[0];
   $('fBrand').placeholder=t.ph.brand;$('fModel').placeholder=t.ph.model;$('fSpec').placeholder=t.ph.spec}
@@ -371,10 +371,10 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)void
 function readForm(){return{type:state.type,jenis:$('fJenis').value.trim(),co:$('fCo').value.trim(),code:$('fCode').value.trim(),loc:$('fLoc').value.trim(),
   brand:$('fBrand').value.trim(),model:$('fModel').value.trim(),spec:$('fSpec').value.trim(),sn:$('fSn').value.trim(),buy:$('fBuy').value,dist:$('fDist').value,
   qty:Math.max(1,Math.min(60,parseInt($('fQty').value,10)||1))}}
-function fillForm(it){state.type=it.type;buildTypes();applyPh();$('fJenis').value=it.jenis||'';$('fCo').value=it.co||'';$('fCode').value=it.code||'';$('fLoc').value=it.loc||'';
+function fillForm(it){state.type=it.type;buildTypes();applyPh();if(state.type==='custom')$('fJenis').value=it.jenis||'';$('fCo').value=it.co||'';$('fCode').value=it.code||'';$('fLoc').value=it.loc||'';
   $('fBrand').value=it.brand||'';$('fModel').value=it.model||'';$('fSpec').value=it.spec||'';$('fSn').value=it.sn||'';$('fBuy').value=it.buy||'';$('fDist').value=it.dist||'';$('fQty').value=it.qty||1;$('outlet').value='';if(window.opsOutletMaster)applyOutlet(it.code||'')}
 function clearForm(keepOutlet){
-  ['fJenis','fSpec','fSn','fBuy','fDist','fBrand','fModel'].forEach(function(i){$(i).value=''});$('fQty').value=1;
+  ['fJenis','fSpec','fSn','fBuy','fDist','fBrand','fModel'].forEach(function(i){$(i).value=''});buildTypes();$('fQty').value=1;
   if(!keepOutlet){['fCo','fCode','fLoc'].forEach(function(i){$(i).value=''});$('outlet').value=''}
   state.editing=-1;$('add').textContent='Tambah ke daftar';renderList()}
 $('add').onclick=function(){

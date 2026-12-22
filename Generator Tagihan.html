@@ -885,6 +885,11 @@ function autoFill(b) {
 /* ================= compute ================= */
 function natCmp(a, b) { return a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }); }
 let outletNumbers = new Map();
+function effectiveLookup(){
+  const all={...lookup};
+  for(const [key,item] of outletNumbers)if(item.name&&!item.ambiguous)all[key]=item.name;
+  return all;
+}
 async function refreshNumbers(){
   const r=await fetch('/api/billing-directory',{cache:'no-store',signal:AbortSignal.timeout(8000)});
   if(!r.ok)throw Error('Outlet directory unavailable');
@@ -916,7 +921,8 @@ function syncPayload(b,c,warnings){
     rows.push({number:o.number,code:o.code,amount:item.total});
   }
   if(skipped.length&&!ask('Outlet 360° · '+month+'\n'+skipped.length+' unmatched rows will appear only in Summary Board.\n'+skipped.join(', ')+'\nContinue?'))return false;
-  for(const row of rows)row.unit=lookup[normKey(row.number)]||'';
+  const units=effectiveLookup();
+  for(const row of rows)row.unit=units[normKey(row.number)]||'';
   return {vendor:b.vendor,month,rows,reference};
 }
 async function publishBills(b,payload){
@@ -936,8 +942,8 @@ async function publishBills(b,payload){
 }
 function compute(b) {
   const rate = profile.ppn / 100; let rows = [];
-  if (b.vendor === 'xl' && b.data) rows = b.data.rows.map(r => { const sub = r.total / (1 + rate); return { key: r.key, unit: lookup[r.key] || (!outletNumbers.get(r.key)?.ambiguous && outletNumbers.get(r.key)?.name) || '', sub, tax: r.total - sub, total: r.total }; });
-  else if (b.vendor === 'telkomsel' && b.data) rows = b.data.rows.map(r => ({ key: r.key, unit: lookup[r.key] || (!outletNumbers.get(r.key)?.ambiguous && outletNumbers.get(r.key)?.name) || '', sub: r.sub, tax: r.sub * rate, total: r.sub * (1 + rate) }));
+  if (b.vendor === 'xl' && b.data) rows = b.data.rows.map(r => { const sub = r.total / (1 + rate); return { key: r.key, unit: (!outletNumbers.get(r.key)?.ambiguous && outletNumbers.get(r.key)?.name) || lookup[r.key] || '', sub, tax: r.total - sub, total: r.total }; });
+  else if (b.vendor === 'telkomsel' && b.data) rows = b.data.rows.map(r => ({ key: r.key, unit: (!outletNumbers.get(r.key)?.ambiguous && outletNumbers.get(r.key)?.name) || lookup[r.key] || '', sub: r.sub, tax: r.sub * rate, total: r.sub * (1 + rate) }));
   rows = rows.map((r, i) => ({ ...r, i })).sort((a, b2) => natCmp(a.unit, b2.unit) || a.i - b2.i);
   const sums = rows.reduce((s, r) => ({ sub: s.sub + r.sub, tax: s.tax + r.tax, total: s.total + r.total }), { sub: 0, tax: 0, total: 0 });
   return { rows, sums, unmatched: rows.filter(r => !r.unit) };
@@ -1624,9 +1630,9 @@ function initOutletSync(){
       preview=data;
       const names=new Map(data.names.map(o=>[o.code,o.name]));
       const options=data.names.map(o=>'<option value="'+esc(o.code)+'">'+esc(o.name)+'</option>').join('');
-      const changes=[];
+      const changes=[],units=effectiveLookup();
       for(const entry of data.entries){
-        const unit=entry.unit||lookup[normKey(entry.number)]||'';
+        const unit=entry.unit||units[normKey(entry.number)]||'';
         const target=billingTarget(unit,data.names);
         const current=entry.current;
         const same=current.length&&current.every(c=>c.code===entry.code)&&
@@ -1693,7 +1699,7 @@ function initOutletSync(){
     finally{month.disabled=provider.disabled=false}
   };
 }
-function updateLkCount() { $('#lkCount').textContent = Object.keys(lookup).length; }
+function updateLkCount() { $('#lkCount').textContent = Object.keys(effectiveLookup()).length; }
 function openSettings() {
   const map = { s_name: 'name', s_titleUser: 'titleUser', s_sup: 'sup', s_titleSup: 'titleSup', s_dept: 'dept', s_ppn: 'ppn' };
   Object.entries(map).forEach(([id, k]) => $('#' + id).value = profile[k]);
@@ -1702,9 +1708,9 @@ function openSettings() {
 function saveProfile() { LS.set('tagihan.profile.v1', profile); fillDatalists(); batches.forEach(b => { autoFill(b); refresh(b); }); }
 function toDataUrl(file) { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); }); }
 function lkRender() {
-  const q = $('#lkSearch').value.trim().toLowerCase(); const ent = Object.entries(lookup).sort((a, z) => natCmp(a[1], z[1]));
+  const q = $('#lkSearch').value.trim().toLowerCase(); const ent = Object.entries(effectiveLookup()).sort((a, z) => natCmp(a[1], z[1]));
   const f = q ? ent.filter(([k, v]) => k.includes(q) || v.toLowerCase().includes(q)) : ent;
-  $('#lkRows').innerHTML = `<table class="lk-list">${f.slice(0, 300).map(([k, v]) => `<tr><td style="width:150px;color:var(--muted)">${k}</td><td>${esc(v)}</td><td style="width:40px"><button class="btn ghost sm" data-del="${k}">✕</button></td></tr>`).join('')}</table>${f.length > 300 ? `<p class="sm-note">Menampilkan 300 dari ${f.length}; persempit pencarian.</p>` : ''}`;
+  $('#lkRows').innerHTML = `<table class="lk-list">${f.slice(0, 300).map(([k, v]) => `<tr><td style="width:150px;color:var(--muted)">${k}</td><td>${esc(v)}</td><td style="width:40px"><button ${outletNumbers.get(k)?.name&&!outletNumbers.get(k)?.ambiguous?"hidden":""} class="btn ghost sm" data-del="${k}">✕</button></td></tr>`).join('')}</table>${f.length > 300 ? `<p class="sm-note">Menampilkan 300 dari ${f.length}; persempit pencarian.</p>` : ''}`;
   $('#lkRows').querySelectorAll('[data-del]').forEach(x => x.onclick = () => { delete lookup[x.dataset.del]; LS.set('tagihan.lookup.v1', lookup); updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); });
 }
 function loadUiFonts() {
@@ -1716,7 +1722,7 @@ function init() {
     if(!confirm('Use this unit lookup for Monthly Billing across the portal?'))return;
     this.disabled=true;
     try{
-      const units=Object.entries(lookup).filter(([key])=>/^\d{8,14}$/.test(key)).map(([key,unit])=>['0'+key,unit]);
+      const units=Object.entries(effectiveLookup()).filter(([key])=>/^\d{8,14}$/.test(key)).map(([key,unit])=>['0'+key,unit]);
       const response=await fetch('/api/billing-lookup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({units}),signal:AbortSignal.timeout(10000)});
       if(!response.ok)throw Error();
       const result=await response.json();
@@ -1755,10 +1761,14 @@ function init() {
   $('#clrLogo').onclick = () => { profile.logo = ''; $('#pvLogo').removeAttribute('src'); saveProfile(); };
   $('#clrUser').onclick = () => { profile.sigUser = ''; $('#pvUser').removeAttribute('src'); saveProfile(); };
   $('#clrSup').onclick = () => { profile.sigSup = ''; $('#pvSup').removeAttribute('src'); saveProfile(); };
-  $('#btnLookup').onclick = () => { lkRender(); $('#dlgLookup').showModal(); };
+  const syncLookup=()=>refreshNumbers().then(()=>{updateLkCount();if($('#dlgLookup').open)lkRender();batches.forEach(b=>refresh(b))}).catch(()=>toast('Outlet directory unavailable'));
+  if(location.protocol!=='file:')void syncLookup();
+  addEventListener('orins:records-changed',e=>{if(e.detail==='outlets')void syncLookup()});
+  addEventListener('message',e=>{if(e.origin===location.origin&&e.source===parent&&e.data==='orins:module-visible')void syncLookup()});
+  $('#btnLookup').onclick = () => { void syncLookup();lkRender(); $('#dlgLookup').showModal(); };
   $('#lkSearch').oninput = lkRender;
-  $('#lkAdd').onclick = () => { const k = normKey($('#lkNewNo').value), v = $('#lkNewName').value.trim(); if (k.length < 8 || !v) return toast('Isi nomor (min 8 digit) dan nama unit'); lookup[k] = v; LS.set('tagihan.lookup.v1', lookup); $('#lkNewNo').value = $('#lkNewName').value = ''; updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); };
-  $('#lkDownload').onclick = () => { const ent = Object.entries(lookup).sort((a, z) => natCmp(a[1], z[1])); const ws = XLSX.utils.aoa_to_sheet([['No. Telpon', 'Nama Outlet'], ...ent.map(([k, v]) => [+k, v])]); ws['!cols'] = [{ wch: 16 }, { wch: 40 }]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); XLSX.writeFile(wb, 'MPO Lookup Tagihan.xlsx'); };
+  $('#lkAdd').onclick = () => { const k = normKey($('#lkNewNo').value), v = $('#lkNewName').value.trim(); if(outletNumbers.get(k)?.name&&!outletNumbers.get(k)?.ambiguous)return toast('Update this number in Outlets'); if (k.length < 8 || !v) return toast('Isi nomor (min 8 digit) dan nama unit'); lookup[k] = v; LS.set('tagihan.lookup.v1', lookup); $('#lkNewNo').value = $('#lkNewName').value = ''; updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); };
+  $('#lkDownload').onclick = () => { const ent = Object.entries(effectiveLookup()).sort((a, z) => natCmp(a[1], z[1])); const ws = XLSX.utils.aoa_to_sheet([['No. Telpon', 'Nama Outlet'], ...ent.map(([k, v]) => [+k, v])]); ws['!cols'] = [{ wch: 16 }, { wch: 40 }]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); XLSX.writeFile(wb, 'MPO Lookup Tagihan.xlsx'); };
   $('#lkReplace').onclick = () => $('#lkFile').click();
   $('#lkFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const sh = await readSheets(f); const nl = parseLookupRows(sh[0].rows); const n = Object.keys(nl).length; if (!n) return toast('Format lookup tidak dikenali (butuh kolom No. Telpon & Nama Outlet)'); if (confirm(`Ganti lookup dengan ${n} nomor dari file ini?`)) { lookup = nl; LS.set('tagihan.lookup.v1', lookup); updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); } e.target.value = ''; };
 }

@@ -395,7 +395,7 @@ function icon(k, x, y, s, color){
   let swBuilt = false;
 function swPanel(s){
   const el = $("#swBody");
-  if (!s || !s.enabled){ swBuilt = false; setHtml(el, "sw", "off", '<p class="empty">Switch is not configured (set SWITCH_HOST and SWITCH_PASS in start.ps1).</p>'); return; }
+  if (!s || !s.enabled){ swBuilt = false; setHtml(el, "sw", "off", '<p class="empty">Switch is not configured. Check the collector settings on the portal server.</p>'); return; }
   const d = s.data;
   if (!d){ swBuilt = false; setHtml(el, "sw", "err" + s.error, `<p class="empty">${s.error ? "Could not read switch: " + esc(s.error) : "Loading switch data…"}</p>`); return; }
   if (!swBuilt){
@@ -409,7 +409,7 @@ function swPanel(s){
   const slow = p => p.running && /^ether/.test(p.name) && /^(10|100)M/i.test(p.speed || "");
   const cls = p => p.disabled ? "dis" : p.flaps_recent > 0 ? "flap" : !p.running ? "" : slow(p) ? "slow" : "up";
   const up = d.ports.filter(p => p.running).length;
-  $("#swMeta").textContent = `${esc(d.identity)} · ${up}/${d.ports.length} ports up · CPU ${d.cpu}%${d.temperature != null ? " · " + d.temperature + " °C" : ""} · uptime ${d.uptime || "–"}`;
+  $("#swMeta").textContent = `${d.identity} · ${d.board||"MikroTik"} · ${(d.ips||[]).join(" / ")} · ${up}/${d.ports.length} ports up · CPU ${d.cpu}%${d.temperature != null ? " · " + d.temperature + " °C" : ""} · uptime ${d.uptime || "–"}`;
   const attn = d.ports.filter(p => p.flaps_recent > 0 || p.errors > 0 || slow(p));
   const top = d.ports.filter(p => p.running).sort((a, b) => ((b.rx || 0) + (b.tx || 0)) - ((a.rx || 0) + (a.tx || 0))).slice(0, 5);
   const tip = p => esc([p.name + (p.comment ? " – " + p.comment : ""), "speed: " + (p.speed || "unknown"), `↓ ${rate(p.rx)}  ↑ ${rate(p.tx)}`, `total link downs: ${p.link_downs} (since dashboard started: ${p.flaps})`].join("\n"));

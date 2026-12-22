@@ -9,6 +9,7 @@ export type Actor={id:number;username:string;name:string;role:string;admin:boole
 const actorContext=new AsyncLocalStorage<Pick<Actor,'username'|'id'>>();
 export const asActor=<T>(actor:Pick<Actor,'username'|'id'>,run:()=>T)=>actorContext.run(actor,run);
 const moduleIds=new Set<string>(modules.map(m=>m.id));
+moduleIds.add('rahasia');
 const usernameOf=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
 const validUsername=(value:string)=>/^[a-z0-9][a-z0-9._-]{2,49}$/.test(value);
 const validPassword=(value:unknown):value is string=>typeof value==='string'&&[...value].length>=8&&Buffer.byteLength(value)<=256;
@@ -123,7 +124,7 @@ export class Access {
     const roles=this.db.prepare('SELECT id,name,permissions FROM portal_role ORDER BY name').all()
       .map(row=>({...row,permissions:JSON.parse(String(row.permissions))}));
     const users=this.db.prepare('SELECT id,username,name,role,active FROM portal_user ORDER BY username').all();
-    return {roles,users,modules:modules.map(({id,name})=>({id,name}))};
+    return {roles,users,modules:[...modules.map(({id,name})=>({id,name})),{id:'rahasia',name:'Reveal passwords · Email & Documentation'}]};
   }
   saveRole(body:Record<string,unknown>){
     const supplied=typeof body.id==='string'&&body.id;

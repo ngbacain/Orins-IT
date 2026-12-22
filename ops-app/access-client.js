@@ -1,7 +1,7 @@
 const byId=id=>document.getElementById(id);
 const status=byId('message');
 const sections=['admin','password','permissions','audit'];
-const labels={aset:'Asset Inventory',outlet:'Outlets',tagihan:'Billing Generator',shift:'Shift Generator',
+const labels={people:'Users and departments',nomor:'Nomor Telekomunikasi',email:'Email',dokumentasi:'Dokumentasi',aset:'Asset Inventory',outlet:'Outlets',tagihan:'Billing Generator',shift:'Shift Generator',
   access:'Access management',activity:'Document activity',organization:'IT Organization',attention:'Needs Attention'};
 const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'});
 let account,roster,cursor=null,auditVersion=0;
@@ -58,7 +58,7 @@ function showRole(){
   byId('role-grants').replaceChildren(...roster.modules.map(module=>{
     const label=document.createElement('label');label.className='permission';label.textContent=module.name;
     const select=document.createElement('select');select.name=module.id;
-    select.add(new Option('No access',''));select.add(new Option('View','view'));select.add(new Option('Edit','edit'));
+    select.add(new Option('No access',''));select.add(new Option('View','view'));if(module.id!=='rahasia')select.add(new Option('Edit','edit'));
     select.value=role?.permissions[module.id]||'';label.append(select);return label;
   }));
 }
