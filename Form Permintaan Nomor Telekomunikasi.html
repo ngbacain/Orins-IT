@@ -180,7 +180,7 @@ function pset(k,nf){var v=k==='tanggal'&&S[k]?S[k].split('-').reverse().join('/'
 function prog(){var n=['pemohon','unit','jabatan','tanggal','digunakan'].filter(function(k){return S[k].trim()}).length;if(S.items.every(done))n++;$('#pt').textContent=n+' dari 6 bagian terisi';$('#pf').style.transform='scaleX('+n/6+')'}
 function pitems(){
   $('#pitems').innerHTML=S.items.map(function(it,i){var m=MD[it.jenis],ks=['jenis'].concat(m?MODES[m]:[]);
-    return'<div class="pit"><div class="pih"><i>'+(i+1)+'</i><span>Permintaan</span><b>Qty '+it.qty+'</b></div><ol class="pig" style="display:block;margin:0;padding-left:24px">'+ks.map(function(k){var v=val(it,k);return'<li class="pf" style="display:list-item;margin:6px 0;grid-column:span '+(k==='jenis'?4:SP[m][k])+'"><label>'+lab(k,m)+'</label><span class="pbox'+(v?'':' e')+'">'+esc(v||'\u2014')+'</span></li>'}).join('')+'</ol></div>'}).join('');
+    return'<div class="pit"><div class="pih"><i>'+(i+1)+'</i><span>Permintaan</span><b>Qty '+it.qty+'</b></div><div class="pig">'+ks.map(function(k){var v=val(it,k);return'<div class="pf" style="grid-column:span '+(k==='jenis'?4:SP[m][k])+'"><label>'+lab(k,m)+'</label><span class="pbox'+(v?'':' e')+'">'+esc(v||'\u2014')+'</span></div>'}).join('')+'</div></div>'}).join('');
   $('#tot').textContent=$('#ptot').textContent=S.items.reduce(function(a,b){return a+b.qty},0);prog();fit();
 }
 function sel(l,k,o,c,d){return'<label class="f"><span>'+l+'</span><select required data-k="'+k+'"'+(d?' disabled':'')+'><option value="">'+(d?'Pilih provider dulu':'Pilih\u2026')+'</option>'+o.map(function(x){return'<option value="'+esc(x[0])+'"'+(c===x[0]?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')+'</select></label>'}

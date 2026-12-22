@@ -6,7 +6,7 @@ import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, mkdirSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve, extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -69,11 +69,37 @@ export const access=new Access(db);
 records.extendComputers();
 const registry=new Directory(db,records,billing,access);
 registry.seedPeople();
-const packPath=resolve(database,'..','directory-pack.enc');
-if(database!==':memory:'&&existsSync(packPath)){
-  try{console.info('Directory entries imported:',registry.importPackage(readFileSync(packPath,'utf8')))}
-  catch{console.warn('Directory import failed. Check package and database key.')}
+const dataDirectory=resolve(database,'..');
+let directoryImportStatus='waiting';
+let lastDirectoryPackage='';
+let nextDirectoryCheck=0;
+function importDirectoryPackage(){
+  if(database===':memory:'||Date.now()<nextDirectoryCheck)return;
+  nextDirectoryCheck=Date.now()+5000;
+  let signature='';
+  try{
+    const portable=join(dataDirectory,'directory-transfer.enc');
+    const legacy=join(dataDirectory,'directory-pack.enc');
+    const transfer=statSync(portable,{throwIfNoEntry:false});
+    const path=transfer?portable:legacy;
+    const pack=transfer||statSync(legacy,{throwIfNoEntry:false});
+    if(!pack)return;
+    const key=transfer?statSync(join(dataDirectory,'directory-transfer.key'),{throwIfNoEntry:false}):null;
+    if(transfer&&!key){directoryImportStatus='transfer-key-missing';return}
+    signature=[path,pack.mtimeMs,pack.size,key?.mtimeMs,key?.size].join(':');
+    if(signature===lastDirectoryPackage)return;
+    if(pack.size>16_000_000||key&&key.size!==32)throw Error('Invalid transfer files');
+    const source=transfer?new Records(db,join(dataDirectory,'directory-transfer')):records;
+    const count=registry.importPackage(readFileSync(path,'utf8'),source);
+    lastDirectoryPackage=signature;
+    directoryImportStatus='imported';
+    if(count)console.info('Directory entries imported:',count);
+  }catch{
+    if(directoryImportStatus!=='failed')console.warn('Directory import failed. Verify the transfer files and their keys.');
+    directoryImportStatus='failed';
+  }
 }
+importDirectoryPackage();
 access.installAudit(value=>records.openAuditValue(value));
 
 const html = readFileSync(join(app, 'index.html'), 'utf8');
@@ -537,8 +563,11 @@ export const server = createServer(async (req, res) => {
       const body=req.method==='POST'?await requestBody(req).catch(()=>null):undefined;
       if(body===null||Array.isArray(body)||(body!==undefined&&typeof body!=='object'))return json(res,400,{ok:false});
       const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress||'')&&/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host||'');
-      const result=registry.request(user,searchParams.get('area')||'',body,secureCookie||local);
-      return json(res,result.status,result.data);
+      const area=searchParams.get('area')||'';
+      if(!body&&['email','dokumentasi'].includes(area)&&allowed(user,area))importDirectoryPackage();
+      const result=registry.request(user,area,body,secureCookie||local);
+      const status=user.admin&&!body&&['email','dokumentasi'].includes(area)?{importStatus:directoryImportStatus}:{};
+      return json(res,result.status,{...result.data,...status});
     }
     if (req.method === 'GET') {
       if(path==='/people'&&user.admin)return respond(res,200,(await legacyPage(root,'email')).replace('data-module="email"','data-module="people"'),htmlType);

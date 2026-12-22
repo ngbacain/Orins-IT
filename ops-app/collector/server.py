@@ -747,6 +747,10 @@ SW = {"host": os.getenv("SWITCH_HOST", ""), "port": int(os.getenv("SWITCH_PORT",
       "password": os.getenv("SWITCH_PASS", ""), "verify_tls": os.getenv("SWITCH_VERIFY_TLS", "0") == "1"}
 
 
+class SwitchReadError(RuntimeError):
+    pass
+
+
 class SwitchCollector:
     enabled = bool(SW["host"] and SW["password"])
 
@@ -760,7 +764,7 @@ class SwitchCollector:
                 self.data, self.error = self.collect(), None
             except Exception as exc:  # noqa: BLE001
                 self.r.close()
-                self.error = f"{type(exc).__name__}: {exc}"
+                self.error = str(exc) if isinstance(exc, SwitchReadError) else f"{type(exc).__name__}: {exc}"
             time.sleep(CFG["poll"])
 
     def optional(self, path, default):
@@ -773,7 +777,19 @@ class SwitchCollector:
 
     def collect(self):
         now = time.time()
-        res = self.r.get("/system/resource")
+        try:
+            interfaces = self.r.get("/interface?.proplist=name,type,comment,running,disabled,rx-byte,tx-byte,link-downs,rx-error,tx-error")
+        except AuthError:
+            raise
+        except Exception as exc:
+            self.r.close()
+            try:
+                interfaces = self.r.get("/interface/ethernet")
+            except AuthError:
+                raise
+            except Exception as fallback:
+                raise SwitchReadError(f"Port inventory via RouterOS REST: {type(fallback).__name__}: {fallback}") from exc
+        res = self.optional("/system/resource", {}) or {}
         ident = self.optional("/system/identity", {}) or {}
         temp = pick_temperature(self.optional("/system/health", []))
         eth = {e.get("name"): e for e in (self.optional("/interface/ethernet", []) or [])}
@@ -794,9 +810,9 @@ class SwitchCollector:
         if not link and eth and not note:
             note = "the switch returned no 'rate' (older RouterOS or the user lacks the 'test' policy)"
         ports = []
-        for i in self.r.get("/interface") or []:
+        for i in interfaces or []:
             n = i.get("name", "")
-            if n not in eth and i.get("type") != "ether" and not re.match(r"^(ether|sfp)", n):
+            if n not in eth and i.get("type") not in ("ether", "ethernet") and not re.match(r"^(ether|sfp)", n):
                 continue
             rx, tx, ld = num(i.get("rx-byte")), num(i.get("tx-byte")), num(i.get("link-downs"))
             p, rr, tr = self.prev.get(n), None, None

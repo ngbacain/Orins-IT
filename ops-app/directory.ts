@@ -37,8 +37,8 @@ export class Directory {
       for(const [key,pair] of pairs)if(!known.has(key))this.db.prepare("INSERT INTO directory_entry VALUES(?,'people',1,?)").run(randomUUID(),this.records.seal({...pair,category:'',notes:''}));
     });
   }
-  importPackage(envelope:string){
-    const pack=this.records.openAuditValue(envelope) as {kind:string,rows:(Item & {area:string,id:string})[]};
+  importPackage(envelope:string, source=this.records){
+    const pack=source.openAuditValue(envelope) as {kind:string,rows:(Item & {area:string,id:string})[]};
     if(pack.kind!=='orins-directory-v1'||!Array.isArray(pack.rows))throw Error('Invalid package');
     this.db.exec('CREATE TABLE IF NOT EXISTS directory_import(id TEXT PRIMARY KEY) STRICT');
     return this.records.transaction(()=>{

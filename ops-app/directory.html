@@ -72,7 +72,8 @@ function render(){
  const q=$('#query').value.trim().toLowerCase(),group=$('#filter').value;
  const rows=data.items.filter(r=>(!group||group===(area==='people'?r.value:r.category))&&[...keys,'source'].some(k=>String(r[k]||'').toLowerCase().includes(q)));
  $('#count').textContent=rows.length+' / '+data.items.length;
- $('#status').textContent=!rows.length?'No matching records.':data.reveal&&!data.secure?'Use HTTPS or localhost to manage protected values.':'';
+ const importError=data.importStatus==='failed'?'Directory import failed. Verify the encrypted package and its transfer key.':data.importStatus==='transfer-key-missing'?'Waiting for the directory transfer key.':'';
+ $('#status').textContent=importError||(!rows.length?'No matching records.':data.reveal&&!data.secure?'Use HTTPS or localhost to manage protected values.':'');
  $('tbody').replaceChildren(...rows.map(r=>{
   const tr=node('tr','');
   for(const k of keys)tr.append(node('td',r[k]||'—'));

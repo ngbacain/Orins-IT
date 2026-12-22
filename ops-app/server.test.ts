@@ -943,7 +943,10 @@ test('Protected directory import, masks, role checks, revision and audit',()=>{
     const entry={area:'dokumentasi',id:'fixture',label:'Test',value:'Demo',category:'Test',notes:'',secret:'private-fixture'};
     const pack=records.seal({kind:'orins-directory-v1',rows:[entry]});
     assert.throws(()=>registry.importPackage('bad'+pack));
-    assert.equal(registry.importPackage(pack),1);
+    const source=new Records(db,':memory:');
+    const transfer=source.seal(records.openAuditValue(pack));
+    assert.throws(()=>registry.importPackage(transfer));
+    assert.equal(registry.importPackage(transfer,source),1);
     assert.equal(registry.importPackage(pack),0);
     const actor={id:12,username:'fixture',name:'QA',admin:false,role:'fixture',permissions:{dokumentasi:'view' as const}};
     const user={...actor,permissions:{dokumentasi:'edit' as const,rahasia:'view' as const}};
