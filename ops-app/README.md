@@ -35,7 +35,17 @@ cd Orins-IT\ops-app
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
-Isi `.env` sesuai server. Untuk membawa data portal yang sudah ada, pulihkan `data/ops.sqlite` dan `data/ops.sqlite.key` dari cadangan yang sama sebelum menjalankan portal. Tampilan Infrastructure dan logo ikut dalam checkout portal. Jika memakai collector lokal, siapkan folder `OrinsCorp Infrastructure` dari instalasi collector yang dipakai saat ini, serta Python beserta dependensinya. Jika collector sudah tersedia di server lain, setel `OPS_MONITOR_URL` ke alamatnya. Isi `OPS_PYTHON` dengan path penuh ke `python.exe` jika akun task tidak menemukan Python melalui PATH. Saat dijalankan dari tombol, URL collector lokal bawaan adalah `http://127.0.0.1:8080`. Konfigurasi `OPS_MONITOR_URL` dan `OPS_AUTOSTART_COLLECTOR=0` tetap dihormati jika memakai collector terpisah.
+Isi `.env` sesuai server. Untuk membawa data portal yang sudah ada, pulihkan `data/ops.sqlite` dan `data/ops.sqlite.key` dari cadangan yang sama sebelum menjalankan portal.
+
+Collector lokal ikut dalam Git di `ops-app/collector/server.py`. Portal menjalankannya dengan Python 3.8+ dari Task Scheduler pada `http://127.0.0.1:8080`. Collector hanya menggunakan pustaka standar Python. Isi `OPS_PYTHON` dengan path lengkap ke `python.exe` jika akun task tidak menemukan Python. Riwayat pola VLAN collector bawaan disimpan di `ops-app/data/vlan_profile.json`.
+
+Isi `ROUTER_HOST`, `ROUTER_USER`, dan `ROUTER_PASS` di `ops-app/.env` pada server. Tambahkan konfigurasi perangkat lain sesuai kebutuhan. Nilai environment dan `.env` diutamakan. Untuk nilai yang masih kosong, portal membaca satu sumber lokal pertama yang tersedia sesuai urutan berikut.
+
+1. `ops-app/data/collector.settings.json` dari instalasi mandiri.
+2. `OrinsCorp Infrastructure/collector.settings.json`.
+3. `OrinsCorp Infrastructure/monitoring.ps1` (hanya membaca nilai literal).
+
+Jika `OPS_COLLECTOR_DIR` diisi, lokasi ini menggantikan folder `OrinsCorp Infrastructure` dan `server.py` di sana diprioritaskan jika tersedia. Simpan kredensial hanya di server. Jangan unggah file pengaturan ke GitHub. Bila memakai collector terpisah, arahkan `OPS_MONITOR_URL` ke alamatnya dan gunakan `OPS_AUTOSTART_COLLECTOR=0`.
 
 Di server, klik dua kali **Tarik dari GitHub.cmd**. Tombol memperbarui `main` secara fast-forward, memasang dependensi bila diperlukan, lalu menjalankan ulang portal dan memeriksa collector. Jika masih ada portal yang berjalan lewat `npm.cmd start` atau service lama di port yang sama, tutup sekali sebelum pindah ke tombol ini. Bila Windows menolak pemasangan pertama, coba **Run as administrator** dengan akun Windows yang akan menjalankan portal. Akun tersebut perlu izin **Log on as a batch job** dan akses ke checkout lokal. Task `Orins IT` dibuat untuk checkout itu, berjalan saat Windows boot, dan dapat dilihat di Task Scheduler. Periksa **Last Run Result** di sana jika portal gagal mulai.
 

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assertModuleFiles, moduleFiles } from './module-files.mjs';
+import { assertModuleFiles, collectorFile, deploymentFiles, moduleFiles } from './module-files.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const target = /^(?:https:\/\/github\.com\/ngbacain\/Orins-IT(?:\.git)?\/?|git@github\.com:ngbacain\/Orins-IT(?:\.git)?)$/i;
@@ -21,6 +21,8 @@ function git(...args) {
 }
 
 function canUpload(path) {
+  if (/(^|\/)collector\.settings\.json$/i.test(path)) return false;
+  if (path.startsWith('ops-app/collector/')) return path === collectorFile;
   if (rootFiles.has(path)) return true;
   const [folder, ...parts] = path.split('/');
   if (!['ops-app', 'Outlet'].includes(folder) || !parts.length) return false;
@@ -95,7 +97,7 @@ function upload({ preview = false } = {}) {
   }
   const ready = staged();
   if (ready.some(path => !files.includes(path))) throw new Error('Daftar stage berubah. Jalankan tombol lagi untuk meninjaunya.');
-  git('--literal-pathspecs','ls-files','--error-unmatch','--',...Object.values(moduleFiles));
+  git('--literal-pathspecs','ls-files','--error-unmatch','--',...deploymentFiles);
   if (ready.length) git('commit', '-m', `Update Orins IT (${new Date().toISOString().slice(0, 10)})`);
   console.log('Mengunggah ke GitHub...');
   if (git('remote', 'get-url', '--push', '--all', 'origin').trim() !== destination) {

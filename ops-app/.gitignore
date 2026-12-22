@@ -1,3 +1,6 @@
 .env
 data/
 node_modules/
+collector/*
+!collector/server.py
+collector.settings.json

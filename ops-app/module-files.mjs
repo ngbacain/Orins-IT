@@ -11,10 +11,13 @@ export const moduleFiles = Object.freeze({
   shift: 'Generator_Jadwal_Support.html',
 });
 
+export const collectorFile = 'ops-app/collector/server.py';
+export const deploymentFiles = Object.freeze([...Object.values(moduleFiles), collectorFile]);
+
 export function assertModuleFiles(root) {
-  const missing=Object.values(moduleFiles).filter(path=>{
+  const missing=deploymentFiles.filter(path=>{
     const file=statSync(join(root,path),{throwIfNoEntry:false});
     return !file?.isFile()||file.size===0;
   });
-  if(missing.length)throw new Error('Berkas modul belum lengkap:\n'+missing.join('\n'));
+  if(missing.length)throw new Error('Berkas portal belum lengkap:\n'+missing.join('\n'));
 }

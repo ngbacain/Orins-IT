@@ -56,7 +56,6 @@ async function pull() {
   if (missing('ops-app/data/ops.sqlite') || missing('ops-app/data/ops.sqlite.key')) {
     console.log('Untuk data portal yang sudah ada, pulihkan ops.sqlite bersama ops.sqlite.key dari cadangan.');
   }
-  if (missing('OrinsCorp%20Infrastructure/static/index.html')) console.log('Siapkan folder OrinsCorp Infrastructure terpisah agar modul Infrastruktur bisa dibuka.');
 }
 
 try {

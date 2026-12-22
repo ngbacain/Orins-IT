@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -8,13 +11,13 @@ import { test } from 'node:test';
 import { modules, outletOpeningStatus, outletOperatingStatus, parseOutletDate } from './model.ts';
 import { Access, asActor } from './access.ts';
 import { Billing } from './billing.ts';
-import { assertModuleFiles, moduleFiles } from './module-files.mjs';
+import { assertModuleFiles, collectorFile, deploymentFiles, moduleFiles } from './module-files.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
-import { inventoryIps, superviseCollector, watchInventory } from './collector.ts';
+import { inventoryIps, watchInventory } from './collector.ts';
 import type { CollectorStartup } from './collector.ts';
 import { agentGroup, LaptopAgents } from './laptop-agent.mjs';
 
@@ -112,23 +115,36 @@ test('Laptop agent validates signed reports and updates a single read-only inven
   } finally { db.close(); }
 });
 
-test('Collector autostart reports a missing source without attempting to spawn Python',async t=>{
+test('Collector retries with bundled code and local settings in a checkout without the infrastructure submodule',async t=>{
+  const root=mkdtempSync(resolve(tmpdir(),'orins-collector-'));
+  const app=resolve(root,'ops-app');
+  mkdirSync(resolve(app,'collector'),{recursive:true});
+  mkdirSync(resolve(app,'data'));
+  for (const file of ['collector.ts','module-files.mjs']) copyFileSync(resolve(import.meta.dirname,file),resolve(app,file));
+  const {superviseCollector}=await import(pathToFileURL(resolve(app,'collector.ts')).href);
   const socket=createServer();
   socket.listen(0,'127.0.0.1');
   await once(socket,'listening');
   const {port}=socket.address() as AddressInfo;
   await new Promise<void>(done=>socket.close(()=>done()));
-  const former={directory:process.env.OPS_COLLECTOR_DIR,autostart:process.env.OPS_AUTOSTART_COLLECTOR};
-  process.env.OPS_COLLECTOR_DIR=resolve(import.meta.dirname,'missing-collector-fixture');
-  process.env.OPS_AUTOSTART_COLLECTOR='1';
-  t.after(()=>{
-    if(former.directory===undefined)delete process.env.OPS_COLLECTOR_DIR;else process.env.OPS_COLLECTOR_DIR=former.directory;
-    if(former.autostart===undefined)delete process.env.OPS_AUTOSTART_COLLECTOR;else process.env.OPS_AUTOSTART_COLLECTOR=former.autostart;
-  });
+  const former=process.env;
+  process.env={...former,OPS_AUTOSTART_COLLECTOR:'1',OPS_PYTHON:resolve(root,'no-interpreter.exe')};
+  for(const key of ['OPS_COLLECTOR_DIR','ROUTER_HOST','ROUTER_USER','ROUTER_PASS']) delete process.env[key];
   const status:CollectorStartup={state:'idle'};
-  const stop=superviseCollector('http://127.0.0.1:'+port,status);
-  t.after(()=>stop?.());
+  const stop=superviseCollector('http://127.0.0.1:'+port,status,80);
+  t.after(()=>{
+    stop?.();
+    process.env=former;
+    rmSync(root,{recursive:true,force:true});
+  });
   await t.waitFor(()=>assert.equal(status.state,'missing-script'));
+  assert.ok(deploymentFiles.includes(collectorFile));
+  copyFileSync(resolve(import.meta.dirname,'..',collectorFile),resolve(root,collectorFile));
+  await t.waitFor(()=>assert.equal(status.state,'missing-router-config'));
+  writeFileSync(resolve(app,'data','collector.settings.json'),'\uFEFF'+JSON.stringify({
+    ROUTER_HOST:'127.0.0.1',ROUTER_USER:'fixture',ROUTER_PASS:'fixture',
+  }));
+  await t.waitFor(()=>assert.equal(status.state,'python-unavailable'));
 });
 
 test('Inventory uses uniquely identified bound RouterOS leases and live WAN addresses', () => {

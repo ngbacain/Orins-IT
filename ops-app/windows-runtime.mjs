@@ -18,8 +18,8 @@ function collectorDiagnosis(startup, payload) {
   }
   const message = {
     'disabled': 'Autostart collector dimatikan oleh OPS_AUTOSTART_COLLECTOR=0.',
-    'missing-script': 'server.py collector tidak ditemukan di folder OrinsCorp Infrastructure atau OPS_COLLECTOR_DIR.',
-    'missing-router-config': 'Isi ROUTER_HOST, ROUTER_USER, dan ROUTER_PASS di .env atau monitoring.ps1.',
+    'missing-script': 'Collector bawaan ops-app/collector/server.py tidak ditemukan. Periksa hasil pull.',
+    'missing-router-config': 'Isi ROUTER_HOST, ROUTER_USER, dan ROUTER_PASS di ops-app/.env server atau gunakan konfigurasi perangkat lama (monitoring.ps1 atau collector.settings.json).',
     'python-unavailable': 'Python 3 tidak ditemukan oleh akun Task Scheduler. Isi OPS_PYTHON dengan path lengkap ke python.exe.',
     'python-spawn-failed': 'Python ditemukan, tetapi proses collector tidak dapat dimulai oleh akun Task Scheduler.',
     'python-import-error': 'Collector berhenti karena ada modul Python yang tidak dapat diimpor.',

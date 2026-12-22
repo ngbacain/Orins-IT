@@ -1,9 +1,11 @@
 import { execFile, spawn } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createConnection, isIPv4 } from 'node:net';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { collectorFile } from './module-files.mjs';
 
 const source = resolve(import.meta.dirname, '..', 'OrinsCorp Infrastructure');
+const bundled = resolve(import.meta.dirname, '..', collectorFile);
 const allowed = /^(ROUTER_|OMADA_|SWITCH_|NAS_|HPE_|DSM_)/;
 
 function optionalText(path: string) {
@@ -14,7 +16,18 @@ function collectorDirectory(){
   return resolve(process.env.OPS_COLLECTOR_DIR||source);
 }
 
-function inventorySettings(directory=collectorDirectory()) {
+function inventorySettings(directory=collectorDirectory()): string | Record<string,string> {
+  // Standalone Windows installations may only have the launcher's JSON settings.
+  for (const folder of [resolve(import.meta.dirname, 'data'), directory]) {
+    const raw = optionalText(resolve(folder, 'collector.settings.json')).trim();
+    if (!raw) continue;
+    try {
+      const settings = JSON.parse(raw);
+      if (settings && typeof settings === 'object' && !Array.isArray(settings)) return settings;
+    } catch {}
+    console.warn('Invalid collector.settings.json. Check the local device settings.');
+    return {};
+  }
   return optionalText(resolve(directory, 'monitoring.ps1'));
 }
 
@@ -25,7 +38,7 @@ function localTarget(url?: string) {
   }
 }
 
-function collectorEnvironment(settings: string, port?: number) {
+function collectorEnvironment(settings: string | Record<string,string>, port?: number) {
   const env: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(process.env)) {
     const upper = key.toUpperCase();
@@ -35,6 +48,13 @@ function collectorEnvironment(settings: string, port?: number) {
   if (port) env.LISTEN_PORT = String(port);
   for (const key of ['TELEGRAM_TOKEN', 'TELEGRAM_CHAT_ID', 'SMTP_HOST', 'MAIL_TO']) delete env[key];
 
+  if (typeof settings !== 'string') {
+    for (const [name, value] of Object.entries(settings)) {
+      const key = name.toUpperCase();
+      if (allowed.test(key) && !env[key] && typeof value === 'string') env[key] = value;
+    }
+    return env;
+  }
   // Match the original PowerShell launcher's device assignments.
   for (const line of settings.split(/\r?\n/)) {
     const assignment = /^\s*\$env:([A-Z_]+)\s*=\s*(?:'((?:[^']|'')*)'|"([^"$`]+)")\s*;?\s*(?:#.*)?$/i.exec(line);
@@ -48,7 +68,7 @@ function collectorEnvironment(settings: string, port?: number) {
 }
 
 // Read only known address fields. Never evaluate the legacy dashboard or send its source.
-export function topologyAddresses(settings: string, legacy: string, overrides: Record<string, string> = {}, local=true) {
+export function topologyAddresses(settings: string | Record<string,string>, legacy: string, overrides: Record<string, string> = {}, local=true) {
   const env:NodeJS.ProcessEnv = local ? collectorEnvironment(settings) : {};
   const addresses: Record<string, string> = {};
   const keys = ['router','core','hpe','nas','omada','ether19','ether21','ether10','ether9','ether16','ether11','ether2','ether23','hypernet','indibiz'];
@@ -133,17 +153,19 @@ async function pythonFor(env:NodeJS.ProcessEnv){
 }
 
 async function launchCollector(port?:number,stdio:'inherit'|'pipe'='inherit',signal?:AbortSignal){
-  const directory=collectorDirectory();
-  if(!statSync(resolve(directory,'server.py'),{throwIfNoEntry:false})?.isFile()){
-    throw new CollectorStartupError('missing-script','server.py collector tidak ditemukan. Periksa folder OrinsCorp Infrastructure atau OPS_COLLECTOR_DIR.');
+  const localScript = resolve(collectorDirectory(), 'server.py');
+  const candidates = process.env.OPS_COLLECTOR_DIR ? [localScript, bundled] : [bundled, localScript];
+  const script = candidates.find(path => statSync(path,{throwIfNoEntry:false})?.isFile());
+  if(!script){
+    throw new CollectorStartupError('missing-script','Collector bawaan ops-app/collector/server.py tidak ditemukan. Periksa hasil pull.');
   }
-  const env=collectorEnvironment(inventorySettings(directory),port);
+  const env=collectorEnvironment(inventorySettings(),port);
   if(!env.ROUTER_HOST||!env.ROUTER_USER||!env.ROUTER_PASS){
-    throw new CollectorStartupError('missing-router-config','Konfigurasi ROUTER_HOST, ROUTER_USER, atau ROUTER_PASS belum lengkap di .env atau monitoring.ps1.');
+    throw new CollectorStartupError('missing-router-config','Konfigurasi ROUTER_HOST, ROUTER_USER, atau ROUTER_PASS belum lengkap di .env, collector.settings.json atau monitoring.ps1.');
   }
   const python=await pythonFor(env);
   if(signal?.aborted)return;
-  return spawn(python.file,[...python.args,'-u','server.py','--collector-only'],{cwd:directory,env,stdio,windowsHide:true});
+  return spawn(python.file,[...python.args,'-u',script,'--collector-only'],{cwd:dirname(script),env,stdio,windowsHide:true});
 }
 
 function portInUse(target: { host: string; port: number }) {
