@@ -111,6 +111,7 @@ export async function deployWindows() {
 
   console.log(`Orins IT aktif di ${address}. Autostart terpasang.`);
   const ready = await readJson(health);
+  if (ready?.accessReady === false) console.log('Belum ada akun admin. Jalankan Buat Admin Portal.cmd di server sebelum mencoba login.');
   if (ready?.dataImported === false) console.log('Data aset dan outlet belum diimpor. Pulihkan cadangan SQLite beserta kuncinya ke server.');
   let firewallError;
   if (host === deploymentHost) {

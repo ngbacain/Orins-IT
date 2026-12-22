@@ -1,0 +1,255 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { modules } from './model.ts';
+
+type Level='view'|'edit';
+type Permissions=Record<string,Level>;
+export type Actor={id:number;username:string;name:string;role:string;admin:boolean;permissions:Permissions};
+const actorContext=new AsyncLocalStorage<Pick<Actor,'username'|'id'>>();
+export const asActor=<T>(actor:Pick<Actor,'username'|'id'>,run:()=>T)=>actorContext.run(actor,run);
+const moduleIds=new Set<string>(modules.map(m=>m.id));
+const usernameOf=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
+const validUsername=(value:string)=>/^[a-z0-9][a-z0-9._-]{2,49}$/.test(value);
+const validPassword=(value:unknown):value is string=>typeof value==='string'&&value.length>=12&&Buffer.byteLength(value)<=256;
+const ttl=8*60*60*1000;
+const digest=(token:string)=>createHash('sha256').update(token).digest('hex');
+const key=(password:string,salt:string)=>new Promise<Buffer>((resolve,reject)=>{
+  scrypt(password,salt,64,{N:2**17,r:8,p:1,maxmem:192*1024*1024},(error,value)=>error?reject(error):resolve(value));
+});
+async function passwordHash(password:string){
+  const salt=randomBytes(16).toString('hex');
+  return salt+':'+(await key(password,salt)).toString('hex');
+}
+export const allowed=(actor:Actor,module:string,level:Level='view')=>actor.admin||actor.permissions[module]==='edit'||
+  (level==='view'&&actor.permissions[module]==='view');
+export const activityModule:Record<string,string>={form_pdf:'telekomunikasi',billing_pdf:'tagihan',billing_xlsx:'tagihan',label_print:'label'};
+export const attentionModule:Record<string,string>={Infrastructure:'infrastruktur','Asset Inventory':'aset',Outlets:'outlet'};
+
+export class Access {
+  private attempts=new Map<string,{count:number;until:number}>();
+  private verifying=0;
+  readonly db:DatabaseSync;
+  constructor(db:DatabaseSync){
+    this.db=db;
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS portal_role(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,permissions TEXT NOT NULL) STRICT;
+      INSERT OR IGNORE INTO portal_role VALUES('admin','Administrator','{}');
+      CREATE TABLE IF NOT EXISTS portal_user(
+        id INTEGER PRIMARY KEY,username TEXT NOT NULL UNIQUE,name TEXT NOT NULL,role TEXT NOT NULL REFERENCES portal_role(id),
+        password TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS portal_session(
+        token TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES portal_user(id),expires INTEGER NOT NULL
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS portal_session_user ON portal_session(user_id);
+      CREATE TABLE IF NOT EXISTS portal_audit(
+        id INTEGER PRIMARY KEY,at TEXT NOT NULL,actor_id INTEGER NOT NULL,actor TEXT NOT NULL,module TEXT NOT NULL,
+        action TEXT NOT NULL,record TEXT NOT NULL,changes TEXT NOT NULL
+      ) STRICT;
+    `);
+  }
+
+  private decode(row:Record<string,unknown>):Actor {
+    return {id:Number(row.id),username:String(row.username),name:String(row.name),role:String(row.role),
+      admin:row.role==='admin',permissions:JSON.parse(String(row.permissions))};
+  }
+  private record(module:string,action:string,record:string,changes:unknown){
+    const actor=actorContext.getStore();
+    if(!actor)return;
+    this.db.prepare('INSERT INTO portal_audit(at,actor_id,actor,module,action,record,changes) VALUES(?,?,?,?,?,?,?)')
+      .run(new Date().toISOString(),actor.id,actor.username,module,action,record,JSON.stringify(changes));
+  }
+  audit(module:string,action:string,record:string,changes:unknown){this.record(module,action,record,changes);}
+  ready(){return Boolean(this.db.prepare("SELECT 1 FROM portal_user WHERE role='admin' AND active=1").get());}
+  async bootstrap(username:unknown,password:unknown,operator='system:setup'){
+    const account=usernameOf(username);
+    if(!validUsername(account)||!validPassword(password))throw Error('Username 3–50 karakter dan password minimal 12 karakter diperlukan.');
+    if(this.db.prepare('SELECT 1 FROM portal_user').get())throw Error('Admin awal sudah dibuat.');
+    const hash=await passwordHash(password);
+    return asActor({id:0,username:operator},()=>{
+      this.db.exec('BEGIN IMMEDIATE');
+      try{
+        const created=this.db.prepare(`INSERT INTO portal_user(username,name,role,password)
+          SELECT ?,?,'admin',? WHERE NOT EXISTS(SELECT 1 FROM portal_user)`).run(account,account,hash);
+        if(!created.changes)throw Error('Admin awal sudah dibuat.');
+        this.record('access','create',account,{role:'admin'});
+        this.db.exec('COMMIT');
+      }catch(error){this.db.exec('ROLLBACK');throw error;}
+    });
+  }
+
+  async login(username:unknown,password:unknown,ip:string){
+    const account=usernameOf(username);
+    if(!validUsername(account)||typeof password!=='string'||Buffer.byteLength(password)>256)return {status:401 as const};
+    const now=Date.now();
+    for(const [k,v] of this.attempts)if(v.until<=now)this.attempts.delete(k);
+    const keys=['ip:'+ip,'pair:'+ip+':'+account];
+    if(this.verifying>=2||this.attempts.size>4096||keys.some((k,i)=>(this.attempts.get(k)?.count||0)>=(i===0?30:6)))return {status:429 as const};
+    keys.forEach(k=>{const hit=this.attempts.get(k);this.attempts.set(k,{count:(hit?.count||0)+1,until:hit?.until||now+15*60*1000});});
+    const row=this.db.prepare('SELECT id,active,password FROM portal_user WHERE username=?').get(account);
+    const [salt,stored]=String(row?.password||'0'.repeat(32)+':'+ '0'.repeat(128)).split(':');
+    this.verifying++;
+    let actual:Buffer;
+    try{actual=await key(password,salt);}finally{this.verifying--;}
+    if(!row?.active||!timingSafeEqual(actual,Buffer.from(stored,'hex')))return {status:401 as const};
+    const token=randomBytes(32).toString('hex'),expires=Date.now()+ttl;
+    this.db.prepare('DELETE FROM portal_session WHERE expires<=?').run(now);
+    const created=this.db.prepare(`INSERT INTO portal_session SELECT ?,id,? FROM portal_user
+      WHERE id=? AND active=1 AND password=?`).run(digest(token),expires,row.id,row.password);
+    if(!created.changes)return {status:401 as const};
+    this.attempts.delete(keys[1]);
+    const source=this.attempts.get(keys[0]);if(source)source.count=Math.max(0,source.count-1);
+    return {status:200 as const,token,expires};
+  }
+  token(header:string|undefined){
+    return /(?:^|;\s*)(?:__Host-)?orins_session=([\da-f]{64})(?:;|$)/.exec(header||'')?.[1]||'';
+  }
+  session(token:string):Actor|null{
+    if(!token)return null;
+    const row=this.db.prepare(`SELECT u.id,u.username,u.name,u.role,r.permissions FROM portal_session s
+      JOIN portal_user u ON u.id=s.user_id JOIN portal_role r ON r.id=u.role
+      WHERE s.token=? AND s.expires>? AND u.active=1`).get(digest(token),Date.now());
+    return row?this.decode(row):null;
+  }
+  logout(token:string){if(token)this.db.prepare('DELETE FROM portal_session WHERE token=?').run(digest(token));}
+  roster(){
+    const roles=this.db.prepare('SELECT id,name,permissions FROM portal_role ORDER BY name').all()
+      .map(row=>({...row,permissions:JSON.parse(String(row.permissions))}));
+    const users=this.db.prepare('SELECT id,username,name,role,active FROM portal_user ORDER BY username').all();
+    return {roles,users,modules:modules.map(({id,name})=>({id,name}))};
+  }
+  saveRole(body:Record<string,unknown>){
+    const supplied=typeof body.id==='string'&&body.id;
+    const id=supplied||randomBytes(10).toString('hex');
+    const name=typeof body.name==='string'?body.name.trim():'';
+    if(id==='admin'||!name||name.length>80||!body.permissions||typeof body.permissions!=='object'||Array.isArray(body.permissions))return false;
+    const permissions=Object.entries(body.permissions);
+    if(permissions.some(([module,level])=>!moduleIds.has(module)||(level!=='view'&&level!=='edit')))return false;
+    const encoded=JSON.stringify(Object.fromEntries(permissions.sort(([a],[b])=>a.localeCompare(b))));
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      const prior=this.db.prepare('SELECT name,permissions FROM portal_role WHERE id=?').get(id);
+      if((supplied&&!prior)||this.db.prepare('SELECT 1 FROM portal_role WHERE name=? AND id<>?').get(name,id)){
+        this.db.exec('ROLLBACK');
+        return false;
+      }
+      this.db.prepare(`INSERT INTO portal_role VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,permissions=excluded.permissions`)
+        .run(id,name,encoded);
+      if(prior&&prior.permissions!==encoded){
+        this.db.prepare('DELETE FROM portal_session WHERE user_id IN (SELECT id FROM portal_user WHERE role=?)').run(id);
+      }
+      this.db.exec('COMMIT');
+      return true;
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  async saveUser(body:Record<string,unknown>,actor:Actor){
+    const username=usernameOf(body.username),name=typeof body.name==='string'?body.name.trim():'';
+    const role=typeof body.role==='string'?body.role:'';
+    const id=body.id===undefined?null:Number(body.id);
+    if(!validUsername(username)||!name||name.length>100||!role||typeof body.active!=='boolean'||
+      (id!==null&&(!Number.isSafeInteger(id)||id<1)))return false;
+    const changePassword=body.password!==undefined&&body.password!=='';
+    if((!id||changePassword)&&!validPassword(body.password))return false;
+    const password=changePassword?await passwordHash(body.password as string):null;
+    if(!this.sessionActorStillAdmin(actor.id))return false;
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      const before=id?this.db.prepare('SELECT username,role,active FROM portal_user WHERE id=?').get(id):null;
+      if((id&&(!before||before.username!==username))||!this.db.prepare('SELECT 1 FROM portal_role WHERE id=?').get(role)||
+        (!id&&this.db.prepare('SELECT 1 FROM portal_user WHERE username=?').get(username))||
+        (actor.id===id&&(!body.active||role!=='admin'))||
+        (before?.role==='admin'&&before.active&&(!body.active||role!=='admin')&&
+          Number(this.db.prepare("SELECT COUNT(*) AS n FROM portal_user WHERE active=1 AND role='admin'").get()?.n)<2)){
+        this.db.exec('ROLLBACK');return false;
+      }
+      if(id){
+        this.db.prepare('UPDATE portal_user SET name=?,role=?,active=?,password=COALESCE(?,password) WHERE id=?')
+          .run(name,role,Number(body.active),password,id);
+        if(password||before?.role!==role||!body.active)this.db.prepare('DELETE FROM portal_session WHERE user_id=?').run(id);
+      }else this.db.prepare('INSERT INTO portal_user(username,name,role,active,password) VALUES(?,?,?,?,?)')
+        .run(username,name,role,Number(body.active),password!);
+      this.db.exec('COMMIT');return true;
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  private sessionActorStillAdmin(id:number){return Boolean(this.db.prepare("SELECT 1 FROM portal_user WHERE id=? AND role='admin' AND active=1").get(id));}
+  async changePassword(actor:Actor,current:unknown,next:unknown){
+    if(typeof current!=='string'||Buffer.byteLength(current)>256||!validPassword(next))return false;
+    const row=this.db.prepare('SELECT password FROM portal_user WHERE id=? AND active=1').get(actor.id);
+    if(!row)return false;
+    const [salt,stored]=String(row.password).split(':');
+    if(this.verifying>=2)return false;
+    this.verifying++;
+    let hash:string;
+    try{
+      if(!timingSafeEqual(await key(current,salt),Buffer.from(stored,'hex')))return false;
+      hash=await passwordHash(next);
+    }finally{this.verifying--;}
+    this.db.exec('BEGIN IMMEDIATE');
+    try{
+      const result=this.db.prepare('UPDATE portal_user SET password=? WHERE id=? AND active=1 AND password=?')
+        .run(hash,actor.id,row.password);
+      if(result.changes)this.db.prepare('DELETE FROM portal_session WHERE user_id=?').run(actor.id);
+      this.db.exec('COMMIT');return Boolean(result.changes);
+    }catch(error){this.db.exec('ROLLBACK');throw error;}
+  }
+  auditPage(before:number,module:string){
+    const query='SELECT * FROM portal_audit WHERE id<?'+(module?' AND module=?':'')+' ORDER BY id DESC LIMIT 51';
+    const rows=this.db.prepare(query).all(before,...(module?[module]:[]));
+    return {entries:rows.slice(0,50).map(row=>({...row,changes:JSON.parse(String(row.changes))})),next:rows.length>50?rows[49].id:null};
+  }
+  installAudit(unpack?:(encoding:string)=>unknown){
+    const db=this.db;
+    const diff=(entity:string,headers:SQLInputValue,old:SQLInputValue,next:SQLInputValue)=>{
+      const parse=(data:SQLInputValue)=>{
+        if(data===null)return {};
+        const value=['asset row','outlet'].includes(entity)&&unpack?unpack(String(data)):JSON.parse(String(data));
+        if(Array.isArray(value)&&headers)return Object.fromEntries((JSON.parse(String(headers)) as string[]).map((name,i)=>[name,value[i]]));
+        if(entity==='organization'&&Array.isArray(value?.Members)){
+          return Object.fromEntries(value.Members.map((member:{id:string;name:string;manager?:string;roles:string[]})=>
+            [member.id,[member.name,member.roles.join(' / '),member.manager||''].filter(Boolean).join(' · ')]));
+        }
+        return value as Record<string,unknown>;
+      };
+      const a=parse(old),b=parse(next);
+      const changes:Record<string,unknown>=Object.create(null);
+      for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
+        if(JSON.stringify(a[field])===JSON.stringify(b[field]))continue;
+        // Preserve the name of a changed sensitive field without copying its value into audit.
+        const secret=/pass|kata sandi|token|secret|credential|\blogin|logins|\bpin\b|community|ssid|admin router|phone|telp|email|\bmac\b|nomor|apikey/i.test(field);
+        const display=(value:unknown)=>value===undefined?null:typeof value==='string'?value.slice(0,250):
+          typeof value==='object'&&value!==null?JSON.stringify(value).slice(0,450):value;
+        changes[field]=secret?{redacted:true}:{before:display(a[field]),after:display(b[field])};
+      }
+      if(entity==='outlet'&&(old===null||next===null))changes['Outlet record']={before:old===null?null:'Exists',after:next===null?null:'Exists'};
+      return Object.keys(changes).length?JSON.stringify(changes):null;
+    };
+    db.function('portal_actor',()=>actorContext.getStore()?.username||null);
+    db.function('portal_actor_id',()=>actorContext.getStore()?.id||0);
+    db.function('portal_change_diff',(entity,headers,old,next)=>diff(String(entity),headers,old,next));
+    const attach=(table:string,module:string,entity:string,record:(r:string)=>string,value:(r:string)=>string,headers=(r:string)=>'NULL',only?:string[])=>{
+      for(const action of only||['INSERT','UPDATE','DELETE']){
+        const r=action==='DELETE'?'OLD':'NEW';
+        db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS audit_${table}_${action} AFTER ${action} ON main.${table}
+          WHEN portal_actor() IS NOT NULL BEGIN
+          INSERT INTO portal_audit(at,actor_id,actor,module,action,record,changes)
+          SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now'),portal_actor_id(),portal_actor(),'${module}','${action.toLowerCase()}',${record(r)},details
+          FROM (SELECT portal_change_diff('${entity}',${headers(r)},${action==='INSERT'?'NULL':value('OLD')},${action==='DELETE'?'NULL':value('NEW')}) AS details)
+          WHERE details IS NOT NULL;
+          END;`);
+      }
+    };
+    attach('portal_role','access','role',r=>r+'.id',r=>`json_object('Name',${r}.name,'Permissions',json(${r}.permissions))`);
+    attach('portal_user','access','user',r=>r+'.username',r=>`json_object('Name',${r}.name,'Role',${r}.role,'Active',${r}.active,'Password',${r}.password)`);
+    attach('ops_asset_row','aset','asset row',r=>`'Category '||${r}.gid||' / row '||${r}.row`,r=>r+'.cells',r=>`(SELECT headers FROM ops_asset_sheet WHERE gid=${r}.gid)`);
+    attach('ops_outlet_change','outlet','outlet',r=>`'MPO-'||${r}.code`,r=>r+'.fields');
+    attach('ops_attention','attention','issue',r=>r+'.id',r=>`json_object('PIC',${r}.assigned,'Status',${r}.handling,'Notes',${r}.notes)`,undefined,['UPDATE']);
+    attach('ops_it_organization','organization','organization',()=>" 'IT Organization' ",r=>`json_object('Members',json(${r}.members))`);
+    attach('outlet_bill','tagihan','bill',r=>`${r}.month||' / '||${r}.vendor||' / …'||substr(${r}.number,-4)`,r=>`json_object('Amount (IDR)',${r}.amount/100.0,'Outlet',${r}.code,'Match status',${r}.reason,'Unit',${r}.unit)`);
+    attach('billing_assignment','tagihan','bill link',r=>`${r}.month||' / '||${r}.vendor||' / …'||substr(${r}.number,-4)`,r=>`json_object('Outlet',${r}.target)`);
+    attach('billing_lookup','tagihan','lookup',()=>" 'Unit lookup' ",r=>`json_object('Phone unit mappings',${r}.units,'Entries',json_array_length(${r}.units))`);
+    attach('activity','activity','document',r=>r+'.id',r=>`json_object('Activity',${r}.kind)`);
+    attach('laptop_agent','aset','agent',r=>r+'.hostname',r=>`COALESCE(${r}.cells,'{}')`,()=>"json_array('Hostname','Manufacturer','Model','Serial','OS','Build','Processor','RAM','Storage')",['UPDATE']);
+    attach('shift_schedule','shift','schedule',()=>" 'Shift schedule' ",r=>r+'.document');
+  }
+}

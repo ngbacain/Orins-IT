@@ -1,9 +1,19 @@
-import { modules } from './model.js';
+import { modules as allModules } from './model.js';
 import { animateActivity, animateModule, animateNavigation, animateRefresh, setBoardAnimation } from './animation.js';
 import type { AttentionHistory, AttentionItem, EventId, ITMember, ITOrganization, OperationsDay, Source, Summary } from './model.ts';
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const nav = select('nav');
+const sessionResponse=await fetch('/api/session',{cache:'no-store'});
+if(sessionResponse.status===401)location.replace('/login');
+if(!sessionResponse.ok)throw Error('Portal session unavailable');
+const {user}=await sessionResponse.json();
+const canView=(module:string)=>user.admin||Boolean(user.permissions[module]);
+const canEdit=(module:string)=>user.admin||user.permissions[module]==='edit';
+const modules=allModules.filter(module=>canView(module.id));
+select('account-name').textContent=user.name;
+select('organization-add').hidden=!user.admin;
+select('cost-title').closest<HTMLElement>('.costs')!.hidden=!canView('tagihan');
 const icons: Record<string, string> = {
   grid: 'squares-four', network: 'pulse', box: 'package', store: 'storefront',
   phone: 'phone-call', receipt: 'receipt', tag: 'tag', calendar: 'calendar',
@@ -27,7 +37,8 @@ const arrow = '<i class="ph ph-arrow-up-right link-arrow" aria-hidden="true"></i
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
 nav.innerHTML = `<a href="#/" data-route="">${icon('grid')}<span>Summary Board</span></a><p><span>Ops. &amp; Maintenance</span></p>` +
-  modules.map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('');
+  modules.map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('')+
+  (user.admin?'<p><span>Administration</span></p><a href="/access#permissions">'+icon('box')+'<span>Access Management</span></a><a href="/access#audit">'+icon('receipt')+'<span>Audit Trail</span></a>':'');
 select('modules').innerHTML = modules.map(module =>
   `<a class="module" href="#/${module.id}">${icon(module.icon)}<span><strong>${module.name}</strong><small>${module.desc}</small></span>${arrow}</a>`).join('');
 
@@ -48,7 +59,7 @@ function organizationBranch(members: ITMember[], manager?: string, managerName?:
     <li class="org-node">
       <div class="org-person"${members.some(report => report.manager === member.id) ? ' data-lead' : ''}>
         <h3>${escape(member.name)}</h3>${member.roles.map(role => `<p>${escape(role)}</p>`).join('')}
-        <button class="org-edit" type="button" data-edit-member="${escape(member.id)}" aria-label="Edit ${escape(member.name)}"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>
+        ${user.admin?`<button class="org-edit" type="button" data-edit-member="${escape(member.id)}" aria-label="Edit ${escape(member.name)}"><i class="ph ph-pencil-simple" aria-hidden="true"></i></button>`:''}
       </div>
       ${organizationBranch(members, member.id, member.name)}
     </li>`).join('')}</ul>`;
@@ -306,7 +317,7 @@ function renderAttention(summary: Summary) {
           <a class="attention-link" data-issue-focus="open:${escape(item.id)}" href="${escape(item.route)}">${escape(item.problem)}</a>
         </div>
         <div class="attention-impact"><small>Impact</small>${escape(item.impact)}${item.notes ? `<span class="attention-note">${escape(item.notes)}</span>` : ''}</div>
-        <div class="attention-owner"><small>PIC</small><button type="button" data-assign="${escape(item.id)}" data-issue-focus="assign:${escape(item.id)}" aria-label="Update handling for ${escape(item.problem)}">${escape(item.pic || 'Unassigned')} <i class="ph ph-pencil-simple" aria-hidden="true"></i>${item.picRoles?.length ? `<span class="attention-role">${escape(item.picRoles.join(' · '))}</span>` : ''}</button></div>
+        <div class="attention-owner"><small>PIC</small>${canEdit({'Infrastructure':'infrastruktur','Asset Inventory':'aset','Outlets':'outlet'}[item.source])?`<button type="button" data-assign="${escape(item.id)}" data-issue-focus="assign:${escape(item.id)}" aria-label="Update handling for ${escape(item.problem)}">${escape(item.pic || 'Unassigned')} <i class="ph ph-pencil-simple" aria-hidden="true"></i>${item.picRoles?.length?`<span class="attention-role">${escape(item.picRoles.join(' · '))}</span>`:''}</button>`:`<span>${escape(item.pic||'Unassigned')}</span>`}</div>
         <div class="attention-age"><small>Age</small><time datetime="${escape(item.firstSeen)}" title="First detected ${time.format(new Date(item.firstSeen))} WIB">${age(item.firstSeen, summary.generatedAt)}</time></div>
         <span class="attention-arrow" aria-hidden="true">${arrow}</span>
       </li>`).join('')}</ul>` : '<p class="attention-empty">No issues or upcoming launches require review.</p>';
@@ -808,11 +819,12 @@ const refreshButton = select<HTMLButtonElement>('refresh');
 async function refresh() {
   if (refreshing) { refreshQueued = true; return; }
   refreshing = true;
-  void loadCosts();
+  if(canView('tagihan'))void loadCosts();
   refreshButton.disabled = true;
   select('sources').setAttribute('aria-busy', 'true');
   try {
     const result = await fetch('/api/summary', { signal: AbortSignal.timeout(30000) });
+    if(result.status===401)location.replace('/login');
     if (!result.ok) throw new Error('Summary unavailable');
     const data: Summary = await result.json();
     lastSummary = data;

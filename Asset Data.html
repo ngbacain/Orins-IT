@@ -304,7 +304,7 @@ async function api(params,body){const c=new AbortController(),t=setTimeout(()=>c
  try{let r;if(body)r=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({...body,token:TOKEN,by:S.by}),signal:c.signal});
   else r=await fetch(API_URL+'?'+new URLSearchParams({...params,token:TOKEN}),{signal:c.signal});
   const x=await r.text();try{const result=JSON.parse(x);if(body&&r.ok&&result.ok)window.opsChanged?.('assets');return result}catch(e){throw{error:'server',message:'Response is not JSON: '+x.slice(0,90)}}}finally{clearTimeout(t)}}
-const cget=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},cset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const assetCache=new Map(),cget=k=>assetCache.get(k)||null,cset=(k,v)=>assetCache.set(k,v);
 const pack=j=>({headers:j.headers,calc:j.calc,readonly:j.readonly,name:j.name,sources:j.sources,rows:j.rows,rev:j.rev});
 function setSheets(l){S.sheets=l;cset('aset_catalog_v1',l);if(!linkedSource&&!linkedRow&&!linkedOutlet&&!l.some(s=>String(s.gid)===String(S.gid)))S.gid=l[0]?l[0].gid:'';tabs()}
 function skel(){const n=S.meta?Math.min(8,H().length):6;$('tbody').innerHTML=Array.from({length:6},()=>`<tr class="sk">${Array.from({length:n},(_,i)=>`<td><i style="width:${40+(i*13)%45}%"></i></td>`).join('')}</tr>`).join('')}

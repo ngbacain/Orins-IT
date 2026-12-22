@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portal Access · Orins IT</title><link rel="stylesheet" href="/style.css">
+<style>
+body{padding:24px;margin:0;color:#251637;background:linear-gradient(135deg,#fff6dd,#f8eefc)}
+.access{max-width:1120px;margin:0 auto}.access section{margin:14px 0;padding:20px;border-radius:18px;background:#fffe;border:1px solid #dacde5}
+.access header{display:flex;align-items:center;flex-wrap:wrap;gap:12px;justify-content:space-between}.access h1,.access h2{margin:0 0 8px}
+.access form{display:grid;gap:9px;max-width:520px}.access label{display:grid;gap:5px}
+.access input,.access select,.access button{font:inherit;padding:8px;border:1px solid #cebddc;border-radius:9px;background:white;color:inherit;min-width:0}
+.access button[type=submit]{background:#562e80;color:white;justify-self:start}.access .actions{display:flex;gap:8px;flex-wrap:wrap}
+.access img{width:86px;height:auto}.access .table-scroll{overflow:auto}.access table{width:100%;border-collapse:collapse}.access th,.access td{text-align:left;padding:8px;vertical-align:top;border-bottom:1px solid #e8dcec}
+.access td:last-child{overflow-wrap:anywhere}.access [role=status]{margin:8px 0;color:#602f79}.access .permission{grid-template-columns:1fr minmax(100px,145px);align-items:center}
+.access .check{display:flex;align-items:center;gap:7px}.access [hidden]{display:none!important}
+</style>
+<script src="/access-client.js" defer></script></head><body><main class="access">
+<header><img src="/brand.png" alt="Orins"><div class="actions" id="account-nav" hidden><a href="/">Summary Board</a><a href="#password">Change password</a><a id="admin-link" href="#permissions" hidden>Access management</a><a id="audit-link" href="#audit" hidden>Audit Trail</a><button type="button" id="log-out">Sign out</button></div></header>
+<p role="status" id="message" aria-live="polite"></p>
+<section id="login-section" hidden><h1>Sign in to Orins IT</h1>
+<form id="sign-in"><label>Username<input autocomplete="username" name="username" required></label>
+<label>Password<input autocomplete="current-password" type="password" name="password" required></label>
+<button type="submit">Sign in</button></form></section>
+<section id="password" hidden><h1>Change password</h1><form id="change-password">
+<label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
+<label>New password<input type="password" name="next" autocomplete="new-password" minlength="12" required></label>
+<button type="submit">Update password</button></form></section>
+<section id="permissions" hidden><h1>Access management</h1>
+<h2>Roles</h2><form id="role-form">
+<label>Edit role<select id="role-picker"></select></label><label>Role name<input name="name" maxlength="80" required></label>
+<div id="role-grants"></div><button type="submit">Save role</button></form>
+<h2>Accounts</h2><form id="user-form">
+<label>Edit account<select id="user-picker"></select></label>
+<label>Username<input name="username" autocomplete="off" minlength="3" maxlength="50" required></label>
+<label>Display name<input name="name" maxlength="100" required></label>
+<label>Role<select name="role" required></select></label>
+<label>Password<input name="password" type="password" autocomplete="new-password" minlength="12"></label>
+<small>Use at least 12 characters. Leave blank when editing to keep the current password.</small>
+<label class="check"><input name="active" type="checkbox" checked> Active account</label>
+<button type="submit">Save account</button></form></section>
+<section id="audit" hidden><h1>Audit Trail</h1><label>Module or area<select id="audit-module"><option value="">All areas</option></select></label>
+<div class="table-scroll"><table><thead><tr><th>Time (WIB)</th><th>Actor</th><th>Area</th><th>Action</th><th>Record</th><th>Changes</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
+<button type="button" id="audit-more" hidden>Older entries</button></section>
+</main></body></html>

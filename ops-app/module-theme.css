@@ -13,6 +13,10 @@
     linear-gradient(145deg, #f8f3ff 12%, #f5eaf7 58%, #e5d7f4 100%);
 }
 
+:root[data-can-edit="false"][data-module="aset"] :is(#bAdd,#fab,#bBulk,#fOk,#fMore,#dA [data-a="e"],#dA [data-a="d"]),
+:root[data-can-edit="false"][data-module="outlet"] :is(#addBtn,#ed,#seg),
+:root[data-can-edit="false"][data-module="tagihan"] :is(#openSync,#syncApply,#lkPublish) {display:none!important}
+
 @media screen {
   :root[data-module="infrastruktur"] .hero .brand > img.logo,
   :root[data-module="aset"] .r1 > #logo,

@@ -146,6 +146,7 @@ export class Records {
     cipher.setAuthTag(bytes.subarray(12, 28));
     return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8')) as T;
   }
+  openAuditValue(data:string) { return this.open<unknown>(data); }
   private transaction<T>(fn: () => T) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
@@ -157,7 +158,7 @@ export class Records {
       throw error;
     }
   }
-  import(sheets: AssetSheet[], outlet: OutletDataset) {
+  import(sheets: AssetSheet[], outlet: OutletDataset, beforeCommit?:()=>void) {
     if (!sheets.length || !baseOutlets(outlet).size) throw new Error('Impor kosong.');
     return this.transaction(() => {
       if (this.ready()) throw new Error('SQLite sudah menjadi sumber utama.');
@@ -176,6 +177,7 @@ export class Records {
       const packed = this.seal(outlet);
       if (JSON.stringify(this.open<OutletDataset>(packed)) !== JSON.stringify(outlet)) throw new Error('Verifikasi data Outlet gagal.');
       this.db.prepare('INSERT INTO ops_import VALUES (1,?,?)').run(new Date().toISOString(), packed);
+      beforeCommit?.();
     });
   }
   refreshOutletSource(outlet: OutletDataset) {
@@ -253,7 +255,8 @@ export class Records {
             values[columns.company] !== before[columns.company] && !master.some(outlet => outlet.company === values[columns.company])) {
           return { ok: false, error: 'Select a company from the outlet master.' };
         }
-        this.db.prepare('INSERT OR REPLACE INTO ops_asset_row VALUES (?,?,?)').run(gid, row, this.seal(linkedAsset(values, columns, byCode)));
+        this.db.prepare('INSERT INTO ops_asset_row VALUES (?,?,?) ON CONFLICT(gid,row) DO UPDATE SET cells=excluded.cells')
+          .run(gid, row, this.seal(linkedAsset(values, columns, byCode)));
       }
       this.db.prepare('UPDATE ops_asset_sheet SET rev=rev+1, next_row=MAX(next_row,?) WHERE gid=?').run(row + 1, gid);
       return { ok: true, row };
@@ -298,7 +301,7 @@ export class Records {
     const fields=previous?this.open<Fields>(String(previous.fields)):{};
     this.db.prepare('INSERT INTO outlet_phone_backup(code,period,created,phones) VALUES(?,?,?,?)')
       .run(code,period,new Date().toISOString(),this.seal(before));
-    this.db.prepare('INSERT OR REPLACE INTO ops_outlet_change VALUES (?,?,?)')
+    this.db.prepare('INSERT INTO ops_outlet_change VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET action=excluded.action,fields=excluded.fields')
       .run(code,String(previous?.action||'update'),this.seal({...fields,phones:after}));
   }
 
@@ -378,7 +381,8 @@ export class Records {
       const storedFields = action === 'update' && previous
         ? { ...this.open<Fields>(String(previous.fields)), ...fields }
         : fields;
-      this.db.prepare('INSERT OR REPLACE INTO ops_outlet_change VALUES (?,?,?)').run(code, String(storedAction), this.seal(storedFields));
+      this.db.prepare('INSERT INTO ops_outlet_change VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET action=excluded.action,fields=excluded.fields')
+        .run(code, String(storedAction), this.seal(storedFields));
       return { ok: true };
     });
   }

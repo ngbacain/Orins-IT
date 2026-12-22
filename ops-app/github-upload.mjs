@@ -7,6 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const target = /^(?:https:\/\/github\.com\/ngbacain\/Orins-IT(?:\.git)?\/?|git@github\.com:ngbacain\/Orins-IT(?:\.git)?)$/i;
 const rootFiles = new Set([
   'README.md', 'AGENTS.md', '.gitignore', 'Upload ke GitHub.cmd', 'Tarik dari GitHub.cmd',
+  'Buat Admin Portal.cmd',
   ...Object.values(moduleFiles).filter(path=>!path.includes('/')),
   'Orins.png', 'color palete orins.jpeg',
 ]);

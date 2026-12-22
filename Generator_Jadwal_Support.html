@@ -161,9 +161,12 @@ Kab. Tangerang, Banten 15810 | Telepon (+62) 811 1198 001</textarea>
   <input type="file" id="logoFile" accept="image/*">
 
   <div class="btns" style="margin-top:18px">
+    <button class="ghost" id="loadShared" type="button" hidden>Muat jadwal portal</button>
+    <button id="saveShared" type="button" hidden>Simpan jadwal ke portal</button>
     <button id="btnPng">Unduh PNG</button>
     <button class="ghost" id="btnPrint">Cetak / Simpan PDF</button>
   </div>
+  <div id="sharedStatus" class="status" role="status" hidden></div>
 </aside>
 
 <!-- ================= LEMBAR ================= -->
@@ -402,6 +405,49 @@ $('logoFile').onchange=e=>{
   const r=new FileReader();r.onload=()=>{state.logo=r.result;draw()};r.readAsDataURL(f);
 };
 $('btnPrint').onclick=()=>window.print();
+if(document.documentElement.dataset.module==='shift'){
+  const canSave=document.documentElement.dataset.canEdit==='true';
+  const status=$('sharedStatus'),loadButton=$('loadShared'),saveButton=$('saveShared');
+  let previous=null,loaded=false;
+  loadButton.hidden=status.hidden=false;
+  saveButton.hidden=!canSave;
+  async function loadShared(apply){
+    const response=await fetch('/api/shift-schedule',{cache:'no-store'});
+    if(!response.ok)throw Error('Jadwal portal tidak dapat dimuat.');
+    const {document:shared}=await response.json();
+    previous=shared?JSON.stringify(shared):null;
+    loaded=true;
+    if(shared&&apply){
+      state.people=shared.people;
+      for(const id of ['pola','jam','alamat'])$(id).value=shared[id];
+      $('holText').value=shared.hol;$('cuti').checked=shared.cuti;
+      renderPeople();draw();
+    }
+    status.textContent=shared?'Jadwal bersama tersedia di portal.':'Belum ada jadwal bersama di portal.';
+  }
+  loadButton.onclick=async()=>{
+    try{
+      if(!confirm('Muat jadwal bersama dan ganti pengaturan jadwal yang sedang terbuka?'))return;
+      await loadShared(true);
+    }catch(error){status.textContent=error.message;}
+  };
+  saveButton.onclick=async()=>{
+    saveButton.disabled=true;
+    try{
+      if(!loaded)await loadShared(false);
+      const doc={people:state.people,pola:$('pola').value,jam:$('jam').value,alamat:$('alamat').value,
+        hol:$('holText').value,cuti:$('cuti').checked};
+      const response=await fetch('/api/shift-schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({previous,document:doc})});
+      if(response.status===409)throw Error('Jadwal sudah berubah. Muat jadwal portal sebelum menyimpan lagi.');
+      if(!response.ok)throw Error('Jadwal gagal disimpan.');
+      previous=JSON.stringify(doc);
+      status.textContent='Jadwal disimpan dan dicatat di Audit Trail.';
+    }catch(error){status.textContent=error.message;}
+    finally{saveButton.disabled=false;}
+  };
+  saveButton.disabled=true;
+  void loadShared(true).catch(error=>{status.textContent=error.message;}).finally(()=>{saveButton.disabled=false;});
+}
 $('btnPng').onclick=async()=>{
   if(typeof html2canvas==='undefined'){alert('html2canvas belum termuat (butuh internet). Gunakan Cetak / Simpan PDF.');return}
   const c=await html2canvas($('sheet'),{scale:2,backgroundColor:'#fff',useCORS:true});

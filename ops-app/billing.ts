@@ -83,7 +83,7 @@ export class Billing {
       if(!number||!label||label.length>200||labels.has(number))return {ok:false};
       labels.set(number,label);
     }
-    this.db.prepare('INSERT OR REPLACE INTO billing_lookup VALUES(1,?)').run(JSON.stringify([...labels]));
+    this.db.prepare('INSERT INTO billing_lookup VALUES(1,?) ON CONFLICT(id) DO UPDATE SET units=excluded.units').run(JSON.stringify([...labels]));
     this.sharedLabels=labels;
     return {ok:true,count:labels.size};
   }
@@ -183,7 +183,7 @@ export class Billing {
       const original=this.records.outletPhones();
       const lists=new Map(original);
       const moved=new Set<string>();
-      const link=this.db.prepare('INSERT OR REPLACE INTO billing_assignment VALUES(?,?,?,?)');
+      const link=this.db.prepare('INSERT INTO billing_assignment VALUES(?,?,?,?) ON CONFLICT(month,vendor,number) DO UPDATE SET target=excluded.target');
       for(const item of assign){
         const entry=preview.entries.find(e=>e.number===item?.number);
         if(!entry||entry.conflict||moved.has(entry.number)||!preview.names.some(o=>o.code===item.code))throw Error('Invalid assignment');

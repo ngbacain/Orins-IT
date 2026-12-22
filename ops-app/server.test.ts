@@ -6,6 +6,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import { modules, outletOpeningStatus, outletOperatingStatus, parseOutletDate } from './model.ts';
+import { Access, asActor } from './access.ts';
+import { Billing } from './billing.ts';
 import { assertModuleFiles, moduleFiles } from './module-files.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { formatOutletSource, Records } from './records.ts';
@@ -14,6 +16,35 @@ import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
 import { inventoryIps, watchInventory } from './collector.ts';
 import { agentGroup, LaptopAgents } from './laptop-agent.mjs';
+
+test('Audit records real encrypted asset changes inside the write transaction',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    const records=new Records(db,':memory:');
+    records.import([{gid:'s',name:'Test devices',headers:['Device','Status','Password'],calc:[false,false,false],
+      readonly:false,rows:[{row:2,v:['Test','Active','do-not-log-original']}]}],
+    {info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
+    new Operations(db,records);
+    new Billing(db,records);
+    new LaptopAgents(db);
+    db.exec("CREATE TABLE activity(id TEXT PRIMARY KEY,kind TEXT); CREATE TABLE shift_schedule(user_id INTEGER PRIMARY KEY,document TEXT)");
+    const access=new Access(db);access.installAudit(value=>records.openAuditValue(value));
+    asActor({id:17,username:'fixture-tech'},()=>{
+      const original=['Test','Active','do-not-log-original'];
+      const result=records.assetWrite({action:'update',gid:'s',row:2,orig:original,data:['Test','Broken','do-not-log-new']});
+      assert.equal(result.ok,true);
+      const conflict=records.assetWrite({action:'update',gid:'s',row:2,orig:original,data:['Test','Active','no']});
+      assert.equal(conflict.ok,false);
+    });
+    const audit=access.auditPage(Number.MAX_SAFE_INTEGER,'aset').entries;
+    assert.equal(audit.length,1);
+    assert.equal(audit[0].actor,'fixture-tech');
+    assert.equal(audit[0].action,'update');
+    assert.deepEqual(audit[0].changes.Status,{before:'Active',after:'Broken'});
+    assert.deepEqual(audit[0].changes.Password,{redacted:true});
+    assert.doesNotMatch(JSON.stringify(audit),/do-not-log/);
+  }finally{db.close();}
+});
 import { assetCatalog, groupedAssetList } from './asset-catalog.ts';
 
 test('Grouped assets keep ownership and editable source links without deleting source categories', () => {
@@ -172,11 +203,21 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     OPS_ASSETS_URL: upstream + '/assets', OPS_ASSETS_TOKEN: 'fixture-token', OPS_OUTLET_URL: '',
     OPS_OUTLET_CSV_URL: upstream + '/outlets.csv',
   });
-  const { server } = await import('./server.ts');
+  const { server,access } = await import('./server.ts');
   await once(server, 'listening');
   t.after(() => server.close());
   const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
-  const get = (path: string) => fetch(base + path);
+  const login=async(username:string,password:string)=>{
+    const result=await fetch(base+'/api/login',{method:'POST',headers:{'Content-Type':'application/json',Origin:base},
+      body:JSON.stringify({username,password})});
+    assert.equal(result.status,200);
+    return result.headers.get('set-cookie')!.split(';')[0];
+  };
+  assert.equal((await fetch(base+'/api/assets?action=sheets')).status,401);
+  assert.equal((await fetch(base+'/modul/shift/',{redirect:'manual'})).status,303);
+  await access.bootstrap('fixture-admin','fixture-admin-password');
+  const cookie=await login('fixture-admin','fixture-admin-password');
+  const get = (path: string) => fetch(base + path,{headers:{Cookie:cookie}});
   await t.test('Laptop agent endpoint and read-only asset category', async () => {
     const directory=await (await get('/api/assets?action=sheets')).json();
     assert.ok(directory.sheets.some((sheet:{gid:string})=>sheet.gid===agentGroup));
@@ -188,7 +229,44 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal(result.status,401);
   });
   const post = (path: string, data: unknown, type = 'application/json') => fetch(base + path, {
-    method: 'POST', headers: { 'Content-Type': type, Origin: base }, body: JSON.stringify(data),
+    method: 'POST', headers: { 'Content-Type': type, Origin: base, Cookie:cookie }, body: JSON.stringify(data),
+  });
+  await t.test('Module access checks direct routes, API, and records changes in Audit Trail',async()=>{
+    assert.equal((await post('/api/access/role',{name:'Scheduling',permissions:{shift:'edit',outlet:'view'}})).status,200);
+    const roster=await(await get('/api/access')).json();
+    const role=roster.roles.find((entry:{name:string})=>entry.name==='Scheduling').id;
+    assert.equal((await post('/api/access/user',{username:'fixture-planner',password:'fixture-planner-password',name:'Planner',role,active:true})).status,200);
+    const planner=await login('fixture-planner','fixture-planner-password');
+    const viewer=(path:string)=>fetch(base+path,{headers:{Cookie:planner}});
+    assert.equal((await viewer('/modul/shift/')).status,200);
+    assert.equal((await viewer('/modul/infrastruktur/')).status,403);
+    assert.equal((await viewer('/api/data')).status,403);
+    assert.equal((await viewer('/api/billing')).status,403);
+    assert.equal((await viewer('/api/audit')).status,403);
+    const change=(path:string,data:unknown,origin=base)=>fetch(base+path,{method:'POST',headers:{Cookie:planner,Origin:origin,
+      'Content-Type':path==='/api/outlet-records'?'text/plain':'application/json'},body:JSON.stringify(data)});
+    assert.equal((await change('/api/outlet-records',{})).status,403);
+    const draft={previous:null,document:{people:[{name:'Planner',anchor:'2027-01-01'}],pola:'P,M,OFF',jam:'8',alamat:'Office',hol:'',cuti:false}};
+    assert.equal((await change('/api/shift-schedule',draft,'http://other.example')).status,403);
+    assert.equal((await change('/api/shift-schedule',draft)).status,200);
+    assert.equal((await change('/api/shift-schedule',draft)).status,409);
+    const audit=await(await get('/api/audit?module=shift')).json();
+    assert.equal(audit.entries.length,1);
+    assert.equal(audit.entries[0].actor,'fixture-planner');
+    assert.equal(audit.entries[0].changes.pola.after,'P,M,OFF');
+    assert.ok(!JSON.stringify(await (await get('/api/audit')).json()).includes('fixture-planner-password'));
+    const summary=await(await viewer('/api/summary')).json();
+    assert.deepEqual(summary.network.values,{});
+    assert.ok(summary.attention.every((item:{source:string})=>item.source==='Outlets'));
+    assert.equal((await post('/api/access/role',{id:role,name:'Scheduling',permissions:{shift:'view'}})).status,200);
+    assert.equal((await viewer('/api/session')).status,401);
+    const limitedCookie=await login('fixture-planner','fixture-planner-password');
+    assert.equal((await fetch(base+'/modul/shift/',{headers:{Cookie:limitedCookie}})).status,200);
+    assert.equal((await fetch(base+'/api/shift-schedule',{method:'POST',
+      headers:{Cookie:limitedCookie,Origin:base,'Content-Type':'application/json'},body:JSON.stringify(draft)})).status,403);
+    const user=(await(await get('/api/access')).json()).users.find((item:{username:string})=>item.username==='fixture-planner');
+    assert.equal((await post('/api/access/user',{id:user.id,username:user.username,name:user.name,role,active:false})).status,200);
+    assert.equal((await fetch(base+'/api/session',{headers:{Cookie:limitedCookie}})).status,401);
   });
   const summary = async () => (await get('/api/summary')).json();
   await t.test('sumber aktual, arsip, kondisi kosong, dan data monitoring lama', async () => {

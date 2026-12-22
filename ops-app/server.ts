@@ -17,6 +17,8 @@ import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './wi
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 import { assetAttentionStatus, Operations } from './operations.ts';
 import { handlingStatuses, outletOpeningStatus, parseOutletDate } from './model.ts';
+import { Access, activityModule, allowed, asActor, attentionModule } from './access.ts';
+import type { Actor } from './access.ts';
 import type { EventId, Source, Status, Summary } from './model.ts';
 
 const app = import.meta.dirname;
@@ -53,8 +55,13 @@ try {
 } catch { console.warn('Billing lookup seed could not be loaded.'); }
 const billing = new Billing(db,records,billingLabels);
 const operations = new Operations(db, records);
+db.exec("CREATE TABLE IF NOT EXISTS shift_schedule (user_id INTEGER PRIMARY KEY, document TEXT NOT NULL) STRICT");
+export const access=new Access(db);
+access.installAudit(value=>records.openAuditValue(value));
 
 const html = readFileSync(join(app, 'index.html'), 'utf8');
+const accessHtml = readFileSync(join(app, 'access.html'), 'utf8');
+const accessClient = readFileSync(join(app, 'access-client.js'), 'utf8');
 const css = readFileSync(join(app, 'style.css'), 'utf8');
 const client = stripTypeScriptTypes(readFileSync(join(app, 'client.ts'), 'utf8'));
 const animation = stripTypeScriptTypes(readFileSync(join(app, 'animation.ts'), 'utf8'));
@@ -70,6 +77,11 @@ const topologyLeaseDiscovery:LeaseDiscovery={state:'waiting',matched:0};
 const outletUrl = process.env.OPS_OUTLET_URL;
 const outletCsvUrls = process.env.OPS_OUTLET_CSV_URL ? [process.env.OPS_OUTLET_CSV_URL] : [];
 const events: readonly EventId[] = ['form_pdf', 'billing_pdf', 'billing_xlsx', 'label_print'];
+const publicOrigin=process.env.OPS_PUBLIC_ORIGIN?new URL(process.env.OPS_PUBLIC_ORIGIN).origin:'';
+const secureCookie=publicOrigin.startsWith('https:');
+function sessionCookie(token:string,seconds:number){
+  return `${secureCookie?'__Host-':''}orins_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secureCookie?'; Secure':''}`;
+}
 const jakartaDate = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric',
 });
@@ -317,6 +329,41 @@ async function summary(): Promise<Summary> {
   };
 }
 
+function permittedSummary(view:Summary,user:Actor):Summary{
+  const hidden:Source={status:'unconfigured',at:null,values:{}};
+  const network=allowed(user,'infrastruktur'),assets=allowed(user,'aset'),outlet=allowed(user,'outlet');
+  return {...view,network:network?view.network:hidden,assets:assets?view.assets:hidden,outlets:outlet?view.outlets:hidden,
+    directory:outlet?view.directory:null,
+    activity:view.activity.map(day=>({...day,counts:Object.fromEntries(Object.entries(day.counts).filter(([key])=>allowed(user,activityModule[key])))})),
+    attention:view.attention.filter(item=>allowed(user,attentionModule[item.source])),
+    trends:view.trends.map(day=>({...day,
+      disruptionMinutes:network?day.disruptionMinutes:null,failovers:network?day.failovers:null,
+      assetsAdded:assets?day.assetsAdded:null,assetsRepaired:assets?day.assetsRepaired:null,assetsPending:assets?day.assetsPending:null,
+      upcoming:outlet?day.upcoming:null,ready:outlet?day.ready:null,
+    })),
+  };
+}
+
+function permitsApi(path:string,method:string,user:Actor){
+  const write=method==='POST';
+  switch(path){
+    case '/api/summary': case '/api/attention/history': case '/api/attention': case '/api/activity':
+    case '/api/session': case '/api/logout': case '/api/password': return true;
+    case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/audit': case '/api/organization': return user.admin;
+    case '/api/data': return allowed(user,'infrastruktur');
+    case '/api/assets': return allowed(user,'aset',write?'edit':'view');
+    case '/api/outlet-records': case '/api/outlets': return allowed(user,'outlet',write?'edit':'view');
+    case '/api/outlet-assets': return allowed(user,'outlet');
+    case '/api/outlet-master': return ['aset','outlet','tagihan','telekomunikasi'].some(module=>allowed(user,module));
+    case '/api/billing-directory': return allowed(user,'tagihan');
+    case '/api/billing-summary': case '/api/billing-lookup': return allowed(user,'tagihan',write?'edit':'view');
+    case '/api/billing': return allowed(user,'tagihan',write?'edit':'view');
+    case '/api/billing-sync': return allowed(user,'tagihan',write?'edit':'view')&&allowed(user,'outlet',write?'edit':'view');
+    case '/api/shift-schedule': return allowed(user,'shift',write?'edit':'view');
+    default:return false;
+  }
+}
+
 const bridge = `
 const recordsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orins-it:records') : null;
 window.opsChanged = section => recordsChannel?.postMessage(section);
@@ -397,14 +444,50 @@ export const server = createServer(async (req, res) => {
       }
       const body = await requestBody(req).catch(() => null);
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res,400,{ok:false});
-      const status = laptopAgents.accept(body);
+      const device=typeof body.id==='string'?db.prepare('SELECT hostname FROM laptop_agent WHERE id=?').get(body.id):null;
+      const status = asActor({id:0,username:'agent:'+String(device?.hostname||'unknown')},()=>laptopAgents.accept(body));
       return json(res,status,{ok:status===200});
     }
+    const originMatches=()=>req.headers.origin===(publicOrigin||`http://${req.headers.host}`);
+    if(req.method==='POST'&&path==='/api/login'){
+      if(!originMatches()||!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{ok:false});
+      const body=await requestBody(req).catch(()=>null);
+      const result=await access.login(body?.username,body?.password,req.socket.remoteAddress||'unknown');
+      if(result.status!==200)return json(res,result.status,{ok:false});
+      res.setHeader('Set-Cookie',sessionCookie(result.token,8*60*60));
+      return json(res,200,{ok:true});
+    }
+    if(req.method==='GET'&&path==='/api/health')return json(res,200,{...health,dataImported:records.ready(),accessReady:access.ready()});
+    if(req.method==='GET'&&path==='/login')return respond(res,200,accessHtml,htmlType);
+    if(req.method==='GET'&&path==='/access-client.js')return respond(res,200,accessClient,jsType);
+    if(req.method==='GET'&&path==='/favicon.ico')return respond(res,200,favicon,'image/x-icon');
+    if(req.method==='GET'&&path==='/style.css')return respond(res,200,css,staticTypes['.css']);
+    if(req.method==='GET'&&path==='/brand.png')return respond(res,200,await readFile(join(app,'infrastructure','logo.png')),'image/png');
+    const token=access.token(req.headers.cookie),user=access.session(token);
+    if(!user){
+      if(path.startsWith('/api/'))return json(res,401,{ok:false,error:'Sign in required.'});
+      res.writeHead(303,{'Location':'/login','Cache-Control':'no-store'});res.end();return;
+    }
+    if(req.method==='POST'&&!originMatches())return json(res,403,{ok:false});
+    if(path.startsWith('/api/')&&!permitsApi(path,req.method||'',user))return json(res,403,{ok:false,error:'Access denied.'});
+    const moduleId=/^\/modul\/([a-z]+)(?:\/|$)/.exec(path)?.[1];
+    if(moduleId&&!allowed(user,moduleId))return respond(res,403,'Access denied. Return to the portal to see your available modules.', 'text/plain; charset=utf-8');
+    return await asActor(user,async()=>{
     if (req.method === 'GET') {
       if (path === '/') return respond(res, 200, html, htmlType);
-      if (path === '/favicon.ico') return respond(res, 200, favicon, 'image/x-icon');
-      if (path === '/api/health') return json(res, 200, { ...health, dataImported: records.ready() });
-      if (path === '/style.css') return respond(res, 200, css, staticTypes['.css']);
+      if (path === '/access') return respond(res,200,accessHtml,htmlType);
+      if (path === '/api/session') return json(res,200,{user});
+      if (path === '/api/access') return json(res,200,access.roster());
+      if (path === '/api/audit') {
+        const before=Number(searchParams.get('before')||Number.MAX_SAFE_INTEGER);
+        const module=searchParams.get('module')||'';
+        if(!Number.isSafeInteger(before)||before<1||module.length>40)return json(res,400,{ok:false});
+        return json(res,200,access.auditPage(before,module));
+      }
+      if (path === '/api/shift-schedule') {
+        const row=db.prepare('SELECT document FROM shift_schedule WHERE user_id=1').get();
+        return json(res,200,{document:row?JSON.parse(String(row.document)):null});
+      }
       if (path === '/client.js') return respond(res, 200, client, jsType);
       if (path === '/animation.js') return respond(res, 200, animation, jsType);
       if (path === '/module-language.js') return respond(res, 200, moduleLanguage, jsType);
@@ -419,7 +502,7 @@ export const server = createServer(async (req, res) => {
         if (!workbookScript) return respond(res, 404, '', jsType);
         return respond(res, 200, workbookScript, jsType);
       }
-      if (path === '/api/summary') return json(res, 200, await summary());
+      if (path === '/api/summary') return json(res, 200, permittedSummary(await asActor({id:0,username:'system:monitoring'},summary),user));
       if (path === '/api/data') {
         if (!monitorUrl) return json(res, 503, { error: 'The infrastructure collector is not configured.', topology, topologyLeaseDiscovery });
         try {
@@ -434,15 +517,25 @@ export const server = createServer(async (req, res) => {
       }
       if (path === '/api/assets') {
         if (!['sheets', 'list'].includes(searchParams.get('action') || '')) return json(res, 400, { ok: false });
-        return json(res, 200, await assetSource(searchParams));
+        const result=await assetSource(searchParams);
+        if(!allowed(user,'aset','edit')&&Array.isArray(result.headers)&&Array.isArray(result.rows)){
+          const secret=result.headers.map((name:string)=>/pass|kata sandi|admin router|token|secret|credential|\bpin\b/i.test(name));
+          result.rows=result.rows.map((row:{row:number;v:string[]})=>({...row,v:row.v.map((value,i)=>secret[i]?'':value)}));
+          result.readonly=true;
+        }
+        return json(res,200,result);
       }
       if (path === '/api/outlet-records') {
         if (!records.ready()) return json(res, 503, { ok: false, error: 'Outlet database has not been imported.' });
         const { source, changes } = records.outletData();
-        return json(res, 200, { source: formatOutletSource(source),
-          changes: changes.map(change => typeof change.fields.pos === 'string'
-            ? { ...change, fields: { ...change.fields, pos: formatPostalCode(change.fields.pos) } }
-            : change) });
+        const canEdit=allowed(user,'outlet','edit');
+        return json(res,200,{source:formatOutletSource(canEdit?source:{...source,pos:[],posLocked:true}),
+          changes:changes.map(change=>{
+            const fields={...change.fields};
+            if(typeof fields.pos==='string')fields.pos=formatPostalCode(fields.pos);
+            if(!canEdit)delete fields.logins;
+            return {...change,fields};
+          })});
       }
       if (path === '/api/billing-sync') {
         if (!records.ready()) return json(res,503,{ok:false});
@@ -464,7 +557,7 @@ export const server = createServer(async (req, res) => {
       if (path === '/api/outlet-assets') {
         const code = searchParams.get('code') || '';
         if (!/^\d{3,}$/.test(code) || !records.ready() || !records.outlets().has(code)) return json(res, 404, { ok: false });
-        return json(res, 200, {assets:operations.outletAssets(code), bills:billing.list(code)});
+        return json(res, 200, {assets:allowed(user,'aset')?operations.outletAssets(code):[], bills:allowed(user,'tagihan')?billing.list(code):[]});
       }
       if (path === '/api/outlet-master') {
         return records.ready() ? json(res, 200, { outlets: records.outletMaster() })
@@ -473,16 +566,53 @@ export const server = createServer(async (req, res) => {
       if (path === '/api/attention/history') {
         const before = searchParams.get('before');
         if (before !== null && (!Number.isSafeInteger(Number(before)) || Number(before) < 1)) return json(res, 400, { ok: false });
-        return json(res, 200, operations.history(before === null ? undefined : Number(before)));
+        const result=operations.history(before === null ? undefined : Number(before));
+        return json(res,200,{...result,entries:result.entries.filter(entry=>allowed(user,attentionModule[entry.item.source]))});
       }
       const id = /^\/modul\/([a-z]+)\/$/.exec(path)?.[1];
-      if (id && Object.hasOwn(files, id)) return respond(res, 200, await legacyPage(root, id, records.ready()), htmlType);
+      if (id && Object.hasOwn(files, id)) {
+        const page=(await legacyPage(root,id,records.ready())).replace(`data-module="${id}"`,
+          `data-module="${id}" data-can-edit="${allowed(user,id,'edit')}" data-billing-access="${allowed(user,'tagihan')}"`);
+        return respond(res,200,page,htmlType);
+      }
       const file = /^\/static\/([a-z]+\.(?:css|js|png|json))$/.exec(path)?.[1];
       if (file) return respond(res, 200, await readFile(join(app, 'infrastructure', file)), staticTypes[extname(file)]);
-      if (path === '/brand.png') return respond(res, 200, await readFile(join(app, 'infrastructure', 'logo.png')), 'image/png');
       if (path === '/modul/outlet/logo.png' || path === '/modul/outlet/assets/logo.png') {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
+    }
+    if(req.method==='POST'&&['/api/logout','/api/access/role','/api/access/user','/api/password','/api/shift-schedule'].includes(path)){
+      if(!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{ok:false});
+      if(path==='/api/logout'){
+        access.logout(token);res.setHeader('Set-Cookie',sessionCookie('',0));
+        return json(res,200,{ok:true});
+      }
+      const body=await requestBody(req).catch(()=>null);
+      if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{ok:false});
+      if(path==='/api/access/role'){
+        const ok=access.saveRole(body);return json(res,ok?200:400,{ok});
+      }
+      if(path==='/api/access/user'){
+        const ok=await access.saveUser(body,user);return json(res,ok?200:400,{ok});
+      }
+      if(path==='/api/password'){
+        const ok=await access.changePassword(user,body.current,body.next);
+        if(ok)res.setHeader('Set-Cookie',sessionCookie('',0));
+        return json(res,ok?200:400,{ok});
+      }
+      const doc=body.document;
+      const bounded=(value:unknown,max:number)=>typeof value==='string'&&value.length<=max;
+      if(!doc||!Array.isArray(doc.people)||!doc.people.length||doc.people.length>40||
+          doc.people.some((p:Record<string,unknown>)=>!p||!bounded(p.name,100)||!bounded(p.anchor,10)||
+            (p.anchor!==''&&!/^20\d{2}-\d{2}-\d{2}$/.test(String(p.anchor))))||
+          !bounded(doc.pola,300)||!bounded(doc.jam,12)||!bounded(doc.alamat,1500)||!bounded(doc.hol,20000)||
+          typeof doc.cuti!=='boolean')return json(res,400,{ok:false});
+      const document=JSON.stringify({people:doc.people.map(({name,anchor}:{name:string;anchor:string})=>({name,anchor})),
+        pola:doc.pola,jam:doc.jam,alamat:doc.alamat,hol:doc.hol,cuti:doc.cuti});
+      const before=db.prepare('SELECT document FROM shift_schedule WHERE user_id=1').get();
+      if((before?.document||null)!==body.previous)return json(res,409,{ok:false});
+      db.prepare('INSERT INTO shift_schedule VALUES(1,?) ON CONFLICT(user_id) DO UPDATE SET document=excluded.document').run(document);
+      return json(res,200,{ok:true});
     }
     if (req.method === 'POST' && ['/api/activity', '/api/outlets', '/api/assets', '/api/outlet-records', '/api/attention', '/api/organization','/api/billing','/api/billing-sync','/api/billing-lookup'].includes(path)) {
       const expected = path === '/api/assets' || path === '/api/outlet-records' ? 'text/plain' : 'application/json';
@@ -518,6 +648,8 @@ export const server = createServer(async (req, res) => {
             (body.version !== undefined && (!Number.isSafeInteger(body.version) || Number(body.version) < 0))) {
           return json(res, 400, { ok: false });
         }
+        const issue=operations.attention().find(item=>item.id===body.id);
+        if(!issue||!allowed(user,attentionModule[issue.source],'edit'))return json(res,403,{ok:false});
         const result = operations.updateAttention(body.id, typeof body.pic === 'string' ? body.pic.trim() : '',
           body.status as typeof handlingStatuses[number] | undefined, (body.notes as string | undefined)?.trim(),
           body.version as number | undefined, body.picId as string | undefined);
@@ -527,6 +659,7 @@ export const server = createServer(async (req, res) => {
         records.ready() ? records.outletWrite(body) : { ok: false, error: 'Outlet belum diimpor.' });
       if (path === '/api/activity') {
         if (!events.includes(body.kind) || !/^[\da-f-]{36}$/i.test(body.id)) return json(res, 400, { ok: false });
+        if(!allowed(user,activityModule[body.kind]))return json(res,403,{ok:false});
         db.prepare('INSERT OR IGNORE INTO activity VALUES (?, ?, ?)').run(body.id, body.kind, jakartaDate.format(new Date()));
         return json(res, 200, { ok: true });
       }
@@ -536,17 +669,24 @@ export const server = createServer(async (req, res) => {
         if (![total, active, upcoming, inactive].every(v => Number.isSafeInteger(v) && v >= 0 && v <= 100000) ||
             active + upcoming + inactive !== total) return json(res, 400, { ok: false });
         save('outlets', { total, active, upcoming, inactive });
+        access.audit('outlet','update','Outlet counts',{total,active,upcoming,inactive});
         return json(res, 200, { ok: true });
       }
       if (!['add', 'update', 'delete'].includes(body.action)) return json(res, 400, { ok: false });
       const result = await assetSource(new URLSearchParams(), body);
       if (result.ok) {
         assetChecked = 0;
+        if(!records.ready()){
+          const proposed=Array.isArray(body.data)?body.data:[], original=Array.isArray(body.orig)?body.orig:[];
+          access.audit('aset',String(body.action),`Category ${String(body.gid||'')} / row ${String(body.row||result.row||'')}`,
+            {changedColumns:proposed.flatMap((value,index)=>value!==original[index]?[index+1]:[])});
+        }
         try { operations.assetWrite(body); } catch { console.error('Asset trend update failed.'); }
       }
       return json(res, 200, result);
     }
     return json(res, 404, { ok: false, message: 'Halaman tidak ditemukan' });
+    });
   } catch (error) {
     const missing = (error as NodeJS.ErrnoException).code === 'ENOENT';
     if (path.startsWith('/api/')) return json(res, 503, { ok: false, message: 'Sumber belum tersedia atau tidak dapat dijangkau' });

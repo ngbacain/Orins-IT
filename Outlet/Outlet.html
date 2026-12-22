@@ -482,7 +482,8 @@ function detail(k,sequence,opener){try{
   else if(!outletSequence.includes(k))outletSequence=[k];
   _detail(k);
 }catch(e){toast("Error: "+e.message);console.error(e)}}
-const viewLabels=["Overview","Assets","Numbers","Bills","POS"];
+const billingAccess=document.documentElement.dataset.billingAccess!=="false";
+const viewLabels=["Overview","Assets","Numbers",...(billingAccess?["Bills"]:[]),...(document.documentElement.dataset.canEdit!=="false"?["POS"]:[])];
 function adjacentOutlet(step,focusControl=false){
   const box=$("#box");
   if(!box.dataset.outlet||box.dataset.statusBusy)return false;
@@ -608,6 +609,7 @@ function bindBillRange(){
 }
 let rangeRequest=0;
 async function refreshBillRange(){
+  if(!billingAccess)return;
   const version=++rangeRequest;
   try{
     const r=await fetch("/api/billing-summary",{cache:"no-store",signal:AbortSignal.timeout(8000)});
@@ -653,7 +655,7 @@ function render360(o,{assets,bills}){
     $("#billLines").innerHTML=(lines.length?"":'<p class="nbox">No generated bills for this period.</p>')+
       [...grouped].map(([num,items])=>`<details class="bill-number"><summary><b>${esc(num)}</b><strong>${items.length?money(sumBill(items)):"—"}</strong></summary>
         ${items.map(x=>`<div><span>${esc(x.month)} · ${vendorName[x.vendor]}</span><span>${money(x.amount)}</span></div>`).join("")||"No charges in this period"}</details>`).join("");
-    const metrics=[["Assets",assets.length],["Numbers",o.phones.length],["Bills",total]];
+    const metrics=[["Assets",assets.length],["Numbers",o.phones.length],...(billingAccess?[["Bills",total]]:[])];
     $("#snapshot").innerHTML=metrics.map(([key,value])=>`<button type="button" data-jump="${key}"><span>${key==="Bills"?"Total bill "+(month||""):key} ↗</span><strong>${esc(value)}</strong></button>`).join("");
     $$("#snapshot button").forEach(btn=>btn.onclick=()=>$('#box [data-view="'+btn.dataset.jump+'"]').click());
   }
@@ -895,18 +897,21 @@ async function exportOutlets(type,outlet=null,control=null){
   const button=control||$(type==="csv"?"#exportCsv":"#exportExcel");button.disabled=true;
   const period={from:billRange.from,to:billRange.to};
   try{
-    const res=await fetch("/api/billing",{cache:"no-store",signal:AbortSignal.timeout(10000)});
-    if(!res.ok)throw Error();
-    const {bills}=await res.json();
+    let bills=[];
+    if(billingAccess){
+      const res=await fetch("/api/billing",{cache:"no-store",signal:AbortSignal.timeout(10000)});
+      if(!res.ok)throw Error();
+      ({bills}=await res.json());
+    }
     if(!period.from&&bills.length){
       applyBillMonths(bills.map(x=>x.month));
       period.from=billRange.from;period.to=billRange.to;
     }
     const filename="orins-it-"+(outlet?"MPO-"+outlet.kode:"outlets")+"-"+(period.from?period.from+"_"+period.to:todayISO());
-    const {summary,numbers,lines,csv}=billingExport(rows,bills,period);
+    const {summary,numbers,lines,csv}=billingAccess?billingExport(rows,bills,period):{summary:rows,csv:rows};
     if(type==="csv"){downloadCsv(csv,filename+".csv");return}
     const XLSX=await loadExcel(),book=XLSX.utils.book_new();
-    for(const [name,values] of [["Outlets",summary],["Number totals",numbers],["Bill details",lines]]){
+    for(const [name,values] of [["Outlets",summary],["Number totals",numbers],["Bill details",lines]].filter(([,values])=>values)){
       const sheet=XLSX.utils.aoa_to_sheet(values);
       sheet["!autofilter"]={ref:sheet["!ref"]};
       sheet["!cols"]=values[0].map((h,i)=>({wch:i===1?35:Math.max(16,h.length+3)}));

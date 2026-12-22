@@ -1,6 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
+import { userInfo } from 'node:os';
+import { Access, asActor } from './access.ts';
 import { baseOutlets, Records } from './records.ts';
 import type { AssetSheet, OutletDataset } from './records.ts';
 
@@ -11,7 +13,7 @@ mkdirSync(dirname(database), { recursive: true });
 const db = new DatabaseSync(database);
 db.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON');
 const records = new Records(db, database);
-const portal = `http://127.0.0.1:${process.env.OPS_PORT || 3000}`;
+const access=new Access(db);
 
 async function fetchSource(url: string) {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -26,13 +28,20 @@ async function fetchSource(url: string) {
 }
 
 async function assets() {
-  const list = await (await fetchSource(portal + '/api/assets?action=sheets')).json();
+  if(!process.env.OPS_ASSETS_URL)throw Error('Isi OPS_ASSETS_URL untuk impor aset, atau pulihkan backup SQLite.');
+  const source=async(params:Record<string,string>)=>{
+    const url=new URL(process.env.OPS_ASSETS_URL!);
+    url.searchParams.set('token',process.env.OPS_ASSETS_TOKEN||'');
+    for(const [key,value] of Object.entries(params))url.searchParams.set(key,value);
+    return fetchSource(url.href);
+  };
+  const list = await (await source({action:'sheets'})).json();
   if (!list.ok || !Array.isArray(list.sheets) || !list.sheets.length) throw new Error('Daftar kategori aset tidak dapat dimuat.');
   const result: AssetSheet[] = [];
   for (let i = 0; i < list.sheets.length; i += 3) {
     const batch = await Promise.all(list.sheets.slice(i, i + 3).map(async (entry: { gid: string; name: string; count?: number }) => {
       const gid = String(entry.gid);
-      const file = await fetchSource(portal + '/api/assets?' + new URLSearchParams({ action: 'list', gid, rev: '' }));
+      const file = await source({action:'list',gid,rev:''});
       const sheet = await file.json();
       if (!sheet.ok || !Array.isArray(sheet.headers) || !Array.isArray(sheet.rows) ||
           (typeof entry.count === 'number' && entry.count !== sheet.rows.length)) throw new Error('Jumlah baris kategori aset tidak sesuai.');
@@ -74,7 +83,10 @@ try {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const backupFile = database + '.before-import-' + stamp;
   await backup(db, backupFile);
-  records.import(assetData, outletData);
+  asActor({id:0,username:'windows:'+userInfo().username},()=>records.import(assetData,outletData,()=>{
+    access.audit('aset','import','Initial inventory',{assets:assetCount,categories:assetData.length});
+    access.audit('outlet','import','Initial outlet master',{outlets:outletCount});
+  }));
   console.log(`Impor terverifikasi: ${assetCount} aset dalam ${assetData.length} kategori dan ${outletCount} outlet. SQLite sekarang menjadi sumber utama.`);
   console.log(`Cadangan sebelum impor: ${backupFile}`);
 } catch (error) {

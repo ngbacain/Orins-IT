@@ -1,0 +1,137 @@
+const byId=id=>document.getElementById(id);
+const status=byId('message');
+const sections=['password','permissions','audit'];
+const labels={aset:'Asset Inventory',outlet:'Outlets',tagihan:'Billing Generator',shift:'Shift Generator',
+  access:'Access management',activity:'Document activity',organization:'IT Organization',attention:'Needs Attention'};
+const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'});
+let account,roster,cursor=null,auditVersion=0;
+function clearAssetCache(){
+  try{
+    for(const key of Object.keys(localStorage))if(/^aset_(?:c2_|catalog_v1$|sheets$)/.test(key))localStorage.removeItem(key);
+  }catch{}
+}
+async function api(path,data){
+  const response=await fetch(path,data===undefined?{cache:'no-store'}:{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),
+  });
+  if(!response.ok){
+    if(response.status===401&&path!=='/api/login')location.replace('/login');
+    throw Error(response.status===429?'Too many attempts. Try again later.':
+      response.status===401?'Incorrect username or password.':
+        response.status===403?'You do not have access.':'The request failed. Check the form or try again.');
+  }
+  return response.json();
+}
+function formHandler(id,handler){
+  byId(id).onsubmit=async event=>{
+    event.preventDefault();
+    const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    button.disabled=true;
+    status.textContent='';
+    try{await handler(form,Object.fromEntries(new FormData(form)));}
+    catch(error){status.textContent=error.message;}
+    finally{button.disabled=false;}
+  };
+}
+formHandler('sign-in',async (form,fields)=>{
+  await api('/api/login',fields);
+  clearAssetCache();
+  location.replace('/');
+});
+formHandler('change-password',async (form,fields)=>{
+  await api('/api/password',fields);form.reset();clearAssetCache();location.replace('/login');
+});
+byId('log-out').onclick=async()=>{
+  try{await api('/api/logout',{});clearAssetCache();location.replace('/login');}
+  catch(error){status.textContent=error.message;}
+};
+
+const roleForm=byId('role-form'), userForm=byId('user-form');
+const rolePicker=byId('role-picker'), userPicker=byId('user-picker');
+function showRole(){
+  const role=roster.roles.find(item=>item.id===rolePicker.value);
+  roleForm.elements.name.value=role?.name||'';
+  byId('role-grants').replaceChildren(...roster.modules.map(module=>{
+    const label=document.createElement('label');label.className='permission';label.textContent=module.name;
+    const select=document.createElement('select');select.name=module.id;
+    select.add(new Option('No access',''));select.add(new Option('View','view'));select.add(new Option('Edit','edit'));
+    select.value=role?.permissions[module.id]||'';label.append(select);return label;
+  }));
+}
+function showUser(){
+  const user=roster.users.find(item=>String(item.id)===userPicker.value);
+  userForm.elements.username.value=user?.username||'';
+  userForm.elements.username.readOnly=!!user;
+  userForm.elements.name.value=user?.name||'';
+  userForm.elements.role.value=user?.role||'';
+  userForm.elements.active.checked=user?!!user.active:true;
+  userForm.elements.password.value='';
+  userForm.elements.password.required=!user;
+}
+async function loadRoster(){
+  roster=await api('/api/access');
+  rolePicker.replaceChildren(new Option('New role',''),...roster.roles.filter(role=>role.id!=='admin').map(role=>new Option(role.name,role.id)));
+  userPicker.replaceChildren(new Option('New account',''),...roster.users.map(user=>new Option(user.username,user.id)));
+  userForm.elements.role.replaceChildren(new Option('Select role',''),...roster.roles.map(role=>new Option(role.name,role.id)));
+  showRole();showUser();
+}
+rolePicker.onchange=showRole;userPicker.onchange=showUser;
+formHandler('role-form',async (form,fields)=>{
+  const permissions=Object.fromEntries(roster.modules.filter(module=>fields[module.id]).map(module=>[module.id,fields[module.id]]));
+  await api('/api/access/role',{id:rolePicker.value||undefined,name:fields.name,permissions});
+  status.textContent='Role saved.';await loadRoster();
+});
+formHandler('user-form',async (form,fields)=>{
+  await api('/api/access/user',{...fields,id:userPicker.value?Number(userPicker.value):undefined,active:form.elements.active.checked});
+  form.elements.password.value='';
+  status.textContent='Account saved.';await loadRoster();
+});
+function describe(changes){
+  return Object.entries(changes).map(([field,value])=>{
+    if(value?.redacted)return field+' updated (value hidden)';
+    if(value&&typeof value==='object'&&Object.hasOwn(value,'before')&&Object.hasOwn(value,'after')){
+      return field+' · '+(value.before??'—')+' → '+(value.after??'—');
+    }
+    return field+' · '+(typeof value==='object'?JSON.stringify(value):value);
+  }).join('\n');
+}
+async function loadAudit(reset){
+  const version=++auditVersion;
+  const query=new URLSearchParams();
+  if(!reset&&cursor)query.set('before',String(cursor));
+  if(byId('audit-module').value)query.set('module',byId('audit-module').value);
+  const data=await api('/api/audit?'+query);
+  if(version!==auditVersion)return;
+  cursor=data.next;
+  byId('audit-more').hidden=!cursor;
+  const rows=byId('audit-rows');
+  if(reset)rows.replaceChildren();
+  for(const entry of data.entries){
+    const row=rows.insertRow();
+    for(const [i,value] of [date.format(new Date(entry.at)),entry.actor,labels[entry.module]||entry.module,entry.action,entry.record,describe(entry.changes)].entries()){
+      const cell=row.insertCell();cell.textContent=value;if(i===5)cell.style.whiteSpace='pre-wrap';
+    }
+  }
+  if(reset&&!data.entries.length){const cell=rows.insertRow().insertCell();cell.colSpan=6;cell.textContent='No changes recorded.';}
+}
+byId('audit-module').onchange=()=>void loadAudit(true).catch(error=>{status.textContent=error.message});
+byId('audit-more').onclick=()=>void loadAudit(false).catch(error=>{status.textContent=error.message});
+async function route(){
+  const page=location.hash.slice(1)||'password';
+  const destination=account.admin&&sections.includes(page)?page:'password';
+  sections.forEach(section=>{byId(section).hidden=section!==destination;});
+  if(destination==='permissions')await loadRoster();
+  if(destination==='audit')await loadAudit(true);
+}
+if(location.pathname==='/login'){
+  clearAssetCache();
+  byId('login-section').hidden=false;
+}else{
+  api('/api/session').then(({user})=>{
+    account=user;
+    byId('account-nav').hidden=false;byId('admin-link').hidden=!user.admin;byId('audit-link').hidden=!user.admin;
+    for(const [id,name] of Object.entries(labels))byId('audit-module').add(new Option(name,id));
+    addEventListener('hashchange',()=>void route().catch(error=>{status.textContent=error.message}));
+    return route();
+  }).catch(error=>{status.textContent=error.message});
+}
