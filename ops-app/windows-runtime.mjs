@@ -11,6 +11,25 @@ export const managedCollectorUrl = url => url || 'http://127.0.0.1:8080';
 export const portalProbeHost = host => host === '0.0.0.0' ? '127.0.0.1' : host === '::' ? '::1' : host;
 export const portalUrl = (host, port) => `http://${host.includes(':') ? `[${host}]` : host}:${port}`;
 
+function collectorDiagnosis(startup, payload) {
+  if (payload?.error) {
+    if (/\b401\b|\b403\b|AuthError/i.test(String(payload.error))) return 'Collector hidup, tetapi autentikasi MikroTik ditolak.';
+    return 'Collector merespons, tetapi pengambilan data router gagal. Buka modul Infrastruktur untuk melihat statusnya.';
+  }
+  const message = {
+    'disabled': 'Autostart collector dimatikan oleh OPS_AUTOSTART_COLLECTOR=0.',
+    'missing-script': 'server.py collector tidak ditemukan di folder OrinsCorp Infrastructure atau OPS_COLLECTOR_DIR.',
+    'missing-router-config': 'Isi ROUTER_HOST, ROUTER_USER, dan ROUTER_PASS di .env atau monitoring.ps1.',
+    'python-unavailable': 'Python 3 tidak ditemukan oleh akun Task Scheduler. Isi OPS_PYTHON dengan path lengkap ke python.exe.',
+    'python-spawn-failed': 'Python ditemukan, tetapi proses collector tidak dapat dimulai oleh akun Task Scheduler.',
+    'python-import-error': 'Collector berhenti karena ada modul Python yang tidak dapat diimpor.',
+    'collector-exited': 'Proses collector berhenti'+(Number.isInteger(startup?.exitCode)?' dengan kode '+startup.exitCode:'')+'.',
+    'port-in-use': 'Port collector sudah dipakai, tetapi endpoint /api/data belum mengirim data router.',
+    'started': 'Python sudah berjalan, tetapi endpoint collector belum mengirim data router.',
+  };
+  return message[startup?.state]||'Collector belum siap. Cek collectorStartup pada /api/health.';
+}
+
 export function runtimeId(directory) {
   const path = realpathSync(directory);
   return createHash('sha256').update(process.platform === 'win32' ? path.toLowerCase() : path).digest('hex');
@@ -130,7 +149,9 @@ export async function deployWindows() {
     }, 30000);
     if (collectorReady) console.log('Collector lokal sudah mengirim data.');
     else {
-      console.error('Portal aktif, tetapi collector lokal belum mengirim data. Periksa Python, folder Infrastruktur, dan OPS_AUTOSTART_COLLECTOR di .env.');
+      const currentState=await readJson(health);
+      const payload=await readJson(new URL('/api/data',monitor));
+      console.error('Portal aktif. '+collectorDiagnosis(currentState?.collectorStartup,payload));
       process.exitCode = 1;
     }
   } else if (monitor) console.log('Portal memakai collector yang dikonfigurasi di OPS_MONITOR_URL.');

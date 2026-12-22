@@ -14,7 +14,8 @@ import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
-import { inventoryIps, watchInventory } from './collector.ts';
+import { inventoryIps, superviseCollector, watchInventory } from './collector.ts';
+import type { CollectorStartup } from './collector.ts';
 import { agentGroup, LaptopAgents } from './laptop-agent.mjs';
 
 test('Audit records real encrypted asset changes inside the write transaction',()=>{
@@ -109,6 +110,25 @@ test('Laptop agent validates signed reports and updates a single read-only inven
     assert.equal(agents.accept(report(now+2),now+2),401);
     assert.equal(agents.accept(report(now+2,{},replacement.secret),now+2),200);
   } finally { db.close(); }
+});
+
+test('Collector autostart reports a missing source without attempting to spawn Python',async t=>{
+  const socket=createServer();
+  socket.listen(0,'127.0.0.1');
+  await once(socket,'listening');
+  const {port}=socket.address() as AddressInfo;
+  await new Promise<void>(done=>socket.close(()=>done()));
+  const former={directory:process.env.OPS_COLLECTOR_DIR,autostart:process.env.OPS_AUTOSTART_COLLECTOR};
+  process.env.OPS_COLLECTOR_DIR=resolve(import.meta.dirname,'missing-collector-fixture');
+  process.env.OPS_AUTOSTART_COLLECTOR='1';
+  t.after(()=>{
+    if(former.directory===undefined)delete process.env.OPS_COLLECTOR_DIR;else process.env.OPS_COLLECTOR_DIR=former.directory;
+    if(former.autostart===undefined)delete process.env.OPS_AUTOSTART_COLLECTOR;else process.env.OPS_AUTOSTART_COLLECTOR=former.autostart;
+  });
+  const status:CollectorStartup={state:'idle'};
+  const stop=superviseCollector('http://127.0.0.1:'+port,status);
+  t.after(()=>stop?.());
+  await t.waitFor(()=>assert.equal(status.state,'missing-script'));
 });
 
 test('Inventory uses uniquely identified bound RouterOS leases and live WAN addresses', () => {

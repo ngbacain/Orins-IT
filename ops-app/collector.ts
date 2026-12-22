@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { execFile, spawn } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createConnection, isIPv4 } from 'node:net';
 import { resolve } from 'node:path';
 
@@ -10,8 +10,12 @@ function optionalText(path: string) {
   try { return readFileSync(path, 'utf8'); } catch { return ''; }
 }
 
-function inventorySettings() {
-  return optionalText(resolve(source, 'monitoring.ps1'));
+function collectorDirectory(){
+  return resolve(process.env.OPS_COLLECTOR_DIR||source);
+}
+
+function inventorySettings(directory=collectorDirectory()) {
+  return optionalText(resolve(directory, 'monitoring.ps1'));
 }
 
 function localTarget(url?: string) {
@@ -36,7 +40,8 @@ function collectorEnvironment(settings: string, port?: number) {
     const assignment = /^\s*\$env:([A-Z_]+)\s*=\s*(?:'((?:[^']|'')*)'|"([^"$`]+)")\s*;?\s*(?:#.*)?$/i.exec(line);
     if (assignment && allowed.test(assignment[1].toUpperCase())) {
       const [, name, single, double] = assignment;
-      env[name.toUpperCase()] = single === undefined ? double : single.replace(/''/g, "'");
+      const key=name.toUpperCase();
+      if(!env[key])env[key] = single === undefined ? double : single.replace(/''/g, "'");
     }
   }
   return env;
@@ -80,22 +85,65 @@ export function localTopology(url?: string) {
   let overrides = {};
   try { overrides = JSON.parse(file.trim() || '{}') || {}; }
   catch { console.warn('Invalid data/topology.json. Using collector settings.'); }
+  const directory=collectorDirectory();
   const reference = [
-    optionalText(resolve(source, 'static', 'index.html')),
-    optionalText(resolve(source, 'static', 'topology.js')),
+    optionalText(resolve(directory, 'static', 'index.html')),
+    optionalText(resolve(directory, 'static', 'topology.js')),
   ].join('\n');
   const legacy=localTarget(url)?reference:reference.split(/\r?\n/).filter(line=>
     /row\(["'](?:Hypernet|IndiBiz)["']|^\s*(?:hypernet|indibiz):\s*\{/i.test(line)).join('\n');
   return topologyAddresses(inventorySettings(), legacy, overrides);
 }
 
-function launchCollector(port?: number) {
-  const env = collectorEnvironment(readFileSync(resolve(source, 'monitoring.ps1'), 'utf8'), port);
-  if (!env.ROUTER_HOST || !env.ROUTER_USER || !env.ROUTER_PASS) {
-    throw new Error('Lengkapi konfigurasi router pada monitoring.ps1 atau environment collector.');
+export type CollectorStartupState='idle'|'external'|'disabled'|'starting'|'started'|'port-in-use'|
+  'missing-script'|'missing-router-config'|'python-unavailable'|'python-spawn-failed'|'collector-exited'|'python-import-error';
+export type CollectorStartup={state:CollectorStartupState;exitCode?:number};
+class CollectorStartupError extends Error {
+  readonly state:CollectorStartupState;
+  constructor(state:CollectorStartupState,message:string){super(message);this.state=state;}
+}
+type PythonCommand={file:string;args:string[]};
+function pythonCandidates(env:NodeJS.ProcessEnv,platform:NodeJS.Platform):PythonCommand[]{
+  const configured=env.OPS_PYTHON?.trim().replace(/^"(.+)"$/,'$1');
+  if(configured)return [{file:configured,args:[]}];
+  if(platform!=='win32')return [{file:'python3',args:[]},{file:'python',args:[]}];
+  // PATH on a scheduled task may contain a Microsoft Store alias before Python.
+  const commands=[{file:'py.exe',args:['-3']},{file:'python.exe',args:[]},{file:'python3.exe',args:[]}];
+  for(const parent of [env.LOCALAPPDATA&&resolve(env.LOCALAPPDATA,'Programs','Python'),env.PROGRAMFILES]){
+    if(!parent)continue;
+    try{
+      for(const dir of readdirSync(parent,{withFileTypes:true}).filter(d=>d.isDirectory()&&/^Python3\d{1,2}$/i.test(d.name))
+        .sort((a,b)=>Number(b.name.slice(6))-Number(a.name.slice(6)))){
+        commands.push({file:resolve(parent,dir.name,'python.exe'),args:[]});
+      }
+    }catch{}
   }
-  return spawn(env.OPS_PYTHON || 'python.exe', ['-u', 'server.py', '--collector-only'],
-    { cwd: source, env, stdio: 'inherit', windowsHide: true });
+  return commands;
+}
+
+async function pythonFor(env:NodeJS.ProcessEnv){
+  for(const candidate of pythonCandidates(env,process.platform)){
+    const valid=await new Promise<boolean>(done=>{
+      execFile(candidate.file,[...candidate.args,'--version'],{env,windowsHide:true,timeout:2500,encoding:'utf8'},
+        (error,stdout,stderr)=>done(!error&&/^Python 3\.\d+/m.test(stdout+'\n'+stderr)));
+    });
+    if(valid)return candidate;
+  }
+  throw new CollectorStartupError('python-unavailable','Python 3 tidak ditemukan atau tidak bisa dijalankan oleh akun portal. Periksa OPS_PYTHON.');
+}
+
+async function launchCollector(port?:number,stdio:'inherit'|'pipe'='inherit',signal?:AbortSignal){
+  const directory=collectorDirectory();
+  if(!statSync(resolve(directory,'server.py'),{throwIfNoEntry:false})?.isFile()){
+    throw new CollectorStartupError('missing-script','server.py collector tidak ditemukan. Periksa folder OrinsCorp Infrastructure atau OPS_COLLECTOR_DIR.');
+  }
+  const env=collectorEnvironment(inventorySettings(directory),port);
+  if(!env.ROUTER_HOST||!env.ROUTER_USER||!env.ROUTER_PASS){
+    throw new CollectorStartupError('missing-router-config','Konfigurasi ROUTER_HOST, ROUTER_USER, atau ROUTER_PASS belum lengkap di .env atau monitoring.ps1.');
+  }
+  const python=await pythonFor(env);
+  if(signal?.aborted)return;
+  return spawn(python.file,[...python.args,'-u','server.py','--collector-only'],{cwd:directory,env,stdio,windowsHide:true});
 }
 
 function portInUse(target: { host: string; port: number }) {
@@ -111,49 +159,75 @@ function portInUse(target: { host: string; port: number }) {
   });
 }
 
-export function superviseCollector(url?: string) {
+export function superviseCollector(url?: string,startup:CollectorStartup={state:'idle'},retryInterval=5000) {
   const target = localTarget(url);
-  if (!target || process.env.OPS_AUTOSTART_COLLECTOR === '0') return;
+  if (!target){startup.state=url?'external':'idle';return;}
+  if(process.env.OPS_AUTOSTART_COLLECTOR==='0'){startup.state='disabled';return;}
   const { port } = target;
 
   let stopped = false;
   let retry: NodeJS.Timeout | undefined;
-  let child: ReturnType<typeof launchCollector> | undefined;
+  let child: Awaited<ReturnType<typeof launchCollector>>;
+  const abort=new AbortController();
   let reported = '';
   const report = (message: string) => {
     if (reported !== message) console.error(message);
     reported = message;
   };
   const schedule = () => {
-    if (!stopped) retry = setTimeout(check, 5000).unref();
+    if (!stopped) retry = setTimeout(check, retryInterval).unref();
   };
   const check = async () => {
     const occupied = await portInUse(target);
     if (stopped) return;
     if (occupied) {
       reported = '';
+      startup.state='port-in-use';
+      delete startup.exitCode;
       schedule();
       return;
     }
     try {
-      const collector = launchCollector(port);
+      const collector = await launchCollector(port,'pipe',abort.signal);
+      if(!collector)return;
       child = collector;
-      collector.once('error', () => report('Collector: Python tidak dapat dijalankan. Periksa OPS_PYTHON.'));
+      let failure:CollectorStartupState='collector-exited';
+      collector.stdout?.resume();
+      collector.stderr?.on('data',(chunk:Buffer)=>{
+        if(/ModuleNotFoundError|ImportError/.test(chunk.toString()))failure='python-import-error';
+      });
+      collector.once('spawn',()=>{
+        startup.state='started';
+        delete startup.exitCode;
+      });
+      collector.once('error', () => {
+        failure='python-spawn-failed';
+        startup.state=failure;
+        report('Collector: Python ditemukan tetapi tidak dapat memulai proses collector.');
+      });
       collector.once('close', code => {
         child = undefined;
-        if (!stopped && collector.pid) report(code === null ? 'Collector berhenti. Mencoba lagi.' :
-          `Collector berhenti (kode ${code}). Mencoba lagi.`);
+        if (!stopped){
+          startup.state=failure;
+          if(code!==null)startup.exitCode=code;
+          report(code === null ? 'Collector berhenti. Mencoba lagi.' :
+            `Collector berhenti (kode ${code}). Mencoba lagi.`);
+        }
         schedule();
       });
     } catch (error) {
+      startup.state=error instanceof CollectorStartupError?error.state:'python-spawn-failed';
+      delete startup.exitCode;
       report(`Collector: ${(error as Error).message}`);
       schedule();
     }
   };
 
+  startup.state='starting';
   void check();
   return () => {
     stopped = true;
+    abort.abort();
     clearTimeout(retry);
     child?.kill();
   };
@@ -164,7 +238,8 @@ if (import.meta.main) {
   if (process.env.OPS_MONITOR_URL && !target) {
     throw new Error('Collector lokal memerlukan OPS_MONITOR_URL HTTP menuju localhost dengan port.');
   }
-  const child = launchCollector(target?.port);
+  const child = await launchCollector(target?.port);
+  if(!child)throw Error('Collector dibatalkan.');
   child.on('error', () => {
     console.error('Python tidak dapat dijalankan. Isi OPS_PYTHON dengan path python.exe.');
     process.exitCode = 1;

@@ -12,6 +12,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
 import { localTopology, superviseCollector, watchInventory } from './collector.ts';
+import type { CollectorStartup } from './collector.ts';
 import type { LeaseDiscovery } from './collector.ts';
 import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './windows-runtime.mjs';
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
@@ -74,6 +75,7 @@ const assetsToken = process.env.OPS_ASSETS_TOKEN ?? '';
 const monitorUrl = managed ? managedCollectorUrl(process.env.OPS_MONITOR_URL) : process.env.OPS_MONITOR_URL;
 const topology = localTopology(monitorUrl);
 const topologyLeaseDiscovery:LeaseDiscovery={state:'waiting',matched:0};
+const collectorStartup:CollectorStartup={state:'idle'};
 const outletUrl = process.env.OPS_OUTLET_URL;
 const outletCsvUrls = process.env.OPS_OUTLET_CSV_URL ? [process.env.OPS_OUTLET_CSV_URL] : [];
 const events: readonly EventId[] = ['form_pdf', 'billing_pdf', 'billing_xlsx', 'label_print'];
@@ -470,7 +472,7 @@ export const server = createServer(async (req, res) => {
       if(form){res.writeHead(303,{'Location':destination,'Cache-Control':'no-store'});res.end();return;}
       return json(res,200,{ok:true,next:destination});
     }
-    if(req.method==='GET'&&path==='/api/health')return json(res,200,{...health,dataImported:records.ready(),accessReady:access.ready(),accessDatabase:access.instance()});
+    if(req.method==='GET'&&path==='/api/health')return json(res,200,{...health,dataImported:records.ready(),accessReady:access.ready(),accessDatabase:access.instance(),collectorStartup});
     if(req.method==='GET'&&path==='/login')return respond(res,200,loginPage(access.ready()?'':'Portal setup is incomplete. Run Buat Admin Portal.cmd on the server that hosts this portal.'),htmlType);
     if(req.method==='GET'&&path==='/access-client.js')return respond(res,200,accessClient,jsType);
     if(req.method==='GET'&&path==='/favicon.ico')return respond(res,200,favicon,'image/x-icon');
@@ -743,7 +745,7 @@ server.listen(port, host, () => {
   sample();
   const samples = setInterval(sample, 30000).unref();
   server.once('close', () => clearInterval(samples));
-  const stopCollector = superviseCollector(monitorUrl);
+  const stopCollector = superviseCollector(monitorUrl,collectorStartup);
   if (!stopCollector) return;
   const shutdown = () => {
     stopCollector();
