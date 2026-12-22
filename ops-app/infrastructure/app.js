@@ -759,6 +759,10 @@ async function tick(){
   try {
     const r = await fetch("/api/data", {cache: "no-store", signal: AbortSignal.timeout(12000)});
     const payload = await r.json();
+    if (r.status === 401 || r.status === 403) {
+      render({error:r.status===401 ? "Session expired. Sign in again." : "Infrastructure access is required."});
+      return;
+    }
     try { render(payload); }
     catch (error) {
       console.error(error);
@@ -772,4 +776,13 @@ async function tick(){
   }
 }
 tick();
-setInterval(tick, 4000);
+// Read partial device results while RouterOS is still collecting the first sample.
+const startedAt = Date.now();
+async function pollCollector(){
+  await tick();
+  setTimeout(pollCollector, !lastD && Date.now()-startedAt < 15000 ? 1200 : 4000);
+}
+setTimeout(pollCollector,1200);
+window.addEventListener('message', event=>{
+  if(event.origin===location.origin && event.source===window.parent && event.data==='orins:module-visible')tick();
+});

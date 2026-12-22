@@ -146,6 +146,14 @@ async function route(){
 if(location.pathname==='/login'||location.pathname==='/api/login'){
   clearAssetCache();
   byId('login-section').hidden=false;
+  byId('sign-in').before(status);
+  const art=document.querySelector('.orbits');
+  const interactive=matchMedia('(prefers-reduced-motion:no-preference) and (pointer:fine)');
+  document.addEventListener('pointermove',event=>{
+    if(!interactive.matches)return;
+    art.style.setProperty('--x', (event.clientX/innerWidth-.5)*48+'px');
+    art.style.setProperty('--y', (event.clientY/innerHeight-.5)*48+'px');
+  },{passive:true});
 }else{
   api('/api/session').then(({user})=>{
     account=user;

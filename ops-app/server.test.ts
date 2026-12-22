@@ -318,6 +318,13 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal((await viewer('/api/session')).status,401);
     const limitedCookie=await login('fixture-planner','fixture-planner-password');
     assert.equal((await fetch(base+'/modul/shift/',{headers:{Cookie:limitedCookie}})).status,200);
+    for(const path of ['/modul/outlet/','/modul/telekomunikasi/']){
+      const page=await fetch(base+path,{headers:{Cookie:limitedCookie}});
+      assert.equal(page.status,200);
+      assert.match(await page.text(),/data-can-edit="false"/);
+    }
+    const limited=await (await fetch(base+'/api/portal-session',{headers:{Cookie:limitedCookie}})).json();
+    assert.deepEqual(limited.user.permissions,{shift:'view',outlet:'view',telekomunikasi:'view'});
     assert.equal((await fetch(base+'/api/shift-schedule',{method:'POST',
       headers:{Cookie:limitedCookie,Origin:base,'Content-Type':'application/json'},body:JSON.stringify(draft)})).status,403);
     const user=(await(await get('/api/access')).json()).users.find((item:{username:string})=>item.username==='fixture-planner');
@@ -900,4 +907,25 @@ test('XL attachment reads separate currency cells, multiline headers and explici
   assert.equal(bill.meta.prev,-1200);
   assert.equal(bill.rows[0].all,0);
   assert.equal(bill.meta.tot,0);
+});
+
+test('XL PDF totals appear once below the final row across pages', async()=>{
+  const {readFileSync}=await import('node:fs');
+  const html=readFileSync(new URL('../Generator Tagihan.html',import.meta.url),'utf8');
+  const draw=runInNewContext(html.slice(html.indexOf('async function drawLampiranXL('),html.indexOf('async function drawShot('))+'\ndrawLampiranXL',{
+    PDFLib:{rgb:()=>null},winAnsi:String,embedImg:async()=>null,LOGO_XL:null,
+    pageKit:()=>({T:(y:number)=>792-y}),toNum:Number
+  });
+  const pages:string[][]=[];
+  const doc={addPage(){
+    const texts:string[]=[];
+    pages.push(texts);
+    return {drawLine(){},drawRectangle(){},drawText(value:string){texts.push(value)}};
+  }};
+  const font={widthOfTextAtSize:(v:string,size:number)=>v.length*size/2};
+  const rows=Array.from({length:210},()=>({paid:1,prev:2,total:125000,all:0}));
+  await draw(doc,font,font,{data:{meta:{},rows}});
+  assert.equal(pages.length,3);
+  assert.equal(pages.flat().filter(t=>t==='TOTAL').length,1);
+  assert.deepEqual(pages.at(-1)?.slice(-5),['TOTAL','Rp 210.00','Rp 420.00','Rp 26,250,000.00','Rp 0.00']);
 });

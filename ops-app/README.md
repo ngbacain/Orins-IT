@@ -6,7 +6,7 @@ Portal TypeScript untuk Dept Head, Div Head, dan tim IT. Summary Board menempatk
 
 ### Login, role, dan Audit Trail
 
-Tanpa login, pengunjung dapat melihat semua kartu modul, menggunakan Number Requests dan membaca direktori Outlet beserta nomor teleponnya. Server menolak perubahan Outlet dan menyembunyikan kredensial POS, aset, tagihan serta ringkasan internal. Modul lain meminta pengunjung masuk.
+Tanpa login, pengunjung dapat melihat daftar semua modul di Summary Board, menggunakan Number Requests dan membaca direktori Outlet beserta nomor teleponnya. Server menolak perubahan Outlet dan menyembunyikan kredensial POS, aset, tagihan serta ringkasan internal. Modul lain meminta pengunjung masuk. Navbar hanya menampilkan modul publik dan modul sesuai izin akun.
 
 Sesudah pembaruan pertama, klik **Buat Admin Portal.cmd** di folder deployment yang menjalankan portal di server. Isi username dan password awal (minimal 8 karakter). Jika portal sedang berjalan, skrip mencocokkan database yang dibuka dengan database portal. Login tertutup sampai ada admin aktif.
 

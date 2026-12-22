@@ -23,6 +23,12 @@ import type { Actor } from './access.ts';
 import type { EventId, Source, Status, Summary } from './model.ts';
 
 const app = import.meta.dirname;
+// Direct launches from a different working directory must use the same collector
+// settings as npm start and the Windows task. Explicit environment values win.
+if(import.meta.main){
+  try { process.loadEnvFile(join(app,'.env')); }
+  catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+}
 const managed = process.argv.includes('--managed-windows');
 const health = { checkout: runtimeId(app), boot: randomUUID(), managed };
 const faviconPng = readFileSync(join(app, 'infrastructure', 'favicon.png'));
@@ -485,8 +491,10 @@ export const server = createServer(async (req, res) => {
     if(req.method==='GET'&&path==='/style.css')return respond(res,200,css,staticTypes['.css']);
     if(req.method==='GET'&&path==='/brand.png')return respond(res,200,await readFile(join(app,'infrastructure','logo.png')),'image/png');
     const token=access.token(req.headers.cookie,secureCookie),session=access.session(token);
-    if(req.method==='GET'&&path==='/api/portal-session')return json(res,200,{user:session||guest});
-    const user=session||(req.method==='GET'&&(publicPaths.has(path)||uiAssets.has(path))?guest:null);
+    // Public reads stay available after sign-in without widening write or reporting permissions.
+    const portalUser=session ? {...session,permissions:{...guest.permissions,...session.permissions}} : guest;
+    if(req.method==='GET'&&path==='/api/portal-session')return json(res,200,{user:portalUser});
+    const user=req.method==='GET'&&(publicPaths.has(path)||uiAssets.has(path))?portalUser:session;
     if(!user){
       if(path.startsWith('/api/'))return json(res,401,{ok:false,error:'Sign in required.'});
       res.writeHead(303,{'Location':'/login','Cache-Control':'no-store'});res.end();return;
@@ -750,8 +758,8 @@ server.listen(port, host, () => {
   const stopInventory = watchInventory(monitorUrl, topology, undefined, topologyLeaseDiscovery);
   if (stopInventory) server.once('close', stopInventory);
   if (!import.meta.main) return;
+  const stopCollector = superviseCollector(monitorUrl,collectorStartup);
   const sample = () => {
-    void summarizeNetwork().catch(() => console.error('Network trend update failed.'));
     try {
       operations.inventory();
       operations.openings();
@@ -759,8 +767,17 @@ server.listen(port, host, () => {
   };
   sample();
   const samples = setInterval(sample, 30000).unref();
-  server.once('close', () => clearInterval(samples));
-  const stopCollector = superviseCollector(monitorUrl,collectorStartup);
+  // The reference collector starts its device threads before the first RouterOS snapshot.
+  const started=Date.now();
+  let nextPoll:NodeJS.Timeout;
+  const pollNetwork=async()=>{
+    const network=await summarizeNetwork().catch(()=>null);
+    if(!server.listening)return;
+    const warming=network?.status!=='live' && Date.now()-started<30000;
+    nextPoll=setTimeout(pollNetwork,warming?2500:30000).unref();
+  };
+  nextPoll=setTimeout(pollNetwork,1000).unref();
+  server.once('close',()=>{clearInterval(samples);clearTimeout(nextPoll);});
   if (!stopCollector) return;
   const shutdown = () => {
     stopCollector();

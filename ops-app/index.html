@@ -101,7 +101,12 @@
           <div id="organization-tree">Loading IT Organization…</div>
         </section>
       </div>
-      <section id="workspace" class="workspace" aria-labelledby="current-page" hidden><div id="login-required" class="panel" hidden><h2>Sign in required</h2><p>Sign in to open this module.</p><a href="/login">Sign in</a></div><div id="frame-place"></div></section>
+      <section id="workspace" class="workspace" aria-labelledby="current-page" hidden><div id="login-required" hidden>
+        <i class="ph ph-lock-simple" aria-hidden="true"></i>
+        <h2 id="locked-title">Sign in required</h2>
+        <p>Sign in with your Orins account to open this module.</p>
+        <a href="/login">Sign in <i class="ph ph-arrow-right" aria-hidden="true"></i></a>
+      </div><div id="frame-place"></div></section>
     </main>
   </div>
   <dialog class="panel pic-dialog" id="pic-dialog" aria-labelledby="pic-title">

@@ -6,10 +6,18 @@
 <script src="/access-client.js" defer></script></head><body><main class="access">
 <header class="panel"><a href="/"><img src="/brand.png" alt="Orins"></a><div class="actions" id="account-nav" hidden><a href="/">Summary Board</a><a id="admin-home-link" href="#admin" hidden>Administrator Dashboard</a><a id="admin-link" href="#permissions" hidden>Access management</a><a id="audit-link" href="#audit" hidden>Audit Trail</a><a href="#password">Change password</a><button type="button" id="log-out">Sign out</button></div></header>
 <p role="status" id="message" aria-live="polite"><!--login-message--></p>
-<section class="panel" id="login-section" hidden><h1>Sign in to Orins IT</h1>
+<section id="login-section" hidden>
+<div class="login-art" aria-hidden="true">
+  <div class="orbits"><i></i><i></i><i></i><i></i><i></i><i></i><b></b></div>
+  <strong>Orins IT</strong>
+</div>
+<div class="login-content">
+<a href="/" class="login-back">← Summary Board</a>
+<h1>Sign in to Orins IT</h1>
 <form id="sign-in" method="post" action="/api/login"><label>Username<input autocomplete="username" name="username" required></label>
 <label>Password<input autocomplete="current-password" type="password" name="password" required></label>
-<button type="submit">Sign in</button></form></section>
+<button type="submit">Sign in <span aria-hidden="true">→</span></button></form>
+</div></section>
 <section class="panel" id="admin" hidden><h1>Administrator Dashboard</h1><div id="admin-stats" aria-live="polite"></div>
 <div class="actions"><a href="#permissions">Manage accounts and roles</a><a href="#audit">View Audit Trail</a><a href="/">Open Summary Board</a></div></section>
 <section class="panel" id="password" hidden><h1>Change password</h1><form id="change-password" method="post" action="/api/password">

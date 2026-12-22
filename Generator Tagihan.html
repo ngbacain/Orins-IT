@@ -1414,7 +1414,7 @@ async function drawLampiranXL(doc, F, FB, b) {
     // header row
     page.drawRectangle({ x: mx, y: T(y + rh), width: hx[12] - mx, height: rh, color: PDFLib.rgb(.867, .867, .867) });
     hd.forEach((h, j) => { const w = FB.widthOfTextAtSize(winAnsi(h), fs), sz = Math.min(fs, fs * (cw[j] - 2) / w); txt(h, (hx[j] + hx[j + 1]) / 2, y + 5, FB, sz, 'c'); }); D(mx, y, hx[12], y); D(mx, y + rh, hx[12], y + rh);
-    const cap = Math.floor((H - y - rh - 28) / rh); const slice = d.rows.slice(i, i + cap), y0 = y + rh;
+    const cap = Math.floor((H - y - 2 * rh - 28) / rh); const slice = d.rows.slice(i, i + cap), y0 = y + rh;
     slice.forEach((r, q) => {
       const yy = y0 + q * rh; page.drawRectangle({ x: hx[10], y: T(yy + rh), width: cw[10], height: rh, color: PDFLib.rgb(1, 1, 0) });
       const vals = [String(i + q + 1), r.cust, r.acc, r.msisdnRaw, r.name, r.limit, r.ent, r.status, r.paid, r.prev, r.total, r.all ?? (r.prev + r.total)];
@@ -1425,7 +1425,24 @@ async function drawLampiranXL(doc, F, FB, b) {
       });
       D(mx, yy + rh, hx[12], yy + rh);
     });
-    hx.forEach(x => D(x, y, x, y0 + slice.length * rh));
+    const bottom = y0 + slice.length * rh;
+    hx.forEach(x => D(x, y, x, bottom));
+    if (i + slice.length === nRows) {
+      const sums = [0,0,0,0];
+      for (const row of d.rows) {
+        const values = [row.paid, row.prev, row.total, row.all ?? (row.prev + row.total)];
+        values.forEach((value,j)=>{ sums[j] += Math.round(value * 100); });
+      }
+      page.drawRectangle({x:mx,y:T(bottom+rh),width:hx[12]-mx,height:rh,color:PDFLib.rgb(.86,.92,1)});
+      txt('TOTAL',mx+2,bottom+5,FB);
+      sums.forEach((sum,j)=>{
+        const col=j+8, amount='Rp '+acc(sum/100);
+        const size=Math.min(fs,fs*(cw[col]-3)/FB.widthOfTextAtSize(amount,fs));
+        txt(amount,hx[col+1]-1.5,bottom+5,FB,size,'r');
+      });
+      [0,8,9,10,11,12].forEach(col=>D(hx[col],bottom,hx[col],bottom+rh));
+      D(mx,bottom,hx[12],bottom); D(mx,bottom+rh,hx[12],bottom+rh);
+    }
     i += slice.length; pg++; if (!slice.length) break;
   }
 }
