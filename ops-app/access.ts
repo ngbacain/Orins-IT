@@ -11,7 +11,7 @@ export const asActor=<T>(actor:Pick<Actor,'username'|'id'>,run:()=>T)=>actorCont
 const moduleIds=new Set<string>(modules.map(m=>m.id));
 const usernameOf=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
 const validUsername=(value:string)=>/^[a-z0-9][a-z0-9._-]{2,49}$/.test(value);
-const validPassword=(value:unknown):value is string=>typeof value==='string'&&value.length>=12&&Buffer.byteLength(value)<=256;
+const validPassword=(value:unknown):value is string=>typeof value==='string'&&[...value].length>=8&&Buffer.byteLength(value)<=256;
 const ttl=8*60*60*1000;
 const digest=(token:string)=>createHash('sha256').update(token).digest('hex');
 const key=(password:string,salt:string)=>new Promise<Buffer>((resolve,reject)=>{
@@ -33,6 +33,7 @@ export class Access {
   constructor(db:DatabaseSync){
     this.db=db;
     db.exec(`
+      CREATE TABLE IF NOT EXISTS portal_instance(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS portal_role(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,permissions TEXT NOT NULL) STRICT;
       INSERT OR IGNORE INTO portal_role VALUES('admin','Administrator','{}');
       CREATE TABLE IF NOT EXISTS portal_user(
@@ -48,7 +49,9 @@ export class Access {
         action TEXT NOT NULL,record TEXT NOT NULL,changes TEXT NOT NULL
       ) STRICT;
     `);
+    db.prepare('INSERT OR IGNORE INTO portal_instance VALUES(1,?)').run(randomBytes(16).toString('hex'));
   }
+  instance(){return String(this.db.prepare('SELECT id FROM portal_instance WHERE singleton=1').get()!.id);}
 
   private decode(row:Record<string,unknown>):Actor {
     return {id:Number(row.id),username:String(row.username),name:String(row.name),role:String(row.role),
@@ -64,15 +67,17 @@ export class Access {
   ready(){return Boolean(this.db.prepare("SELECT 1 FROM portal_user WHERE role='admin' AND active=1").get());}
   async bootstrap(username:unknown,password:unknown,operator='system:setup'){
     const account=usernameOf(username);
-    if(!validUsername(account)||!validPassword(password))throw Error('Username 3–50 karakter dan password minimal 12 karakter diperlukan.');
-    if(this.db.prepare('SELECT 1 FROM portal_user').get())throw Error('Admin awal sudah dibuat.');
+    if(!validUsername(account)||!validPassword(password))throw Error('Username 3–50 karakter dan password minimal 8 karakter diperlukan.');
+    if(this.ready())throw Error('Admin aktif sudah tersedia. Kelola akun dari Dashboard Administrator.');
+    if(this.db.prepare('SELECT 1 FROM portal_user WHERE username=?').get(account))throw Error('Username sudah ada. Pilih username admin baru.');
     const hash=await passwordHash(password);
     return asActor({id:0,username:operator},()=>{
       this.db.exec('BEGIN IMMEDIATE');
       try{
         const created=this.db.prepare(`INSERT INTO portal_user(username,name,role,password)
-          SELECT ?,?,'admin',? WHERE NOT EXISTS(SELECT 1 FROM portal_user)`).run(account,account,hash);
-        if(!created.changes)throw Error('Admin awal sudah dibuat.');
+          SELECT ?,?,'admin',? WHERE NOT EXISTS(SELECT 1 FROM portal_user WHERE role='admin' AND active=1)
+          AND NOT EXISTS(SELECT 1 FROM portal_user WHERE username=?)`).run(account,account,hash,account);
+        if(!created.changes)throw Error('Admin aktif atau username tersebut sudah tersedia.');
         this.record('access','create',account,{role:'admin'});
         this.db.exec('COMMIT');
       }catch(error){this.db.exec('ROLLBACK');throw error;}
@@ -102,8 +107,9 @@ export class Access {
     const source=this.attempts.get(keys[0]);if(source)source.count=Math.max(0,source.count-1);
     return {status:200 as const,token,expires};
   }
-  token(header:string|undefined){
-    return /(?:^|;\s*)(?:__Host-)?orins_session=([\da-f]{64})(?:;|$)/.exec(header||'')?.[1]||'';
+  token(header:string|undefined,secure=false){
+    const pattern=secure?/(?:^|;\s*)__Host-orins_session=([\da-f]{64})(?:;|$)/:/(?:^|;\s*)orins_session=([\da-f]{64})(?:;|$)/;
+    return pattern.exec(header||'')?.[1]||'';
   }
   session(token:string):Actor|null{
     if(!token)return null;

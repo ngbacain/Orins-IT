@@ -38,7 +38,7 @@ const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&am
 
 nav.innerHTML = `<a href="#/" data-route="">${icon('grid')}<span>Summary Board</span></a><p><span>Ops. &amp; Maintenance</span></p>` +
   modules.map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('')+
-  (user.admin?'<p><span>Administration</span></p><a href="/access#permissions">'+icon('box')+'<span>Access Management</span></a><a href="/access#audit">'+icon('receipt')+'<span>Audit Trail</span></a>':'');
+  (user.admin?'<p><span>Administration</span></p><a href="/access#admin">'+icon('grid')+'<span>Administrator Dashboard</span></a><a href="/access#audit">'+icon('receipt')+'<span>Audit Trail</span></a>':'');
 select('modules').innerHTML = modules.map(module =>
   `<a class="module" href="#/${module.id}">${icon(module.icon)}<span><strong>${module.name}</strong><small>${module.desc}</small></span>${arrow}</a>`).join('');
 

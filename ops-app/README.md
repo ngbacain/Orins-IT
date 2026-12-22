@@ -6,9 +6,9 @@ Portal TypeScript untuk Dept Head, Div Head, dan tim IT. Summary Board menempatk
 
 ### Login, role, dan Audit Trail
 
-Sesudah pembaruan pertama, klik **Buat Admin Portal.cmd** di server. Isi username dan password awal (minimal 12 karakter). Skrip memakai database yang sama dengan portal melalui `OPS_DB` seperti proses server. Login tertutup sampai admin pertama dibuat.
+Sesudah pembaruan pertama, klik **Buat Admin Portal.cmd** di folder deployment yang menjalankan portal di server. Isi username dan password awal (minimal 8 karakter). Jika portal sedang berjalan, skrip mencocokkan database yang dibuka dengan database portal. Login tertutup sampai ada admin aktif.
 
-Di portal, buka **Access Management** untuk membuat role dan atur setiap modul ke **No access**, **View**, atau **Edit**. Buat akun dan pilih role-nya. Akun yang dinonaktifkan langsung kehilangan sesi. Pengguna harus masuk lagi jika izin role-nya berubah. Administrator selalu mendapat akses penuh.
+Admin langsung masuk ke **Administrator Dashboard**. Buka **Access Management** untuk membuat role dan atur setiap modul ke **No access**, **View**, atau **Edit**. Buat akun dan pilih role-nya. Akun yang dinonaktifkan langsung kehilangan sesi. Pengguna harus masuk lagi jika izin role-nya berubah. Administrator selalu mendapat akses penuh.
 
 **Audit Trail** tersedia untuk admin dan mulai mencatat sejak fitur ini aktif. Item menampilkan waktu WIB, akun, aksi, dan bidang yang berubah. Password, token, dan kredensial tidak disalin ke audit. Perubahan database yang dikerjakan portal tercatat. Untuk jadwal bersama, gunakan **Simpan jadwal ke portal**. Perubahan draft yang tinggal di browser dan perubahan manual di luar portal tidak tercatat sebagai perubahan portal.
 

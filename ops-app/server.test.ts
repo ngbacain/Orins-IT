@@ -215,8 +215,22 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
   };
   assert.equal((await fetch(base+'/api/assets?action=sheets')).status,401);
   assert.equal((await fetch(base+'/modul/shift/',{redirect:'manual'})).status,303);
-  await access.bootstrap('fixture-admin','fixture-admin-password');
-  const cookie=await login('fixture-admin','fixture-admin-password');
+  const healthBefore=await(await fetch(base+'/api/health')).json();
+  assert.equal(healthBefore.accessReady,false);
+  assert.match(await (await fetch(base+'/login')).text(),/Buat Admin Portal\.cmd/);
+  const loginForm=(password:string)=>fetch(base+'/api/login',{method:'POST',headers:{Origin:base},
+    body:new URLSearchParams({username:'fixture-admin',password}),redirect:'manual'});
+  assert.equal((await loginForm('Fixture8')).status,503);
+  await assert.rejects(()=>access.bootstrap('fixture-admin','Fixture'),/minimal 8/);
+  await access.bootstrap('fixture-admin','Fixture8');
+  const healthAfter=await(await fetch(base+'/api/health')).json();
+  assert.equal(healthAfter.accessReady,true);
+  assert.equal(healthAfter.accessDatabase,healthBefore.accessDatabase);
+  const native=await loginForm('Fixture8');
+  assert.equal(native.status,303);
+  assert.equal(native.headers.get('location'),'/access#admin');
+  assert.match(native.headers.get('set-cookie')||'',/HttpOnly/);
+  const cookie=await login('fixture-admin','Fixture8');
   const get = (path: string) => fetch(base + path,{headers:{Cookie:cookie}});
   await t.test('Laptop agent endpoint and read-only asset category', async () => {
     const directory=await (await get('/api/assets?action=sheets')).json();

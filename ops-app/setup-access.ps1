@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $username = Read-Host 'Username admin portal'
-$secure = Read-Host 'Password admin (minimal 12 karakter)' -AsSecureString
+$secure = Read-Host 'Password admin (minimal 8 karakter)' -AsSecureString
 $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
 Push-Location -LiteralPath $PSScriptRoot
 try {

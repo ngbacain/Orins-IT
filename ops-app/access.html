@@ -14,27 +14,29 @@ body{padding:24px;margin:0;color:#251637;background:linear-gradient(135deg,#fff6
 .access .check{display:flex;align-items:center;gap:7px}.access [hidden]{display:none!important}
 </style>
 <script src="/access-client.js" defer></script></head><body><main class="access">
-<header><img src="/brand.png" alt="Orins"><div class="actions" id="account-nav" hidden><a href="/">Summary Board</a><a href="#password">Change password</a><a id="admin-link" href="#permissions" hidden>Access management</a><a id="audit-link" href="#audit" hidden>Audit Trail</a><button type="button" id="log-out">Sign out</button></div></header>
-<p role="status" id="message" aria-live="polite"></p>
+<header><img src="/brand.png" alt="Orins"><div class="actions" id="account-nav" hidden><a href="/">Summary Board</a><a id="admin-home-link" href="#admin" hidden>Administrator Dashboard</a><a id="admin-link" href="#permissions" hidden>Access management</a><a id="audit-link" href="#audit" hidden>Audit Trail</a><a href="#password">Change password</a><button type="button" id="log-out">Sign out</button></div></header>
+<p role="status" id="message" aria-live="polite"><!--login-message--></p>
 <section id="login-section" hidden><h1>Sign in to Orins IT</h1>
-<form id="sign-in"><label>Username<input autocomplete="username" name="username" required></label>
+<form id="sign-in" method="post" action="/api/login"><label>Username<input autocomplete="username" name="username" required></label>
 <label>Password<input autocomplete="current-password" type="password" name="password" required></label>
 <button type="submit">Sign in</button></form></section>
-<section id="password" hidden><h1>Change password</h1><form id="change-password">
+<section id="admin" hidden><h1>Administrator Dashboard</h1><p id="admin-stats"></p>
+<div class="actions"><a href="#permissions">Manage accounts and roles</a><a href="#audit">View Audit Trail</a><a href="/">Open Summary Board</a></div></section>
+<section id="password" hidden><h1>Change password</h1><form id="change-password" method="post" action="/api/password">
 <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
-<label>New password<input type="password" name="next" autocomplete="new-password" minlength="12" required></label>
+<label>New password<input type="password" name="next" autocomplete="new-password" minlength="8" required></label>
 <button type="submit">Update password</button></form></section>
 <section id="permissions" hidden><h1>Access management</h1>
 <h2>Roles</h2><form id="role-form">
 <label>Edit role<select id="role-picker"></select></label><label>Role name<input name="name" maxlength="80" required></label>
 <div id="role-grants"></div><button type="submit">Save role</button></form>
-<h2>Accounts</h2><form id="user-form">
+<h2>Accounts</h2><form id="user-form" method="post" action="/api/access/user">
 <label>Edit account<select id="user-picker"></select></label>
 <label>Username<input name="username" autocomplete="off" minlength="3" maxlength="50" required></label>
 <label>Display name<input name="name" maxlength="100" required></label>
 <label>Role<select name="role" required></select></label>
-<label>Password<input name="password" type="password" autocomplete="new-password" minlength="12"></label>
-<small>Use at least 12 characters. Leave blank when editing to keep the current password.</small>
+<label>Password<input name="password" type="password" autocomplete="new-password" minlength="8"></label>
+<small>Use at least 8 characters. Leave blank when editing to keep the current password.</small>
 <label class="check"><input name="active" type="checkbox" checked> Active account</label>
 <button type="submit">Save account</button></form></section>
 <section id="audit" hidden><h1>Audit Trail</h1><label>Module or area<select id="audit-module"><option value="">All areas</option></select></label>

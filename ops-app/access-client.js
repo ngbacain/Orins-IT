@@ -1,6 +1,6 @@
 const byId=id=>document.getElementById(id);
 const status=byId('message');
-const sections=['password','permissions','audit'];
+const sections=['admin','password','permissions','audit'];
 const labels={aset:'Asset Inventory',outlet:'Outlets',tagihan:'Billing Generator',shift:'Shift Generator',
   access:'Access management',activity:'Document activity',organization:'IT Organization',attention:'Needs Attention'};
 const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'});
@@ -16,9 +16,10 @@ async function api(path,data){
   });
   if(!response.ok){
     if(response.status===401&&path!=='/api/login')location.replace('/login');
-    throw Error(response.status===429?'Too many attempts. Try again later.':
+    const result=await response.json().catch(()=>null);
+    throw Error(result?.message|| (response.status===429?'Too many attempts. Try again later.':
       response.status===401?'Incorrect username or password.':
-        response.status===403?'You do not have access.':'The request failed. Check the form or try again.');
+        response.status===403?'You do not have access.':'The request failed. Check the form or try again.'));
   }
   return response.json();
 }
@@ -34,9 +35,12 @@ function formHandler(id,handler){
   };
 }
 formHandler('sign-in',async (form,fields)=>{
-  await api('/api/login',fields);
+  status.textContent='Signing in…';
+  const result=await api('/api/login',fields);
+  const check=await fetch('/api/session',{cache:'no-store'});
+  if(!check.ok)throw Error('The browser did not keep your session. Allow cookies and use the configured portal address.');
   clearAssetCache();
-  location.replace('/');
+  location.replace(result.next==='/access#admin'?result.next:'/');
 });
 formHandler('change-password',async (form,fields)=>{
   await api('/api/password',fields);form.reset();clearAssetCache();location.replace('/login');
@@ -117,19 +121,24 @@ async function loadAudit(reset){
 byId('audit-module').onchange=()=>void loadAudit(true).catch(error=>{status.textContent=error.message});
 byId('audit-more').onclick=()=>void loadAudit(false).catch(error=>{status.textContent=error.message});
 async function route(){
-  const page=location.hash.slice(1)||'password';
+  const page=location.hash.slice(1)||(account.admin?'admin':'password');
   const destination=account.admin&&sections.includes(page)?page:'password';
   sections.forEach(section=>{byId(section).hidden=section!==destination;});
   if(destination==='permissions')await loadRoster();
+  if(destination==='admin'){
+    const {users,roles}=await api('/api/access');
+    byId('admin-stats').textContent=users.filter(item=>item.active).length+' active accounts · '+roles.length+' roles';
+  }
   if(destination==='audit')await loadAudit(true);
 }
-if(location.pathname==='/login'){
+if(location.pathname==='/login'||location.pathname==='/api/login'){
   clearAssetCache();
   byId('login-section').hidden=false;
 }else{
   api('/api/session').then(({user})=>{
     account=user;
     byId('account-nav').hidden=false;byId('admin-link').hidden=!user.admin;byId('audit-link').hidden=!user.admin;
+    byId('admin-home-link').hidden=!user.admin;
     for(const [id,name] of Object.entries(labels))byId('audit-module').add(new Option(name,id));
     addEventListener('hashchange',()=>void route().catch(error=>{status.textContent=error.message}));
     return route();

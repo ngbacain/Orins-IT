@@ -97,14 +97,19 @@ function respond(res: ServerResponse, status: number, body: string | Buffer, typ
 const json = (res: ServerResponse, status: number, body: unknown) =>
   respond(res, status, JSON.stringify(body), 'application/json; charset=utf-8');
 
-async function requestBody(req: IncomingMessage) {
+async function readBody(req: IncomingMessage) {
   req.setEncoding('utf8');
   let body = '';
   for await (const chunk of req) {
     body += chunk;
     if (body.length > 262144) throw new Error('Body terlalu besar');
   }
-  return JSON.parse(body);
+  return body;
+}
+async function requestBody(req: IncomingMessage){return JSON.parse(await readBody(req));}
+
+function loginPage(message=''){
+  return accessHtml.replace('id="login-section" hidden','id="login-section"').replace('<!--login-message-->',message);
 }
 
 function save(source: string, values: Record<string, number>, at = new Date().toISOString()) {
@@ -450,20 +455,28 @@ export const server = createServer(async (req, res) => {
     }
     const originMatches=()=>req.headers.origin===(publicOrigin||`http://${req.headers.host}`);
     if(req.method==='POST'&&path==='/api/login'){
-      if(!originMatches()||!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{ok:false});
-      const body=await requestBody(req).catch(()=>null);
+      const contentType=req.headers['content-type']||'';
+      const form=contentType.startsWith('application/x-www-form-urlencoded');
+      const error=(status:number,message:string)=>form?respond(res,status,loginPage(message),htmlType):json(res,status,{ok:false,message});
+      if(!originMatches())return error(403,'Open the portal using its configured address, then try signing in again.');
+      if(!form&&!contentType.startsWith('application/json'))return error(400,'Invalid sign-in request.');
+      if(!access.ready())return error(503,'Portal setup is incomplete. Run Buat Admin Portal.cmd on the server that hosts this portal.');
+      const body=await(form?readBody(req).then(raw=>Object.fromEntries(new URLSearchParams(raw))):requestBody(req)).catch(()=>null);
       const result=await access.login(body?.username,body?.password,req.socket.remoteAddress||'unknown');
-      if(result.status!==200)return json(res,result.status,{ok:false});
+      if(result.status!==200)return error(result.status,result.status===429?'Too many attempts. Try again later.':'Username or password is incorrect.');
+      const account=access.session(result.token);
+      const destination=account?.admin?'/access#admin':'/';
       res.setHeader('Set-Cookie',sessionCookie(result.token,8*60*60));
-      return json(res,200,{ok:true});
+      if(form){res.writeHead(303,{'Location':destination,'Cache-Control':'no-store'});res.end();return;}
+      return json(res,200,{ok:true,next:destination});
     }
-    if(req.method==='GET'&&path==='/api/health')return json(res,200,{...health,dataImported:records.ready(),accessReady:access.ready()});
-    if(req.method==='GET'&&path==='/login')return respond(res,200,accessHtml,htmlType);
+    if(req.method==='GET'&&path==='/api/health')return json(res,200,{...health,dataImported:records.ready(),accessReady:access.ready(),accessDatabase:access.instance()});
+    if(req.method==='GET'&&path==='/login')return respond(res,200,loginPage(access.ready()?'':'Portal setup is incomplete. Run Buat Admin Portal.cmd on the server that hosts this portal.'),htmlType);
     if(req.method==='GET'&&path==='/access-client.js')return respond(res,200,accessClient,jsType);
     if(req.method==='GET'&&path==='/favicon.ico')return respond(res,200,favicon,'image/x-icon');
     if(req.method==='GET'&&path==='/style.css')return respond(res,200,css,staticTypes['.css']);
     if(req.method==='GET'&&path==='/brand.png')return respond(res,200,await readFile(join(app,'infrastructure','logo.png')),'image/png');
-    const token=access.token(req.headers.cookie),user=access.session(token);
+    const token=access.token(req.headers.cookie,secureCookie),user=access.session(token);
     if(!user){
       if(path.startsWith('/api/'))return json(res,401,{ok:false,error:'Sign in required.'});
       res.writeHead(303,{'Location':'/login','Cache-Control':'no-store'});res.end();return;
