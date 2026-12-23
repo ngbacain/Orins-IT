@@ -891,9 +891,7 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 #sign-in button span { font-size:1.3rem; }
 .login-art { position:relative; isolation:isolate; overflow:hidden; display:grid; place-items:center;
   background:radial-gradient(ellipse at 10% 100%,#ffbc54,transparent 43%),radial-gradient(ellipse at 95% 15%,#db418b,transparent 60%),linear-gradient(140deg,#271145,#7438a8 55%,#bc297f); }
-.login-brand { display:flex; align-items:center; gap:clamp(10px,1.6vw,24px); }
-.login-brand img { display:block; width:clamp(132px,23vw,300px); height:auto; }
-.login-brand strong { font-size:clamp(3rem,7vw,8rem); line-height:1; letter-spacing:-.075em; color:white; text-shadow:0 5px 35px #36123e66; }
+.login-brand { display:block; width:clamp(150px,28vw,300px); height:auto; }
 .orbits { position:absolute; z-index:-1; width:86%; aspect-ratio:1; }
 .orbits i,.orbits b { position:absolute; inset:12% -8%; border-radius:50%; border:1px solid #ffffff70; transform:rotate(var(--turn,0deg)); box-shadow:inset 0 2px 16px #ffffff18; }
 .orbits i:nth-child(2) { --turn:24deg; }
@@ -904,12 +902,14 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 .orbits b { inset:6%; border-color:transparent; }
 .orbits b::after { content:''; position:absolute; left:50%; width:18px; height:18px; border-radius:50%; background:#ffd647; box-shadow:0 0 30px #ffe489; }
 @media (prefers-reduced-motion:no-preference) {
+  .login-brand { animation:float-login-logo 3.2s ease-in-out infinite alternate; }
   .orbits { translate:var(--x,0px) var(--y,0px); transition:translate .55s ease-out; animation:orbit 65s linear infinite; }
   .orbits b { animation:orbit 15s linear infinite; }
   #sign-in button span { transition:translate .22s; }
   #sign-in button:is(:hover,:focus-visible) span { translate:6px; }
   .login-content { animation:enter-login .5s ease-out; }
 }
+@keyframes float-login-logo { to { transform:translateY(-8px) rotate(-1deg); } }
 @keyframes orbit { to { rotate:360deg; } }
 @keyframes enter-login { from { opacity:.6; translate:0 12px; } }
 @media(max-width:760px) {
