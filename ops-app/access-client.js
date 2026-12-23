@@ -58,7 +58,8 @@ function showRole(){
   byId('role-grants').replaceChildren(...roster.modules.map(module=>{
     const label=document.createElement('label');label.className='permission';label.textContent=module.name;
     const select=document.createElement('select');select.name=module.id;
-    select.add(new Option('No access',''));select.add(new Option('View','view'));select.add(new Option('Edit','edit'));
+    select.add(new Option('No access',''));select.add(new Option('View','view'));
+    if(!module.viewOnly)select.add(new Option('Edit','edit'));
     select.value=role?.permissions[module.id]||'';label.append(select);return label;
   }));
 }

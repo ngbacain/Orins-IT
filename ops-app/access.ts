@@ -10,7 +10,7 @@ export type Actor={id:number;username:string;name:string;role:string;admin:boole
 const actorContext=new AsyncLocalStorage<Pick<Actor,'username'|'id'>>();
 export const asActor=<T>(actor:Pick<Actor,'username'|'id'>,run:()=>T)=>actorContext.run(actor,run);
 const moduleIds=new Set<string>(modules.map(m=>m.id));
-const boardRoles=new Set(['it','tech support']);
+const boardPermission={id:'summary_board',name:'Summary Board',viewOnly:true};
 const usernameOf=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
 const validUsername=(value:string)=>/^[a-z0-9][a-z0-9._-]{2,49}$/.test(value);
 const validPassword=(value:unknown):value is string=>typeof value==='string'&&[...value].length>=8&&Buffer.byteLength(value)<=256;
@@ -44,6 +44,7 @@ export class Access {
     this.db=db;
     db.exec(`
       CREATE TABLE IF NOT EXISTS portal_instance(singleton INTEGER PRIMARY KEY CHECK(singleton=1), id TEXT NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS portal_migration(id TEXT PRIMARY KEY) STRICT;
       CREATE TABLE IF NOT EXISTS portal_role(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,permissions TEXT NOT NULL) STRICT;
       INSERT OR IGNORE INTO portal_role VALUES('admin','Administrator','{}');
       CREATE TABLE IF NOT EXISTS portal_user(
@@ -72,14 +73,23 @@ export class Access {
       CREATE INDEX IF NOT EXISTS portal_audit_record ON portal_audit(module, record, id);
     `);
     db.prepare('INSERT OR IGNORE INTO portal_instance VALUES(1,?)').run(randomBytes(16).toString('hex'));
+    db.exec(`
+      BEGIN IMMEDIATE;
+      UPDATE portal_role SET permissions=json_set(permissions,'$.summary_board','view')
+      WHERE lower(trim(name)) IN ('it','tech support')
+        AND json_type(permissions,'$.summary_board') IS NULL
+        AND NOT EXISTS (SELECT 1 FROM portal_migration WHERE id='summary_board_permission');
+      INSERT OR IGNORE INTO portal_migration VALUES('summary_board_permission');
+      COMMIT;
+    `);
   }
   instance(){return String(this.db.prepare('SELECT id FROM portal_instance WHERE singleton=1').get()!.id);}
 
   private decode(row:Record<string,unknown>):Actor {
     const admin=row.role==='admin';
+    const permissions:Permissions=JSON.parse(String(row.permissions));
     return {id:Number(row.id),username:String(row.username),name:String(row.name),role:String(row.role),
-      admin,canViewBoard:admin||boardRoles.has(String(row.role_name).trim().toLowerCase()),
-      permissions:JSON.parse(String(row.permissions))};
+      admin,canViewBoard:admin||permissions[boardPermission.id]==='view',permissions};
   }
   private record(module:string,action:string,record:string,changes:unknown){
     const actor=actorContext.getStore();
@@ -137,7 +147,7 @@ export class Access {
   }
   session(token:string):Actor|null{
     if(!token)return null;
-    const row=this.db.prepare(`SELECT u.id,u.username,u.name,u.role,r.name AS role_name,r.permissions FROM portal_session s
+    const row=this.db.prepare(`SELECT u.id,u.username,u.name,u.role,r.permissions FROM portal_session s
       JOIN portal_user u ON u.id=s.user_id JOIN portal_role r ON r.id=u.role
       WHERE s.token=? AND s.expires>? AND u.active=1`).get(digest(token),Date.now());
     return row?this.decode(row):null;
@@ -147,7 +157,7 @@ export class Access {
     const roles=this.db.prepare('SELECT id,name,permissions FROM portal_role ORDER BY name').all()
       .map(row=>({...row,permissions:JSON.parse(String(row.permissions))}));
     const users=this.db.prepare('SELECT id,username,name,role,active FROM portal_user ORDER BY username').all();
-    return {roles,users,modules:modules.map(({id,name})=>({id,name}))};
+    return {roles,users,modules:[boardPermission,...modules.map(({id,name})=>({id,name}))]};
   }
   departments(assetUsers: ReadonlyMap<string,AssetUser>){
     const assignments = this.db.prepare('SELECT user_key,user_name,department_id FROM portal_asset_user_department').all();
@@ -226,7 +236,9 @@ export class Access {
     const name=typeof body.name==='string'?body.name.trim():'';
     if(id==='admin'||!name||name.length>80||!body.permissions||typeof body.permissions!=='object'||Array.isArray(body.permissions))return false;
     const permissions=Object.entries(body.permissions);
-    if(permissions.some(([module,level])=>!moduleIds.has(module)||(level!=='view'&&level!=='edit')))return false;
+    if(permissions.some(([module,level])=>module===boardPermission.id
+      ? level!=='view'
+      : !moduleIds.has(module)||(level!=='view'&&level!=='edit')))return false;
     const encoded=JSON.stringify(Object.fromEntries(permissions.sort(([a],[b])=>a.localeCompare(b))));
     this.db.exec('BEGIN IMMEDIATE');
     try{

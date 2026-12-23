@@ -6,7 +6,9 @@ Portal TypeScript untuk Dept Head, Div Head, dan tim IT. Summary Board menempatk
 
 ### Login, role, dan Audit Trail
 
-Summary Board tersedia untuk role **Tech Support**, **IT**, dan **Administrator**. Gunakan nama role tersebut di Access Management. Izin per modul menentukan data yang tampil di board. Akun lain melihat daftar modul yang bisa mereka buka. Tanpa login, pengunjung dapat menggunakan Number Requests dan membaca direktori Outlet beserta nomor teleponnya.
+Di **Access Management**, pilih role lalu atur izin **Summary Board** ke **View** atau **No access**. Izin per modul menentukan data yang tampil di board dan siapa yang bisa mengubah penanganan masalah. Akun tanpa izin board melihat daftar modul yang bisa mereka buka. Tanpa login, pengunjung dapat menggunakan Number Requests dan membaca direktori Outlet beserta nomor teleponnya.
+
+Saat pembaruan, role lama bernama **IT** atau **Tech Support** otomatis mendapat izin **View** satu kali. Untuk role dengan nama lain, atur izin Summary Board dari Access Management.
 
 Sesudah pembaruan pertama, klik **Buat Admin Portal.cmd** di folder deployment yang menjalankan portal di server. Isi username dan password awal (minimal 8 karakter). Jika portal sedang berjalan, skrip mencocokkan database yang dibuka dengan database portal. Login tertutup sampai ada admin aktif.
 

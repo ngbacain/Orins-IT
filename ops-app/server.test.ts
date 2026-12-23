@@ -98,7 +98,7 @@ test('PC user history and admin restore keep the original asset row and audit tr
     assert.ok(access.saveRole({name:'Asset viewer',permissions:{aset:'view'}}));
     const role=access.roster().roles.find(item=>item.name==='Asset viewer')!.id;
     assert.ok(await access.saveUser({username:'history-viewer',name:'Asset viewer',role,active:true,password:'ViewerPassword'},
-      {id:1,username:'history-admin',name:'History admin',role:'admin',admin:true,permissions:{}}));
+      {id:1,username:'history-admin',name:'History admin',role:'admin',admin:true,canViewBoard:true,permissions:{}}));
     const cookie=async(username:string,password:string)=>{
       const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username,password})});
       assert.equal(login.status,200);
@@ -382,6 +382,25 @@ test('Deployment host binds locally and limits direct access to the selected VLA
   assert.equal(deploymentClientAllowed(''), false);
 });
 
+test('Izin Summary Board untuk role lama diisi satu kali',()=>{
+  const db=new DatabaseSync(':memory:');
+  try{
+    db.exec(`
+      CREATE TABLE portal_role(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,permissions TEXT NOT NULL) STRICT;
+      INSERT INTO portal_role VALUES('it','IT','{"aset":"edit"}'),('tech','Tech Support','{"infrastruktur":"view"}'),
+        ('planner','Scheduling','{"shift":"view"}');
+    `);
+    const access=new Access(db);
+    const permissions=(id:string)=>access.roster().roles.find(role=>role.id===id)?.permissions;
+    assert.deepEqual(permissions('it'),{aset:'edit',summary_board:'view'});
+    assert.deepEqual(permissions('tech'),{infrastruktur:'view',summary_board:'view'});
+    assert.deepEqual(permissions('planner'),{shift:'view'});
+    assert.equal(access.saveRole({id:'tech',name:'Tech Support',permissions:{infrastruktur:'view'}}),true);
+    new Access(db);
+    assert.deepEqual(permissions('tech'),{infrastruktur:'view'});
+  }finally{db.close();}
+});
+
 test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
   let monitorHealthy = true;
   let assetWrite = false;
@@ -548,22 +567,37 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal((await post('/api/access/user',{id:user.id,username:user.username,name:user.name,role,active:false})).status,200);
     assert.equal((await fetch(base+'/api/session',{headers:{Cookie:limitedCookie}})).status,401);
   });
-  await t.test('Summary Board tersedia untuk role IT dan Tech Support sesuai izin modul',async()=>{
-    for(const [username,name] of [['fixture-it','IT'],['fixture-tech','Tech Support']]){
-      assert.equal((await post('/api/access/role',{name,permissions:{outlet:'view'}})).status,200);
-      const roster=await(await get('/api/access')).json();
-      const role=roster.roles.find((entry:{name:string})=>entry.name===name).id;
-      const password='fixture-board-password';
-      assert.equal((await post('/api/access/user',{username,password,name,role,active:true})).status,200);
-      const headers={Cookie:await login(username,password)};
-      const portal=await(await fetch(base+'/api/portal-session',{headers})).json();
-      assert.equal(portal.user.canViewBoard,true);
-      const response=await fetch(base+'/api/summary',{headers});
-      assert.equal(response.status,200);
-      const board=await response.json();
-      assert.deepEqual(board.network.values,{});
-      assert.ok(board.attention.every((item:{source:string})=>item.source==='Outlets'));
-      assert.equal((await fetch(base+'/api/attention/history',{headers})).status,200);
+  await t.test('Admin dapat memberi dan mencabut izin Summary Board untuk role dengan nama apa pun',async()=>{
+    const name='Tech Support Jakarta';
+    const username='fixture-tech-jkt';
+    const password='fixture-board-password';
+    assert.equal((await post('/api/access/role',{name,permissions:{summary_board:'edit'}})).status,400);
+    assert.equal((await post('/api/access/role',{name,permissions:{outlet:'view'}})).status,200);
+    const roster=await(await get('/api/access')).json();
+    assert.deepEqual(roster.modules.find((entry:{id:string})=>entry.id==='summary_board'),
+      {id:'summary_board',name:'Summary Board',viewOnly:true});
+    const role=roster.roles.find((entry:{name:string})=>entry.name===name).id;
+    assert.equal((await post('/api/access/user',{username,password,name,role,active:true})).status,200);
+    let headers={Cookie:await login(username,password)};
+    const tech=(path:string)=>fetch(base+path,{headers});
+    assert.equal((await (await tech('/api/portal-session')).json()).user.canViewBoard,false);
+    assert.equal((await tech('/api/summary')).status,403);
+    assert.equal((await post('/api/access/role',{id:role,name,permissions:{outlet:'view',summary_board:'view'}})).status,200);
+    assert.equal((await tech('/api/session')).status,401);
+    headers={Cookie:await login(username,password)};
+    assert.equal((await (await tech('/api/portal-session')).json()).user.canViewBoard,true);
+    const response=await tech('/api/summary');
+    assert.equal(response.status,200);
+    const board=await response.json();
+    assert.deepEqual(board.network.values,{});
+    assert.ok(board.attention.every((item:{source:string})=>item.source==='Outlets'));
+    assert.equal((await tech('/api/attention/history')).status,200);
+    assert.equal((await post('/api/access/role',{id:role,name,permissions:{outlet:'view'}})).status,200);
+    assert.equal((await tech('/api/session')).status,401);
+    headers={Cookie:await login(username,password)};
+    assert.equal((await (await tech('/api/portal-session')).json()).user.canViewBoard,false);
+    for(const path of ['/api/summary','/api/attention/history']){
+      assert.equal((await tech(path)).status,403);
     }
   });
   const summary = async () => (await get('/api/summary')).json();
