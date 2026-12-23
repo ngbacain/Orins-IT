@@ -100,7 +100,6 @@
   :root[data-module="outlet"] .fbar .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   :root[data-module="outlet"] .fbar .cnt { grid-row: 2; }
   :root[data-module="outlet"] #ftog { grid-column: 2; grid-row: 1; min-height: 44px; }
-  :root[data-module="outlet"] #fbar.open .fp { max-height: 42dvh; overflow: auto; overscroll-behavior: contain; }
   :root[data-module="outlet"] #modal { padding: 8px; }
   :root[data-module="outlet"] #modal .box { max-height: calc(100dvh - 16px); padding: 16px; }
   :root[data-module="outlet"] #modal .f { grid-template-columns: minmax(0, 1fr); }

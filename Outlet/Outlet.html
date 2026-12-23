@@ -125,10 +125,11 @@ h2{font-size:clamp(30px,5vw,52px);font-weight:800;margin-bottom:6px}.sub{color:v
 .sa .chips{margin:0}
 .sa .mini{min-height:36px;max-width:100%;text-align:left;overflow-wrap:anywhere}
 .sa .flo{padding-top:12px;margin:0;border-top:1px solid #5b338a26}
-.fbar{padding:12px;margin-bottom:16px;border-radius:20px}
+.fbar{position:fixed;z-index:60;bottom:var(--outlet-controls-bottom);left:max(12px,env(safe-area-inset-left));right:calc(var(--outlet-add-right) + 66px);max-width:720px;margin-inline:auto;padding:12px;border-radius:20px}
+:root[data-can-edit="false"] .fbar{right:max(12px,env(safe-area-inset-right))}
 .fbar .top{display:flex;gap:8px;align-items:center}.fbar .top input{flex:1;min-width:0}
 .cnt{font-size:12px;font-weight:800;color:var(--v);white-space:nowrap}
-.fp{display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid rgba(91,51,138,.12)}.fbar.open .fp{display:flex}
+.fp{display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid rgba(91,51,138,.12);max-height:min(32dvh,240px);overflow:auto;overscroll-behavior:contain}.fbar.open .fp{display:flex}
 .fbar select{padding:9px 14px}
 .seg{display:inline-flex;gap:4px;padding:4px;border-radius:99px;background:rgba(91,51,138,.08);margin:12px 0 2px}
 .seg button{cursor:pointer;border:0;background:transparent;font:700 13px inherit;color:var(--ink);padding:8px 16px;border-radius:99px;transition:.2s}
@@ -176,7 +177,9 @@ body>section[id]{scroll-margin-top:145px}
 #outletHome{padding-block:0 24px}
 #outlet,#statistik{padding-top:16px}
 #statistik{min-height:calc(100dvh - 140px)}
-#addBtn{position:fixed;z-index:60;inset:auto max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) auto;display:grid;place-items:center;width:54px;height:54px;padding:0;border-radius:50%;font-size:30px;line-height:1}
+:root{--outlet-controls-bottom:max(16px,env(safe-area-inset-bottom));--outlet-add-right:max(16px,env(safe-area-inset-right))}
+#addBtn{position:fixed;z-index:60;inset:auto var(--outlet-add-right) var(--outlet-controls-bottom) auto;display:grid;place-items:center;width:54px;height:54px;padding:0;border-radius:50%;font-size:30px;line-height:1}
+footer{padding-bottom:max(130px,calc(var(--outlet-controls-height,0px) + var(--outlet-controls-bottom) + 24px))}
 #addBtn[hidden],#bulkOutlet[hidden]{display:none}
 #bulkDialog{width:min(520px,calc(100% - 24px));max-height:90dvh;padding:24px;border:1px solid #e9dff1;border-radius:22px;color:var(--ink)}
 #bulkDialog::backdrop{background:#2a18456b}
@@ -216,6 +219,14 @@ body>section[id]{scroll-margin-top:145px}
   <span class="pill" id="sync"><i class="dot"></i><span>Connecting…</span></span>
 </nav>
 <button class="btn" id="addBtn" type="button" aria-label="Add outlet" title="Add outlet" hidden><span aria-hidden="true">+</span></button>
+<div class="fbar glass" id="fbar" role="search" aria-label="Outlet filters" data-lenis-prevent>
+  <div class="top"><input id="q" type="search" aria-label="Search outlets" placeholder="Search outlet, city, SA, SO…" autocomplete="off"><span class="cnt" id="cnt" role="status"></span><button class="chip" id="ftog" type="button" aria-expanded="false" aria-controls="outlet-filters">Filter ⌄</button></div>
+  <div class="fp" id="outlet-filters">
+    <button class="chip on" data-s="">All</button><button class="chip" data-s="Aktif">Active</button><button class="chip" data-s="Upcoming">Upcoming</button><button class="chip" data-s="Non Aktif">Inactive</button><span class="sep"></span>
+    <button class="chip on" data-o="">Any hours</button><button class="chip" data-o="buka">● Open</button><button class="chip" data-o="tutup">● Closed</button>
+    <select id="city" aria-label="Filter by city"><option value="">All cities</option></select><select id="sasel" aria-label="Filter by area supervisor"><option value="">All SA</option></select>
+  </div>
+</div>
 
 <section id="outletHome" aria-labelledby="dashboard-title">
   <div class="hero">
@@ -244,14 +255,6 @@ body>section[id]{scroll-margin-top:145px}
       <button type="button" class="btn ghost" id="clearOutletFilter" hidden>Clear outlet filter</button>
     </div>
   </div>
-<div class="fbar glass" id="fbar">
-  <div class="top"><input id="q" type="search" aria-label="Search outlets" placeholder="Search outlet, city, SA, SO…" autocomplete="off"><span class="cnt" id="cnt" role="status"></span><button class="chip" id="ftog" type="button" aria-expanded="false" aria-controls="outlet-filters">Filter ⌄</button></div>
-  <div class="fp" id="outlet-filters">
-    <button class="chip on" data-s="">All</button><button class="chip" data-s="Aktif">Active</button><button class="chip" data-s="Upcoming">Upcoming</button><button class="chip" data-s="Non Aktif">Inactive</button><span class="sep"></span>
-    <button class="chip on" data-o="">Any hours</button><button class="chip" data-o="buka">● Open</button><button class="chip" data-o="tutup">● Closed</button>
-    <select id="city" aria-label="Filter by city"><option value="">All cities</option></select><select id="sasel" aria-label="Filter by area supervisor"><option value="">All SA</option></select>
-  </div>
-</div>
   <div class="grid" id="grid"></div>
   <div class="outlet-list glass" id="outletList" hidden></div>
 </section>
@@ -308,12 +311,18 @@ function updateNavigation(){
 }
 addEventListener("scroll",updateNavigation,{passive:true});
 addEventListener("resize",updateNavigation);
+function scrollToOutletSection(section,immediate=false){
+  const top=Math.max(0,scrollY+section.getBoundingClientRect().top-navOffset());
+  if(lenis){
+    if(immediate)lenis.resize();
+    lenis.scrollTo(top,{immediate});
+  }
+  else scrollTo({top,behavior:"instant"});
+}
 navigation.forEach(({link,section})=>link.onclick=event=>{
   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
   event.preventDefault();
-  const top=Math.max(0,scrollY+section.getBoundingClientRect().top-navOffset());
-  if(lenis){lenis.scrollTo(top);return}
-  scrollTo({top,behavior:"instant"});
+  scrollToOutletSection(section);
 });
 
 /* ===== PARSE & MERGE (key: outlet code) ===== */
@@ -461,6 +470,10 @@ function filteredOutlets(){
     return (!linkedOutlet||o.kode===linkedOutlet)&&(!filt.s||(filt.s==="Aktif"?isAct(status):status===filt.s))&&(!filt.c||o.kota===filt.c)&&(!filt.a||o.sa===filt.a)&&
       (!filt.o||(isOpen!==null&&isOpen===(filt.o==="buka")))&&(!q||[o.name,o.kota,o.kec,o.alamat,o.sa,o.cv,o.spv.map(s=>s.name).join(" "),o.phones.map(p=>p.num).join(" ")].join(" ").toLowerCase().includes(q));
   });
+}
+function applyOutletFilters(){
+  list(false);
+  scrollToOutletSection($("#directory"),true);
 }
 function list(anim,old={}){
   const L=filteredOutlets(),showCards=outletView==="cards",empty='<div class="glass empty">No outlets match your filters.</div>';
@@ -1088,7 +1101,7 @@ $("#clearOutletFilter").onclick=()=>{
   linkedOutlet="";filt={q:"",s:"",c:"",a:"",o:""};
   $("#q").value=$("#city").value=$("#sasel").value="";
   $$("#outlet-filters .chip").forEach(button=>button.classList.toggle("on",!(button.dataset.s??button.dataset.o)));
-  list(false);
+  applyOutletFilters();
 };
 $("#outletList").addEventListener("click",event=>{
   const button=event.target.closest("[data-list-outlet]");if(button)detail(button.dataset.listOutlet,filteredOutlets().map(o=>o.kode),button);
@@ -1099,11 +1112,16 @@ $$(".directory-head [data-view]").forEach(button=>button.onclick=()=>{
 $("#exportCsv").onclick=()=>exportOutlets("csv");
 $("#exportExcel").onclick=()=>exportOutlets("xlsx");
 $("#ftog").onclick=event=>{event.currentTarget.setAttribute("aria-expanded",String($("#fbar").classList.toggle("open")))};
+new ResizeObserver(([entry])=>{
+  document.documentElement.style.setProperty("--outlet-controls-height",entry.target.offsetHeight+"px");
+}).observe($("#fbar"));
 (function(){if(document.documentElement.dataset.module==="outlet")return;const t=["assets/logo.png","logo.png"];(function n(){if(!t.length)return;const u=t.shift(),i=new Image();i.onload=()=>$("link[rel=icon]").href=u;i.onerror=n;i.src=u})()})();
 addEventListener("error",e=>toast("Error: "+e.message));
-$("#q").oninput=e=>{filt.q=e.target.value;list(true)};$("#sasel").onchange=e=>{filt.a=e.target.value;list(true)};$("#city").onchange=e=>{filt.c=e.target.value;list(true)};
-$$(".chip[data-o]").forEach(b=>b.onclick=()=>{$$(".chip[data-o]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.o=b.dataset.o;list(true)});
-$$(".chip[data-s]").forEach(b=>b.onclick=()=>{$$(".chip[data-s]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.s=b.dataset.s;list(true)});
+$("#q").oninput=e=>{filt.q=e.target.value;applyOutletFilters()};
+$("#sasel").onchange=e=>{filt.a=e.target.value;applyOutletFilters()};
+$("#city").onchange=e=>{filt.c=e.target.value;applyOutletFilters()};
+$$(".chip[data-o]").forEach(b=>b.onclick=()=>{$$(".chip[data-o]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.o=b.dataset.o;applyOutletFilters()});
+$$(".chip[data-s]").forEach(b=>b.onclick=()=>{$$(".chip[data-s]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.s=b.dataset.s;applyOutletFilters()});
 document.addEventListener("visibilitychange",()=>!document.hidden&&sync());
 addEventListener("message",event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==="orins:module-visible")sync()});
 addEventListener("orins:records-changed",event=>{if(event.detail==="outlets")sync()});
