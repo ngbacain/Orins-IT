@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { Records } from './records.ts';
 
-const smart='smart-devices', network='network-infrastructure';
-export const groupedAsset = (gid:string) => gid===smart||gid===network;
+const smart='smart-devices', network='network-infrastructure', printers='printers';
+export const groupedAsset = (gid:string) => gid===smart||gid===network||gid===printers;
 const clean=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]/g,'');
 const typeOf=(name:string)=>{
   const key=clean(name);
@@ -13,13 +13,14 @@ const typeOf=(name:string)=>{
   if(key==='pengadaantablet23unit'||key==='inventory')return 'archive';
   return 'other';
 };
-const forGroup=(gid:string,name:string)=>typeOf(name).endsWith(gid===smart?'-smart':'-network');
+const forGroup=(gid:string,name:string)=>typeOf(name).endsWith(gid===network?'-network':'-smart');
 
 export function groupedAssetList(records:Records,gid:string,revision?:string){
   if(!groupedAsset(gid))return null;
-  const name=gid===smart?'Smart Device':'Server & Networking';
+  const name=gid===smart?'Smart Device':gid===printers?'Printers':'Server & Networking';
   const headers=gid===smart?
     ['Device Type','Ownership','Outlet','User','Brand','Model','Serial Number','Processor','RAM (GB)','Storage (GB)','Condition','Status','Buy Date','Distribution Date']:
+    gid===printers?['Device Type','Ownership','Outlet','Brand','Model','Serial Number','Condition','Status','Buy Date','Distribution Date']:
     ['Device Type','Ownership','Outlet','Office Location','Brand','Model','Serial Number','Status','Buy Date','Distribution Date'];
   const rows:{row:number;v:string[];source:{gid:string;row:number}}[]=[];
   const identifiers=new Set<number>();
@@ -45,11 +46,16 @@ export function groupedAssetList(records:Records,gid:string,revision?:string){
       const token=clean(rawType||field('Detail Kategori'));
       const portable=/^(?:handphone|hp|phone|smartphone|mobilephone|tablet)$/.test(token);
       if(gid===smart&&!portable)continue;
-      const deviceType=gid===smart?(token==='tablet'?'Tablet':'Handphone'):(rawType||(kind==='outlet-network'?'Router':''));
+      if(gid===printers&&!token.includes('printer'))continue;
+      const model=field('Model','Tipe','Type');
+      const thermal=/thermal|termal|\b(?:p[o0]s58l|ep-58l|epx583|c58bt)\b/i.test([rawType,field('Detail Kategori'),model].join(' '));
+      const deviceType=gid===smart?(token==='tablet'?'Tablet':'Handphone'):
+        gid===printers?(thermal?'Thermal Printer':'Printer'):(rawType||(kind==='outlet-network'?'Router':''));
       const outlet=ownership==='Outlet'?field('Outlet','Nama Outlet','Lokasi'):'';
       const tail=[field('Status'),field('Buy Date'),field('Distribution Date')];
-      const names=[field('Brand'),field('Model','Tipe','Type'),field('Serial Number','Serial')];
+      const names=[field('Brand'),model,field('Serial Number','Serial')];
       const extra=gid===smart?[field('User'),...names,field('Prosesor','Prosessor','Processor'),field('RAM (GB)'),field('Storage (GB)'),field('Kondisi','Condition')]:
+        gid===printers?[...names,field('Kondisi','Condition')]:
         [ownership==='Office'?field('Lokasi','Location'):'',...names];
       let identifier=createHash('sha256').update(origin+':'+row.row).digest().readUIntBE(0,6)+1;
       while(identifiers.has(identifier))identifier++;
@@ -64,9 +70,9 @@ export function groupedAssetList(records:Records,gid:string,revision?:string){
 
 export function assetCatalog(records:Records){
   const sheets=records.assetSheets();
-  const grouped=[smart,network].flatMap(gid=>{
+  const grouped=[smart,network,printers].flatMap(gid=>{
     const sheet=groupedAssetList(records,gid);
-    return sheet?.sources.length?[{gid,name:sheet.name,count:sheet.rows.length}]:[];
+    return sheet?.sources.length&&(gid!==printers||sheet.rows.length)?[{gid,name:sheet.name,count:sheet.rows.length}]:[];
   });
   return [...grouped,...sheets.filter(sheet=>typeOf(String(sheet.name))==='other')];
 }

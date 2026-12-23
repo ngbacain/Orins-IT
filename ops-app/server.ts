@@ -1,6 +1,7 @@
 import { Billing, billingPhone } from './billing.ts';
 import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
 import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
+import { computerCategory, omadaClientsByHostname, withOmadaAddresses } from './asset-network.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -11,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
 import { formatOutletSource, formatPostalCode, Records } from './records.ts';
-import { localTopology, superviseCollector, watchInventory } from './collector.ts';
+import { localTopology, persistCollectorSettings, superviseCollector, watchInventory } from './collector.ts';
 import type { CollectorStartup } from './collector.ts';
 import type { LeaseDiscovery } from './collector.ts';
 import { managedCollectorUrl, portalProbeHost, portalUrl, runtimeId } from './windows-runtime.mjs';
@@ -28,6 +29,7 @@ const app = import.meta.dirname;
 if(import.meta.main){
   try { process.loadEnvFile(join(app,'.env')); }
   catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
+  persistCollectorSettings();
 }
 const managed = process.argv.includes('--managed-windows');
 const health = { checkout: runtimeId(app), boot: randomUUID(), managed };
@@ -140,6 +142,22 @@ async function readJson(url: URL, options: RequestInit = {}) {
   return result.json();
 }
 
+let omadaAddresses = omadaClientsByHostname(null);
+let omadaChecked = 0;
+let omadaPending: Promise<typeof omadaAddresses> | undefined;
+function assetOmadaAddresses(force = false) {
+  if (!monitorUrl) return Promise.resolve(omadaAddresses);
+  if (omadaPending) return omadaPending;
+  if (!force && Date.now() - omadaChecked < 5_000) return Promise.resolve(omadaAddresses);
+  omadaPending = readJson(new URL('/api/omada-clients', monitorUrl))
+    .then(data => omadaClientsByHostname(data?.clients), () => omadaClientsByHostname(null))
+    .then(addresses => {
+      omadaChecked = Date.now();
+      return omadaAddresses = addresses;
+    }).finally(() => { omadaPending = undefined; });
+  return omadaPending;
+}
+
 async function assetSource(params: URLSearchParams, body?: Record<string, unknown>, catalog=true) {
   if (body?.gid === agentGroup) return { ok: false, error: 'Agent reports are read-only.' };
   if (typeof body?.gid==='string' && groupedAsset(body.gid)) return {ok:false,error:'Open the source record to edit this asset.'};
@@ -150,9 +168,21 @@ async function assetSource(params: URLSearchParams, body?: Record<string, unknow
     return { ok: true, sheets: [...(catalog?assetCatalog(records):records.assetSheets()), laptopAgents.summary()] };
   }
   if (records.ready()) {
-    if (body) return records.assetWrite(body);
+    if (body) {
+      const result = records.assetWrite(body);
+      if (result.ok && records.assetSheets().some(sheet => sheet.gid === String(body.gid) && computerCategory(String(sheet.name)))) {
+        await assetOmadaAddresses(true);
+      }
+      return result;
+    }
     const gid=params.get('gid')||'', revision=params.get('rev')||undefined;
-    return groupedAssetList(records,gid,revision)||records.assetList(gid,revision);
+    const grouped = groupedAssetList(records,gid,revision);
+    if (grouped) return grouped;
+    const sheet = records.assetList(gid,revision);
+    if (!sheet.ok || !computerCategory(sheet.name)) return sheet;
+    const addresses = await assetOmadaAddresses();
+    const current = records.assetList(gid);
+    return current.ok ? withOmadaAddresses(current, addresses, revision) : current;
   }
   if (!body && params.get('action') === 'sheets' && !assetsUrl) return {ok:true,sheets:[laptopAgents.summary()]};
   if (!assetsUrl) throw new Error('Sumber aset belum dikonfigurasi');

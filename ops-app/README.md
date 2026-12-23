@@ -41,11 +41,14 @@ Isi `.env` sesuai server. Untuk membawa data portal yang sudah ada, pulihkan `da
 
 Collector lokal ikut dalam Git di `ops-app/collector/server.py`. Portal menjalankannya dengan Python 3.8+ dari Task Scheduler pada `http://127.0.0.1:8080`. Collector hanya menggunakan pustaka standar Python. Isi `OPS_PYTHON` dengan path lengkap ke `python.exe` jika akun task tidak menemukan Python. Riwayat pola VLAN collector bawaan disimpan di `ops-app/data/vlan_profile.json`.
 
-Isi `ROUTER_HOST`, `ROUTER_USER`, dan `ROUTER_PASS` di `ops-app/.env` pada server. Tambahkan konfigurasi perangkat lain sesuai kebutuhan. Nilai environment dan `.env` diutamakan. Untuk nilai yang masih kosong, portal membaca satu sumber lokal pertama yang tersedia sesuai urutan berikut.
+Isi `ROUTER_HOST`, `ROUTER_USER`, dan `ROUTER_PASS` di `ops-app/.env` pada server. Tambahkan konfigurasi perangkat lain sesuai kebutuhan. Nilai environment dan `.env` diutamakan. Untuk pengaturan perangkat yang masih kosong, portal menggabungkan sumber berikut sesuai urutan prioritas.
 
-1. `ops-app/data/collector.settings.json` dari instalasi mandiri.
-2. `OrinsCorp Infrastructure/collector.settings.json`.
-3. `OrinsCorp Infrastructure/monitoring.ps1` (hanya membaca nilai literal).
+1. File JSON yang ditunjuk `OPS_COLLECTOR_SETTINGS`, jika diisi.
+2. `ops-app/data/collector.settings.json`.
+3. `OrinsCorp Infrastructure/collector.settings.json`.
+4. `OrinsCorp Infrastructure/monitoring.ps1` (hanya membaca nilai literal).
+
+Jika pengaturan router lama lengkap, portal menyimpannya sekali ke `ops-app/data/collector.settings.json` saat mulai atau sebelum pull. Untuk perubahan berikutnya di server, edit `.env` atau file JSON yang dipakai. Git mengabaikan `.env` dan `ops-app/data`.
 
 Jika `OPS_COLLECTOR_DIR` diisi, lokasi ini menggantikan folder `OrinsCorp Infrastructure` dan `server.py` di sana diprioritaskan jika tersedia. Simpan kredensial hanya di server. Jangan unggah file pengaturan ke GitHub. Bila memakai collector terpisah, arahkan `OPS_MONITOR_URL` ke alamatnya dan gunakan `OPS_AUTOSTART_COLLECTOR=0`.
 
@@ -81,11 +84,17 @@ Total mencakup rincian XL dan Telkomsel serta tagihan ISP, termasuk yang belum c
 
 ### IP di Inventory & Documentation
 
-Portal membaca IP WAN dan lease DHCP langsung dari router MikroTik setiap dua menit. Alamat LAN dari lease aktif dipilih berdasarkan nama atau komentar perangkat. Jika identitas cocok ke beberapa MAC atau alamat, portal melewati hasil tersebut. Pengambilan ini tetap berjalan saat collector Python dikelola terpisah, selama portal memiliki konfigurasi RouterOS di `monitoring.ps1` atau environment prosesnya. Status pembacaan terlihat di bagian **Inventory & documentation**. Untuk menonaktifkan pengambilan IP dari RouterOS, gunakan `OPS_TOPOLOGY_DISCOVERY=0`.
+Saat mulai dan setiap dua menit setelahnya, portal membaca IP WAN serta lease DHCP dari router dan tabel neighbor dari switch MikroTik yang dikonfigurasi. Portal mencocokkan nama perangkat pada lease atau identitas dan port pada tabel switch. Jika satu identitas cocok ke beberapa MAC atau alamat, hasil dari sumber itu dilewati. Device Topology dan **Inventory & documentation** memakai alamat yang sama. Status pembacaan tersedia di **Inventory & documentation**. Untuk mematikan pembacaan langsung dari perangkat, gunakan `OPS_TOPOLOGY_DISCOVERY=0`. [RouterOS Neighbor Discovery](https://help.mikrotik.com/docs/spaces/ROS/pages/24805517/Neighbor%20discovery)
 
 Portal memakai alamat NAS dan Omada dari konfigurasi collector jika tersedia. Netwatch dan Omada memperbarui alamat yang tersedia saat polling. Kegagalan pembacaan RouterOS dicatat di log portal tanpa kredensial. Switch unmanaged ditampilkan tanpa alamat manajemen.
 
 Untuk alamat tambahan, salin `ops-app/data/topology.json` secara privat ke lokasi yang sama di server sebelum restart. Gunakan objek JSON dengan kunci `hypernet`, `indibiz` (IPv4/CIDR), `ether19`, `ether21`, `ether2`, `ether23` (IPv4 sesuai port core). Verifikasi ulang jika perangkat pindah port. Jika tersedia, inventaris lama di `OrinsCorp Infrastructure/static/topology.js` hanya dibaca sebagai cadangan. Jangan unggah kedua file ini ke GitHub. Pengguna yang bisa mengakses API infrastruktur juga bisa membaca alamat tersebut.
+
+### IP Omada di Asset Inventory
+
+Di **Asset Inventory → PC/Laptop**, isi **Hostname** sesuai kolom **Hostname** pada daftar client Omada. Data dari **Comp. Name** dipakai langsung setelah migrasi. Portal mengisi **Omada IP** dan **Omada MAC** jika ada satu kecocokan di inventaris dan Omada, tanpa membedakan huruf besar dan kecil. Nama pendek dapat cocok dengan hostname lengkap jika hasilnya unik. Kolom **MAC Address** menyimpan catatan manual. Menyimpan perubahan aset memicu pembacaan ulang.
+
+Collector bawaan menggunakan `OMADA_URL`, `OMADA_CLIENT_ID`, dan `OMADA_CLIENT_SECRET`. Jika collector dikelola terpisah, perbarui dan restart collector agar `/api/omada-clients` mengirim hostname beserta IP dan MAC.
 
 ### Windows Laptop Agents
 
@@ -106,7 +115,7 @@ Git membawa kode. Untuk memindahkan data SQLite yang sudah dipakai, salin cadang
 | Infrastruktur | Untuk collector lokal, isi `OPS_MONITOR_URL=http://127.0.0.1:8080` dan jalankan `npm.cmd start`. Portal menyalakan collector jika port masih kosong dan mencoba lagi jika collector berhenti. Konfigurasi RouterOS bisa seluruhnya di `.env`. Portal membaca `monitoring.ps1` untuk nilai yang belum diisi. `OPS_COLLECTOR_DIR` dapat menunjuk folder lain yang berisi `server.py`. Jika collector lokal dikelola terpisah, isi `OPS_AUTOSTART_COLLECTOR=0` dan jalankan `npm.cmd run collector` secara manual atau melalui service. Status startup ada di `/api/health` pada properti `collectorStartup`. | Jalur internet berstatus aktif dan jumlah peringatan router dari collector. |
 | Data Aset | Setelah impor, portal membaca dan menyimpan perubahan di SQLite. | Jumlah aset dan baris berstatus rusak, hilang, atau dalam servis pada kategori dengan kolom Status. |
 | Outlet | Setelah impor, portal membaca direktori, jadwal, supervisor, nomor, dan data POS dari SQLite. Gunakan menu Outlet untuk mengubah data outlet. | Outlet aktif, upcoming, dan total dari SQLite. |
-| Direktori telekomunikasi | Portal membaca nomor dari SQLite setelah impor. CSV lokal dipakai sebagai arsip saat database belum berisi direktori. | Nomor unik, cakupan outlet, dan entri yang ditandai cek. |
+| Direktori telekomunikasi | Gunakan master entitas untuk menetapkan pemilik nomor dari daftar kontak Outlet, tagihan, atau input manual. | Nomor yang terhubung ke entitas, outlet yang tercakup, dan nomor yang perlu ditetapkan. |
 | Permintaan Nomor, Generator Tagihan, Label Aset | Pakai fungsi ekspor dan cetak dari modul di portal. | Ekspor PDF form, ekspor PDF/XLSX tagihan, dan pembukaan dialog cetak label. Aktivitas dihitung sejak portal digunakan, dengan periode WIB. |
 
 Board menyimpan data master hasil impor, agregat, dan kejadian aktivitas di `data/ops.sqlite`. Nilai baris aset dan rincian outlet dienkripsi dengan kunci lokal `data/ops.sqlite.key`. Dokumen dan isi formulir aktivitas tetap di masing-masing modul. Fitur modul yang memakai CDN tetap memerlukan akses ke CDN tersebut.

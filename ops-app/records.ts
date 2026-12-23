@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { outletOperatingStatus, parseOutletDate, type OutletMasterEntry } from './model.ts';
+import { computerCategory, computerColumns, hostnameColumn, macColumn, macKey, normalizeHostname, omadaColumns, serialColumn } from './asset-network.ts';
 
 export type AssetSheet = { gid: string; name: string; headers: string[]; calc: boolean[]; readonly: boolean; rows: { row: number; v: string[] }[] };
 export type OutletDataset = { info: string[][]; jam: string[][]; spv: string[][]; phone: string[][]; pos: string[][]; posLocked?: boolean };
@@ -118,6 +119,7 @@ export class Records {
       CREATE TABLE IF NOT EXISTS ops_asset_row (gid TEXT NOT NULL REFERENCES ops_asset_sheet(gid), row INTEGER NOT NULL, cells TEXT NOT NULL, PRIMARY KEY(gid, row)) STRICT;
       CREATE TABLE IF NOT EXISTS ops_outlet_change (code TEXT PRIMARY KEY, action TEXT NOT NULL, fields TEXT NOT NULL) STRICT;
     `);
+    if (this.ready()) this.transaction(() => this.upgradeComputerAssets());
   }
   ready() { return Boolean(this.db.prepare('SELECT id FROM ops_import WHERE id=1').get()); }
   private encryptionKey() {
@@ -158,6 +160,27 @@ export class Records {
       throw error;
     }
   }
+  private upgradeComputerAssets() {
+    const sheets = this.db.prepare('SELECT gid,name,headers,calc FROM ops_asset_sheet').all();
+    const rows = this.db.prepare('SELECT row,cells FROM ops_asset_row WHERE gid=?');
+    const updateRow = this.db.prepare('UPDATE ops_asset_row SET cells=? WHERE gid=? AND row=?');
+    const updateSheet = this.db.prepare('UPDATE ops_asset_sheet SET headers=?,calc=?,rev=rev+1 WHERE gid=?');
+    for (const sheet of sheets.filter(sheet => computerCategory(String(sheet.name)))) {
+      const headers = JSON.parse(String(sheet.headers)) as string[];
+      const calc = JSON.parse(String(sheet.calc)) as boolean[];
+      const previousLength = headers.length;
+      computerColumns(String(sheet.name), headers, calc);
+      if (JSON.stringify(headers) === sheet.headers && JSON.stringify(calc) === sheet.calc) continue;
+      if (headers.length !== previousLength) {
+        for (const row of rows.all(sheet.gid)) {
+          const values = this.open<string[]>(String(row.cells));
+          const cells = headers.map((_, index) => values[index] || '');
+          updateRow.run(this.seal(cells), sheet.gid, row.row);
+        }
+      }
+      updateSheet.run(JSON.stringify(headers), JSON.stringify(calc), sheet.gid);
+    }
+  }
   import(sheets: AssetSheet[], outlet: OutletDataset, beforeCommit?:()=>void) {
     if (!sheets.length || !baseOutlets(outlet).size) throw new Error('Impor kosong.');
     return this.transaction(() => {
@@ -177,6 +200,7 @@ export class Records {
       const packed = this.seal(outlet);
       if (JSON.stringify(this.open<OutletDataset>(packed)) !== JSON.stringify(outlet)) throw new Error('Verifikasi data Outlet gagal.');
       this.db.prepare('INSERT INTO ops_import VALUES (1,?,?)').run(new Date().toISOString(), packed);
+      this.upgradeComputerAssets();
       beforeCommit?.();
     });
   }
@@ -230,7 +254,13 @@ export class Records {
       const columns = masterColumns(headers);
       const master = this.ready() && (columns.outlet >= 0 || columns.company >= 0) ? this.outletMaster() : [];
       const byCode = new Map(master.map(outlet => [outlet.code, outlet]));
-      const firstEditable = calc.findIndex(value => !value);
+      const computer = computerCategory(String(sheet.name));
+      const serial = computer ? serialColumn(headers) : -1;
+      const firstEditable = calc.findIndex((value, index) => !value && index !== serial);
+      const mac = computer ? macColumn(headers) : -1;
+      const hostname = computer ? hostnameColumn(headers) : -1;
+      const withoutLiveAddresses = (value: unknown) => Array.isArray(value) && computer ?
+        value.map((cell, index) => omadaColumns.has(headers[index]) ? '' : cell) : value;
       if (action !== 'delete' && (!Array.isArray(data) || data.length !== headers.length ||
           data.some(value => typeof value !== 'string') || (firstEditable >= 0 && !data[firstEditable]?.trim()))) {
         return { ok: false, error: 'Invalid asset details.' };
@@ -242,11 +272,17 @@ export class Records {
         if (!previous) return { ok: false, error: 'conflict' };
         before = this.open<string[]>(String(previous.cells));
         const current = linkedAsset(before, columns, byCode);
-        if (JSON.stringify(orig) !== JSON.stringify(current)) return { ok: false, error: 'conflict' };
+        if (JSON.stringify(withoutLiveAddresses(orig)) !== JSON.stringify(current)) return { ok: false, error: 'conflict' };
       }
       if (action === 'delete') this.db.prepare('DELETE FROM ops_asset_row WHERE gid=? AND row=?').run(gid, row);
       else {
-        const values = data as string[];
+        const values = withoutLiveAddresses(data) as string[];
+        if (hostname >= 0 && values[hostname] && values[hostname] !== before[hostname] && !normalizeHostname(values[hostname])) {
+          return { ok: false, error: 'Enter the computer hostname as it appears in Omada Clients.' };
+        }
+        if (mac >= 0 && values[mac] && values[mac] !== before[mac] && !macKey(values[mac])) {
+          return { ok: false, error: 'Enter a valid MAC address, for example 02:00:00:00:00:01.' };
+        }
         const selected = byCode.get(outletCode(values[columns.outlet] || ''));
         if (master.length && columns.outlet >= 0 && values[columns.outlet] && !selected && values[columns.outlet] !== before[columns.outlet]) {
           return { ok: false, error: 'Select an outlet from the outlet master.' };

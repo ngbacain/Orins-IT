@@ -166,9 +166,11 @@ function physPanel(p){
   const d = p.data, w = p.wifi && p.wifi.data, sw = p.switch && p.switch.data, hp = p.hpe, hpeD = hp && hp.data, nas = p.nas;
   const infra = Array.isArray(d?.infra) ? d.infra : [];
   const addresses = p.topology || {};
+  const lease = p.topologyLeaseDiscovery;
+  const liveAddress = key => lease?.live?.includes(key) ? addresses[key] : '';
   const host = re => infra.find(i => re.test(String(i.key)) && i.host)?.host;
-  const routerIp = p.dns?.host || addresses.router;
-  const coreIp = sw?.management_ip || addresses.core || host(/^SWITCH$/i);
+  const routerIp = d?.system?.management_ip || p.dns?.host || addresses.router;
+  const coreIp = (!p.switch?.error && sw?.management_ip) || liveAddress('core') || host(/^SWITCH$/i) || addresses.core;
   const inf = re => { const x = infra.find(i => re.test(String(i.key))); return x ? (x.status === "up" ? "ok" : x.status === "down" ? "crit" : "na") : "na"; };
   const isp = k => p.error ? undefined : d?.isp?.[k];
   const ispS = k => !isp(k) ? "na" : isp(k).state === "aktif" ? "ok" : isp(k).state === "failover" ? "warn" : "crit";
@@ -177,7 +179,8 @@ function physPanel(p){
 
   const resolve = n => {   // status + teks live per perangkat
     let s = "na", live = "";
-    let ip = addresses[n.port] || addresses[n.mon] || (n.re && host(n.re)) || "";
+    const discovered = liveAddress(n.port) || liveAddress(n.mon);
+    let ip = discovered || addresses[n.port] || addresses[n.mon] || (n.re && host(n.re)) || "";
     if (!ip && n.mon === "hpe") ip = host(/HPE/i);
     if (!ip && n.mon === "nas") ip = host(/SYNOLOGY|DS925/i);
     if (n.mon === "hpe"){
@@ -198,7 +201,7 @@ function physPanel(p){
       }
     } else if (n.mon === "ap"){
       const a = w && w.aps.find(x => (n.names || []).includes(norm(x.name)));
-      if (a){ ip = a.ip || ip; s = a.online ? "ok" : "crit"; live = `${a.clients} clients`; }
+      if (a){ ip = discovered || a.ip || ip; s = a.online ? "ok" : "crit"; live = `${a.clients} clients`; }
     } else if (n.mon === "omada"){
       const o = p.wifi;
       if (o && o.enabled){
@@ -253,12 +256,13 @@ function physPanel(p){
   const row = (nm, role, ip, up, vlan, s) => `<tr><td>${st(s)}<b>${esc(nm)}</b></td><td>${esc(role)}</td><td>${String(ip || (nm.includes("Unmanaged") ? "Unmanaged" : "-")).split(", ").map(value=>`<code>${esc(value)}</code>`).join("<br>")}</td><td>${esc(up || "-")}</td><td>${esc(vlan || "-")}</td></tr>`;
   const tr = t => `<tr class="tier"><td colspan="5">${esc(t)}</td></tr>`;
   const T = TOPO_INV.trunk;
-  const lease = p.topologyLeaseDiscovery;
   const leaseStatus = lease?.state === "connected" ? `Router DHCP lease · ${Number(lease.matched)||0} devices matched` :
     lease?.state === "unconfigured" ? "Router DHCP lease · RouterOS settings missing on portal server" :
     lease?.state === "failed" ? "Router DHCP lease · read failed, check portal log" :
     lease?.state === "waiting" ? "Router DHCP lease · waiting for first read" :
     lease?.state === "disabled" ? "Router DHCP lease · disabled on portal server" : "";
+  const switchStatus = lease?.switch === 'connected' ? `Switch neighbor discovery · ${Number(lease.neighbors)||0} addresses matched` :
+    lease?.switch === 'failed' ? 'Switch neighbor discovery · read failed, check portal log' : '';
   const docHtml = `<summary>Inventory &amp; documentation <span class="muted sub">· layout verified ${esc(TOPO_INV.updated)}</span></summary>
     <div class="tablewrap"><table><thead><tr><th>Device</th><th>Role</th><th>IP</th><th>Uplink port (core)</th><th>VLAN</th></tr></thead><tbody>
     ${tr("Tier 1 · Internet")}${row("Hypernet", "ISP 1", addresses.hypernet, "router ether1", "-", ispS("hypernet"))}${row("IndiBiz", "ISP 2", addresses.indibiz, "router ether2", "-", ispS("indibiz"))}
@@ -267,7 +271,7 @@ function physPanel(p){
     ${groups.map(g => tr("Tier 4 · " + g.title) + g.devices.map(n => row(n.name + (n.sub ? " (" + n.sub + ")" : ""), n.kind, n.ip, n.port, n.vlan, n.s)).join("")).join("")}
     </tbody></table></div>
     <div class="lgd"><span><i style="background:${C.ok}"></i>OK</span><span><i style="background:${C.warn}"></i>Warning</span><span><i style="background:${C.crit}"></i>Down / not responding</span><span><i style="background:${C.na}"></i>Not monitored</span></div>
-    <ul>${leaseStatus?'<li>'+esc(leaseStatus)+'</li>':''}<li>LAN addresses use matched router leases where available. ISP addresses come from router WAN interfaces. A dash means no address is available or the device is unmanaged.</li><li>Port status alone does not confirm that a device is reachable.</li></ul>`;
+    <ul>${[leaseStatus,switchStatus].filter(Boolean).map(status=>'<li>'+esc(status)+'</li>').join('')}<li>LAN addresses use matched router leases and switch neighbors where available. ISP addresses come from router WAN interfaces. A dash means no address is available or the device is unmanaged.</li><li>Port status alone does not confirm that a device is reachable.</li></ul>`;
   setHtml($("#physDoc"), "physdoc", docHtml, docHtml);
 
   /* --- daftar mobile --- */

@@ -24,6 +24,11 @@ async function pull() {
     return;
   }
 
+  try { process.loadEnvFile(fileURLToPath(new URL('ops-app/.env', rootUrl))); }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const { persistCollectorSettings } = await import('./collector.ts');
+  persistCollectorSettings();
+
   const before = git('rev-parse', 'HEAD');
   console.log('Mengambil main dari GitHub...');
   git('fetch', '--no-tags', '--no-recurse-submodules', 'origin', 'refs/heads/main');

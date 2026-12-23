@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -17,7 +17,8 @@ import { formatOutletSource, Records } from './records.ts';
 import { legacyPage, summarizePhoneDirectory } from './integrations.ts';
 import { resolve } from 'node:path';
 import { Operations } from './operations.ts';
-import { inventoryIps, watchInventory } from './collector.ts';
+import { inventoryIps, neighborIps, watchInventory } from './collector.ts';
+import { omadaClientsByHostname, withOmadaAddresses } from './asset-network.ts';
 import type { CollectorStartup } from './collector.ts';
 import { agentGroup, LaptopAgents } from './laptop-agent.mjs';
 
@@ -67,7 +68,7 @@ test('Grouped assets keep ownership and editable source links without deleting s
       sheet('16','Server & Networking',['Kategori','Lokasi','Model'],[['Switch','Office','S']]),
       sheet('17','PC/Laptop',['Brand'],[['A']]),
     ],{info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
-    assert.deepEqual(assetCatalog(records).map(tab=>[tab.name,tab.count]),[['Smart Device',2],['Server & Networking',2],['PC/Laptop',1]]);
+    assert.deepEqual(assetCatalog(records).map(tab=>[tab.name,tab.count]),[['Smart Device',2],['Server & Networking',2],['Printers',1],['PC/Laptop',1]]);
     const smart=groupedAssetList(records,'smart-devices')!;
     assert.deepEqual(smart.rows.map(row=>row.v.slice(0,2)),[['Handphone','Office'],['Tablet','Outlet']]);
     assert.deepEqual(smart.rows[1].source,{gid:'12',row:2});
@@ -76,6 +77,58 @@ test('Grouped assets keep ownership and editable source links without deleting s
     assert.equal(records.assetList('13').ok,true);
     assert.equal(records.assetList('14').ok,true);
   }finally{db.close()}
+});
+
+test('PC inventory matches Omada by hostname and preserves manual MAC on migration and edits', () => {
+  const directory=mkdtempSync(resolve(tmpdir(),'orins-asset-'));
+  const path=resolve(directory,'ops.sqlite');
+  let db=new DatabaseSync(path);
+  try {
+    let records=new Records(db,path);
+    const sheet=(gid:string,name:string,headers:string[],values:string[][])=>({
+      gid,name,headers,calc:headers.map(()=>false),readonly:false,rows:values.map((v,i)=>({row:i+2,v})),
+    });
+    records.import([
+      sheet('pc','Legacy PC',['Serial Number','User','Departemen','Comp. Name','MAC Address','Omada IP'],[
+        ['','Staff A','IT',' QA-1 ','02:00:00:00:00:09',''],['','','','QA-2','',''],['','','','QA-3','',''],['','','','QA-3.test','',''],
+      ]),
+    ],{info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
+    db.prepare('UPDATE ops_asset_sheet SET name=?,calc=? WHERE gid=?').run('PC & Laptop','[false,false,false,false,false,true]','pc');
+    db.close();
+    db=new DatabaseSync(path);
+    records=new Records(db,path);
+    const list=()=>{
+      const result=records.assetList('pc');
+      if (!result.ok) throw new Error(result.error);
+      return result;
+    };
+    assert.deepEqual(list().headers,['Serial Number','User','Departemen','Hostname','MAC Address','Omada IP','Omada MAC']);
+    assert.deepEqual(list().rows[0].v.slice(3),[' QA-1 ','02:00:00:00:00:09','','']);
+    assert.deepEqual(list().calc.slice(5),[true,true]);
+    const first=withOmadaAddresses(list(),omadaClientsByHostname([
+      {hostname:'qa-1.example.test.',mac:'0200.0000.0001',ip:'192.0.2.10'},
+      {hostName:'QA-1',mac:'02:00:00:00:00:01',ip:'192.0.2.10'},
+      {name:'QA-2',mac:'02:00:00:00:00:02',ip:'192.0.2.20'},
+      {hostname:'QA-3',mac:'02:00:00:00:00:03',ip:'192.0.2.30'},
+    ]));
+    assert.deepEqual(first.rows.map(row=>row.v.slice(5)),[['192.0.2.10','02:00:00:00:00:01'],['',''],['',''],['','']]);
+    const changed=withOmadaAddresses(list(),omadaClientsByHostname([{hostname:'QA-1',mac:'02:00:00:00:00:01',ip:'192.0.2.11'}]),first.rev);
+    assert.equal(changed.unchanged,false);
+    assert.equal(changed.rows[0].v[5],'192.0.2.11');
+    assert.equal(records.assetWrite({action:'update',gid:'pc',row:2,orig:first.rows[0].v,
+      data:['','Staff B','Operations','renamed.example.test','02:00:00:00:00:09','192.0.2.10','02:00:00:00:00:01']}).ok,true);
+    db.close();
+    db=new DatabaseSync(path);
+    records=new Records(db,path);
+    assert.deepEqual(list().rows[0].v,['','Staff B','Operations','renamed.example.test','02:00:00:00:00:09','','']);
+    const conflicts=omadaClientsByHostname([{hostname:'renamed',mac:'02:00:00:00:00:02',ip:'192.0.2.21'},
+      {hostname:'renamed',mac:'02:00:00:00:00:03',ip:'192.0.2.21'}]);
+    assert.deepEqual(withOmadaAddresses(list(),conflicts).rows[0].v.slice(5),['','']);
+    const otherDomain=omadaClientsByHostname([{hostname:'renamed.other.test',mac:'02:00:00:00:00:02',ip:'192.0.2.21'}]);
+    assert.deepEqual(withOmadaAddresses(list(),otherDomain).rows[0].v.slice(5),['','']);
+    assert.equal(records.assetWrite({action:'update',gid:'pc',row:2,orig:list().rows[0].v,
+      data:['','Staff B','Operations','192.0.2.8','','','']}).ok,false);
+  } finally {db.close();rmSync(directory,{recursive:true,force:true});}
 });
 
 test('Laptop agent validates signed reports and updates a single read-only inventory row', () => {
@@ -121,7 +174,7 @@ test('Collector retries with bundled code and local settings in a checkout witho
   mkdirSync(resolve(app,'collector'),{recursive:true});
   mkdirSync(resolve(app,'data'));
   for (const file of ['collector.ts','module-files.mjs']) copyFileSync(resolve(import.meta.dirname,file),resolve(app,file));
-  const {superviseCollector}=await import(pathToFileURL(resolve(app,'collector.ts')).href);
+  const {superviseCollector,persistCollectorSettings,localTopology}=await import(pathToFileURL(resolve(app,'collector.ts')).href);
   const socket=createServer();
   socket.listen(0,'127.0.0.1');
   await once(socket,'listening');
@@ -129,7 +182,7 @@ test('Collector retries with bundled code and local settings in a checkout witho
   await new Promise<void>(done=>socket.close(()=>done()));
   const former=process.env;
   process.env={...former,OPS_AUTOSTART_COLLECTOR:'1',OPS_PYTHON:resolve(root,'no-interpreter.exe')};
-  for(const key of ['OPS_COLLECTOR_DIR','ROUTER_HOST','ROUTER_USER','ROUTER_PASS']) delete process.env[key];
+  for(const key of ['OPS_COLLECTOR_DIR','OPS_COLLECTOR_SETTINGS','ROUTER_HOST','ROUTER_USER','ROUTER_PASS']) delete process.env[key];
   const status:CollectorStartup={state:'idle'};
   const stop=superviseCollector('http://127.0.0.1:'+port,status,80);
   t.after(()=>{
@@ -141,9 +194,17 @@ test('Collector retries with bundled code and local settings in a checkout witho
   assert.ok(deploymentFiles.includes(collectorFile));
   copyFileSync(resolve(import.meta.dirname,'..',collectorFile),resolve(root,collectorFile));
   await t.waitFor(()=>assert.equal(status.state,'missing-router-config'));
-  writeFileSync(resolve(app,'data','collector.settings.json'),'\uFEFF'+JSON.stringify({
-    ROUTER_HOST:'127.0.0.1',ROUTER_USER:'fixture',ROUTER_PASS:'fixture',
-  }));
+  const legacy=resolve(root,'OrinsCorp Infrastructure');
+  mkdirSync(legacy);
+  writeFileSync(resolve(legacy,'monitoring.ps1'),"$env:ROUTER_HOST = '127.0.0.1'\n$env:ROUTER_USER = 'fixture'\n$env:ROUTER_PASS = 'fixture'");
+  writeFileSync(resolve(legacy,'collector.settings.json'),'\uFEFF'+JSON.stringify({SWITCH_HOST:'192.0.2.2'}));
+  persistCollectorSettings();
+  const saved=resolve(app,'data','collector.settings.json');
+  const original=readFileSync(saved,'utf8');
+  writeFileSync(resolve(legacy,'monitoring.ps1'),'# Updated checkout');
+  persistCollectorSettings();
+  assert.equal(readFileSync(saved,'utf8'),original);
+  assert.deepEqual(localTopology('http://127.0.0.1:'+port),{router:'127.0.0.1',core:'192.0.2.2'});
   await t.waitFor(()=>assert.equal(status.state,'python-unavailable'));
 });
 
@@ -157,14 +218,20 @@ test('Inventory uses uniquely identified bound RouterOS leases and live WAN addr
   assert.deepEqual(inventoryIps([],[{...wd,status:'waiting'},{...server,disabled:'true'}]),{});
   assert.deepEqual(inventoryIps([],[{...wd,'host-name':'Phone'}]),{});
   assert.deepEqual(inventoryIps([],[],[{interface:'ether1',status:'bound',address:'192.0.2.1/29'}]),{hypernet:'192.0.2.1/29'});
+  const office={interface:'bridge,ether9',identity:'Office-BOD',address:'192.0.2.9','mac-address':'02:00:00:00:00:01'};
+  assert.deepEqual(neighborIps([office]),{ether9:'192.0.2.9'});
+  assert.deepEqual(neighborIps([{...office,interface:'ether10'}]),{});
+  assert.deepEqual(neighborIps([office,{...office,address:'192.0.2.99'}]),{});
 });
 
 test('Inventory polls RouterOS with an external collector and Python autostart disabled', async t => {
   const router = createServer((req, res) => {
     const path = new URL(req.url || '/', 'http://127.0.0.1').pathname;
-    assert.ok(['/rest/ip/address','/rest/ip/dhcp-server/lease','/rest/ip/dhcp-client'].includes(path));
+    assert.ok(['/rest/ip/address','/rest/ip/dhcp-server/lease','/rest/ip/dhcp-client','/rest/ip/neighbor'].includes(path));
     const rows = path === '/rest/ip/address' ? [{interface:'Hypernet', address:'192.0.2.1/29'}] :
-      path === '/rest/ip/dhcp-server/lease' ? [{address:'192.0.2.19',status:'bound',comment:'WDMYCLOUD'}] : [];
+      path === '/rest/ip/dhcp-server/lease' ? [{address:'192.0.2.19',status:'bound',comment:'WDMYCLOUD'}] :
+      path === '/rest/ip/neighbor' && req.headers.authorization === 'Basic '+Buffer.from('switch:fixture').toString('base64') ?
+        [{address:'192.0.2.9',identity:'Office-BOD',interface:'ether9'}] : [];
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify(rows));
   });
@@ -172,9 +239,9 @@ test('Inventory polls RouterOS with an external collector and Python autostart d
   await once(router, 'listening');
   t.after(() => router.close());
   const port=(router.address() as AddressInfo).port;
-  const settings=['ROUTER'].flatMap(device=>
+  const settings=['ROUTER','SWITCH'].flatMap(device=>
     ["$env:"+device+"_HOST = '127.0.0.1'", "$env:"+device+"_PORT = '"+port+"'",
-     "$env:"+device+"_SCHEME = 'http'", "$env:"+device+"_PASS = 'fixture'"]).join('\n');
+     "$env:"+device+"_SCHEME = 'http'", "$env:"+device+"_USER = '"+device.toLowerCase()+"'", "$env:"+device+"_PASS = 'fixture'"]).join('\n');
   const autostart=process.env.OPS_AUTOSTART_COLLECTOR;
   process.env.OPS_AUTOSTART_COLLECTOR='0';
   t.after(()=>{
@@ -186,6 +253,7 @@ test('Inventory polls RouterOS with an external collector and Python autostart d
   t.after(()=>stop?.());
   await t.waitFor(()=>assert.equal(topology.ether19,'192.0.2.19'));
   assert.equal(topology.hypernet,'192.0.2.1/29');
+  assert.equal(topology.ether9,'192.0.2.9');
 });
 import { deploymentClientAllowed, deploymentHost, portalHost } from './portal-network.mjs';
 

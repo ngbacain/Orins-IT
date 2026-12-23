@@ -18,6 +18,7 @@ import random
 import re
 import socket
 import ssl
+import sys
 import threading
 import time
 import urllib.parse
@@ -93,6 +94,7 @@ class Router:
         token = base64.b64encode(f"{self.cfg['user']}:{self.cfg['password']}".encode()).decode()
         self.headers = {"Authorization": "Basic " + token, "Accept": "application/json"}
         self.conn = None
+        self.peer_ip = None
 
     def _connect(self):
         if self.cfg["scheme"] == "https":
@@ -126,6 +128,7 @@ class Router:
                 if self.conn is None:
                     self._connect()
                 self.conn.request("GET", "/rest" + path, headers=self.headers)
+                peer_ip = self.conn.sock.getpeername()[0] if self.conn.sock else None
                 resp = self.conn.getresponse()
                 body = resp.read()
                 if resp.status == 401:
@@ -138,6 +141,7 @@ class Router:
                     except (ValueError, AttributeError):
                         pass
                     raise RuntimeError(f"HTTP {resp.status} for {path}{detail}")
+                self.peer_ip = peer_ip
                 return json.loads(body or b"null")
             except (http.client.HTTPException, OSError):
                 self.close()
@@ -536,6 +540,7 @@ class Collector:
         hdd_total, hdd_free = num(res.get("total-hdd-space")), num(res.get("free-hdd-space"))
         system = {
             "identity": ident.get("name", "Router"),
+            "management_ip": self.router.peer_ip,
             "board": res.get("board-name"), "version": res.get("version"),
             "uptime": res.get("uptime"), "cpu": num(res.get("cpu-load")),
             "mem_total": mem_total, "mem_free": mem_free,
@@ -677,7 +682,8 @@ class Omada:
             r = self.get(f"{path}{'&' if '?' in path else '?'}page={page}&pageSize=200")
             rows = r if isinstance(r, list) else (r or {}).get("data", [])
             out += rows
-            if isinstance(r, list) or len(out) >= num((r or {}).get("totalRows")) or not rows:
+            total = (r or {}).get("totalRows") if isinstance(r, dict) else None
+            if isinstance(r, list) or not rows or (total is not None and len(out) >= num(total)):
                 break
             page += 1
         return out
@@ -715,7 +721,10 @@ def collect_wifi(om):
     return {"aps": aps, "other": dict(others), "clients_all": len(clients), "clients_wifi": len(wifi),
             "ssids": [{"name": k, "count": v} for k, v in ssids.most_common()],
             "top": [{"name": c.get("name") or c.get("hostName") or c.get("mac"), "ip": c.get("ip"), "ssid": c.get("ssid"),
-                     "ap": c.get("apName"), "bytes": num(c.get("trafficDown")) + num(c.get("trafficUp"))} for c in top]}
+                     "ap": c.get("apName"), "bytes": num(c.get("trafficDown")) + num(c.get("trafficUp"))} for c in top]}, [
+        {"hostname": c.get("hostName") or c.get("hostname"), "mac": c.get("mac"), "ip": c.get("ip")}
+        for c in clients if c.get("hostName") or c.get("hostname")
+    ]
 
 
 class OmadaCollector:
@@ -723,17 +732,25 @@ class OmadaCollector:
 
     def __init__(self):
         self.om, self.data, self.error = Omada(), None, None
+        self.inventory = (0, [])
 
     def run(self):
         while True:
             try:
-                self.data, self.error = collect_wifi(self.om), None
+                self.data, clients = collect_wifi(self.om)
+                self.error = None
+                self.inventory = (time.monotonic(), clients)
             except Exception as exc:  # noqa: BLE001
                 self.error = f"{type(exc).__name__}: {exc}"
+                self.inventory = (0, [])
             time.sleep(OM["poll"])
 
     def view(self):
         return {"enabled": self.enabled, "error": self.error, "data": self.data}
+
+    def active_clients(self):
+        updated, clients = self.inventory
+        return clients if time.monotonic() - updated < max(60, OM["poll"] * 3) else []
 
 
 # ---------------------------------------------------------------- Switch MikroTik
@@ -853,7 +870,7 @@ class SwitchCollector:
                           "flaps_recent": sum(1 for t in log if now - t <= 900),   # 15 menit terakhir
                           "last_flap": max(log) if log else None,
                           "errors": num(i.get("rx-error")) + num(i.get("tx-error"))})
-        return {"identity": ident.get("name", "Switch"), "management_ip": self.r.cfg["host"], "board": res.get("board-name"), "version": res.get("version"),
+        return {"identity": ident.get("name", "Switch"), "management_ip": self.r.peer_ip or self.r.cfg["host"], "board": res.get("board-name"), "version": res.get("version"),
                 "uptime": res.get("uptime"), "cpu": num(res.get("cpu-load")), "mem_total": num(res.get("total-memory")),
                 "mem_free": num(res.get("free-memory")), "temperature": temp, "ports": ports,
                 "speed_source": "monitor" if link else "config", "speed_note": note}
@@ -1421,6 +1438,8 @@ class Handler(BaseHTTPRequestHandler):
                 "dns": dnsprobe.view(), "talkers": talkers.view(), "dsm": dsm.view(),
             }
             self._send(200, json.dumps(snapshot).encode(), "application/json; charset=utf-8")
+        elif path == "/api/omada-clients":
+            self._send(200, json.dumps({"clients": wifi.active_clients()}).encode(), "application/json; charset=utf-8")
         else:
             self._send(404, b"Not found", "text/plain; charset=utf-8")
 
@@ -1429,6 +1448,13 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if os.getenv("OPS_COLLECTOR_PARENT_PIPE") == "1":
+        def watch_portal():
+            # The pipe closes even when Task Scheduler terminates the portal.
+            sys.stdin.buffer.read(1)
+            os._exit(0)
+
+        threading.Thread(target=watch_portal, daemon=True).start()
     srv = ThreadingHTTPServer((CFG["listen_host"], CFG["listen_port"]), Handler)
     DATA.mkdir(exist_ok=True)
     threading.Thread(target=collector.run, daemon=True).start()

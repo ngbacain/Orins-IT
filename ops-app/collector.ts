@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { get as httpsGet } from 'node:https';
 import { createConnection, isIPv4 } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { collectorFile } from './module-files.mjs';
@@ -7,6 +8,7 @@ import { collectorFile } from './module-files.mjs';
 const source = resolve(import.meta.dirname, '..', 'OrinsCorp Infrastructure');
 const bundled = resolve(import.meta.dirname, '..', collectorFile);
 const allowed = /^(ROUTER_|OMADA_|SWITCH_|NAS_|HPE_|DSM_)/;
+const persistentSettings = resolve(import.meta.dirname, 'data', 'collector.settings.json');
 
 function optionalText(path: string) {
   try { return readFileSync(path, 'utf8'); } catch { return ''; }
@@ -16,19 +18,57 @@ function collectorDirectory(){
   return resolve(process.env.OPS_COLLECTOR_DIR||source);
 }
 
-function inventorySettings(directory=collectorDirectory()): string | Record<string,string> {
-  // Standalone Windows installations may only have the launcher's JSON settings.
-  for (const folder of [resolve(import.meta.dirname, 'data'), directory]) {
-    const raw = optionalText(resolve(folder, 'collector.settings.json')).trim();
+function deviceSettings(settings: string | Record<string,unknown>) {
+  const result: Record<string,string> = {};
+  if (typeof settings !== 'string') {
+    for (const [name, value] of Object.entries(settings)) {
+      const key = name.toUpperCase();
+      if (allowed.test(key) && typeof value === 'string' && value) result[key] = value;
+    }
+    return result;
+  }
+  for (const line of settings.split(/\r?\n/)) {
+    const assignment = /^\s*\$env:([A-Z_]+)\s*=\s*(?:'((?:[^']|'')*)'|"([^"$`]+)")\s*;?\s*(?:#.*)?$/i.exec(line);
+    if (!assignment) continue;
+    const [, name, single, double] = assignment;
+    const key = name.toUpperCase();
+    if (allowed.test(key)) result[key] = single === undefined ? double : single.replace(/''/g, "'");
+  }
+  return result;
+}
+
+function inventorySettings(directory=collectorDirectory()) {
+  const settings = deviceSettings(optionalText(resolve(directory, 'monitoring.ps1')));
+  const override = process.env.OPS_COLLECTOR_SETTINGS;
+  const paths = [resolve(directory, 'collector.settings.json'), persistentSettings];
+  if (override) paths.push(resolve(import.meta.dirname, override));
+  for (const path of new Set(paths)) {
+    const raw = optionalText(path).trim();
     if (!raw) continue;
     try {
-      const settings = JSON.parse(raw);
-      if (settings && typeof settings === 'object' && !Array.isArray(settings)) return settings;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        Object.assign(settings, deviceSettings(parsed));
+        continue;
+      }
     } catch {}
     console.warn('Invalid collector.settings.json. Check the local device settings.');
-    return {};
   }
-  return optionalText(resolve(directory, 'monitoring.ps1'));
+  return settings;
+}
+
+export function persistCollectorSettings() {
+  if (process.env.OPS_COLLECTOR_SETTINGS || statSync(persistentSettings,{throwIfNoEntry:false})) return;
+  const settings = inventorySettings();
+  if (!settings.ROUTER_HOST || !settings.ROUTER_USER || !settings.ROUTER_PASS) return;
+  try {
+    mkdirSync(dirname(persistentSettings), { recursive: true });
+    writeFileSync(persistentSettings, JSON.stringify(settings, null, 2)+'\n', { flag:'wx', mode:0o600 });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') {
+      console.warn('Cannot save the legacy collector settings in ops-app/data. Check the server folder permissions.');
+    }
+  }
 }
 
 function localTarget(url?: string) {
@@ -48,21 +88,8 @@ function collectorEnvironment(settings: string | Record<string,string>, port?: n
   if (port) env.LISTEN_PORT = String(port);
   for (const key of ['TELEGRAM_TOKEN', 'TELEGRAM_CHAT_ID', 'SMTP_HOST', 'MAIL_TO']) delete env[key];
 
-  if (typeof settings !== 'string') {
-    for (const [name, value] of Object.entries(settings)) {
-      const key = name.toUpperCase();
-      if (allowed.test(key) && !env[key] && typeof value === 'string') env[key] = value;
-    }
-    return env;
-  }
-  // Match the original PowerShell launcher's device assignments.
-  for (const line of settings.split(/\r?\n/)) {
-    const assignment = /^\s*\$env:([A-Z_]+)\s*=\s*(?:'((?:[^']|'')*)'|"([^"$`]+)")\s*;?\s*(?:#.*)?$/i.exec(line);
-    if (assignment && allowed.test(assignment[1].toUpperCase())) {
-      const [, name, single, double] = assignment;
-      const key=name.toUpperCase();
-      if(!env[key])env[key] = single === undefined ? double : single.replace(/''/g, "'");
-    }
+  for (const [key, value] of Object.entries(deviceSettings(settings))) {
+    if (!env[key]) env[key] = value;
   }
   return env;
 }
@@ -165,7 +192,14 @@ async function launchCollector(port?:number,stdio:'inherit'|'pipe'='inherit',sig
   }
   const python=await pythonFor(env);
   if(signal?.aborted)return;
-  return spawn(python.file,[...python.args,'-u',script,'--collector-only'],{cwd:dirname(script),env,stdio,windowsHide:true});
+  const managed = script === bundled && stdio === 'pipe';
+  delete env.OPS_COLLECTOR_PARENT_PIPE;
+  if (managed) env.OPS_COLLECTOR_PARENT_PIPE = '1';
+  const child = spawn(python.file,[...python.args,'-u',script,'--collector-only'],{
+    cwd:dirname(script),env,stdio:managed?['pipe','pipe','pipe']:stdio==='pipe'?['ignore','pipe','pipe']:stdio,windowsHide:true,
+  });
+  child.stdin?.on('error', () => {});
+  return child;
 }
 
 function portInUse(target: { host: string; port: number }) {
@@ -275,6 +309,7 @@ type RouterRow = Record<string,string>;
 // Match only known device identities in the router's active DHCP leases.
 // Compact the text so RouterOS host names and administrator comments match alike.
 const leaseIdentities:Record<string,RegExp> = {
+  hpe:/^(?:hpe1620|hp1620|hp162024g|hpe162024g)$/,
   ether17:/^(?:omadacontroller|oc(?:200|300)[a-f0-9]{0,12})$/,
   ether19:/^(?:wdmycloud|mycloud|orinscloud)$/,
   ether20:/^(?:synologynas|synologyds925|ds925|orinsnas)$/,
@@ -282,6 +317,33 @@ const leaseIdentities:Record<string,RegExp> = {
   ether2:/^(?:apgym|gym|(?:tl)?wr840n)$/,
   ether23:/^(?:apmess|mess|ec230g1|ec230)$/,
 };
+
+const neighborIdentities = {
+  ...leaseIdentities,
+  core:/^(?:orinscorpcoreswitch|orinscoreswitch|crs32624g2s)$/,
+  ether9:/^(?:office|officebod)$/,
+  ether10:/^(?:lantai1|lt1)$/,
+  ether11:/^(?:meetingarea|meetingroom)$/,
+  ether16:/^(?:officecs|cs)$/,
+};
+
+const identityKey = (value: string | undefined) => (value || '').toLowerCase().replace(/[^a-z0-9]/g,'');
+
+export function neighborIps(rows: RouterRow[], matchPorts = true) {
+  const result: Record<string,string> = {};
+  for (const [key, expected] of Object.entries(neighborIdentities)) {
+    const isPort = key.startsWith('ether');
+    if (isPort && !matchPorts) continue;
+    const matches = new Map<string,string>();
+    for (const row of rows) {
+      if (!isIPv4(row.address) || !expected.test(identityKey(row.identity))) continue;
+      if (isPort && !row.interface?.toLowerCase().split(/[ ,/]+/).includes(key)) continue;
+      matches.set((row['mac-address'] || '').toUpperCase()+'|'+row.address,row.address);
+    }
+    if (matches.size === 1) result[key] = [...matches.values()][0];
+  }
+  return result;
+}
 
 export function inventoryIps(wan: RouterRow[], leases: RouterRow[], dhcpClients: RouterRow[] = []) {
   const result: Record<string,string> = {};
@@ -295,7 +357,7 @@ export function inventoryIps(wan: RouterRow[], leases: RouterRow[], dhcpClients:
   }
   const bound=leases.filter(r=>r.status==='bound' && !['true','yes'].includes(String(r.disabled)));
   for (const [port,expected] of Object.entries(leaseIdentities)) {
-    const identifies = (text:string) => expected.test((text||'').toLowerCase().replace(/[^a-z0-9]/g,''));
+    const identifies = (text:string) => expected.test(identityKey(text));
     const matches=bound.filter(r=>identifies(r.comment)||identifies(r['host-name']));
     // Duplicate rows for the same device/address are harmless. Multiple devices
     // or conflicting addresses for one identity leave the live result unset.
@@ -314,9 +376,40 @@ export type LeaseDiscovery = {
   state: 'disabled'|'waiting'|'unconfigured'|'connected'|'failed';
   matched: number;
   wan?: string[];
+  switch?: 'waiting'|'connected'|'failed'|'unconfigured';
+  neighbors?: number;
+  live?: string[];
 };
 
-export function watchInventory(url: string | undefined, target: Record<string,string>, settings = inventorySettings(),
+function routerDevice(env: NodeJS.ProcessEnv, prefix: 'ROUTER'|'SWITCH') {
+  const host = env[prefix+'_HOST'], pass = env[prefix+'_PASS'];
+  const scheme = env[prefix+'_SCHEME'] || 'http', port = Number(env[prefix+'_PORT'] || 80);
+  if (!host || !/^[a-z0-9.-]+$/i.test(host) || !pass || !['http','https'].includes(scheme) ||
+      !Number.isInteger(port) || port < 1 || port > 65535) return;
+  const user = env[prefix+'_USER'] || 'dashboard';
+  const headers = { Authorization: 'Basic '+Buffer.from(user+':'+pass).toString('base64'), Accept: 'application/json' };
+  return { base: `${scheme}://${host}:${port}/rest/`, headers, allowSelfSigned: scheme === 'https' && env[prefix+'_VERIFY_TLS'] === '0' };
+}
+
+function routerJson(url: string, device: NonNullable<ReturnType<typeof routerDevice>>) {
+  const signal = AbortSignal.timeout(6000);
+  if (!device.allowSelfSigned) return fetch(url, { headers: device.headers, signal, redirect:'error' }).then(async res => ({
+    status: res.status, list: res.ok ? await res.json() : null,
+  }));
+  return new Promise<{status: number; list: unknown}>((resolve, reject) => {
+    httpsGet(url, { headers:device.headers, signal, rejectUnauthorized:false }, async response => {
+      try {
+        const status = response.statusCode || 0;
+        if (status !== 200) { response.resume(); resolve({ status, list:null }); return; }
+        const chunks: Buffer[] = [];
+        for await (const chunk of response) chunks.push(chunk);
+        resolve({ status, list:JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+      } catch (error) { reject(error); }
+    }).on('error', reject);
+  });
+}
+
+export function watchInventory(url: string | undefined, target: Record<string,string>, settings: string | Record<string,string> = inventorySettings(),
   discovery: LeaseDiscovery = {state:'waiting',matched:0}) {
   if (!url || process.env.OPS_TOPOLOGY_DISCOVERY==='0') {
     discovery.state='disabled';
@@ -325,55 +418,59 @@ export function watchInventory(url: string | undefined, target: Record<string,st
   // Collector autostart controls the Python process only. A separate collector
   // can feed /api/data while the portal still reads RouterOS for inventory.
   const env = collectorEnvironment(settings);
-  const routerScheme=env.ROUTER_SCHEME||'http';
-  const routerPort=Number(env.ROUTER_PORT||80);
-  if (!isIPv4(env.ROUTER_HOST||'') || !env.ROUTER_PASS || !['http','https'].includes(routerScheme) ||
-      !Number.isInteger(routerPort) || routerPort<1 || routerPort>65535) {
-    discovery.state='unconfigured';
-    console.warn('Topology IP lookup is waiting for RouterOS settings in monitoring.ps1 or the portal environment.');
-    return;
-  }
+  const router = routerDevice(env,'ROUTER'), core = routerDevice(env,'SWITCH');
+  discovery.state = router ? 'waiting' : 'unconfigured';
+  discovery.switch = core ? 'waiting' : 'unconfigured';
+  if (!router && !core) return;
   const configured = {...target};
   const results = new Map<string,string>();
   let lastWarning = '';
-  async function rows(path: string): Promise<RouterRow[]> {
-    const token=Buffer.from((env.ROUTER_USER||'dashboard')+':'+env.ROUTER_PASS).toString('base64');
-    const key=path.split('?')[0];
+  let stopped = false;
+  let timer: NodeJS.Timeout;
+  async function rows(path: string, device = router, label='router'): Promise<RouterRow[]> {
+    if (!device) return [];
+    const key=label+' '+path.split('?')[0];
     try {
-      const res=await fetch(routerScheme+'://'+env.ROUTER_HOST+':'+routerPort+'/rest/'+path,{
-        headers:{Authorization:'Basic '+token,Accept:'application/json'}, redirect:'error', signal:AbortSignal.timeout(6000)
-      });
-      if (res.ok) {
-        const list=await res.json();
-        if (Array.isArray(list)) {
-          results.delete(key);
-          return list;
-        }
+      const {status,list} = await routerJson(device.base+path,device);
+      if (Array.isArray(list)) {
+        results.delete(key);
+        return list;
       }
-      results.set(key,'HTTP '+res.status);
+      results.set(key,'HTTP '+status);
     } catch {
       results.set(key,'unreachable or TLS validation failed');
     }
     return [];
   }
   async function refresh(){
-    const [wan,leases,dhcpClients]=await Promise.all([
+    const neighborPath='ip/neighbor?.proplist=address,identity,mac-address,interface';
+    const [wan,leases,dhcpClients,routerNeighbors,switchNeighbors]=await Promise.all([
       rows('ip/address?.proplist=address,interface,disabled,invalid'),
       rows('ip/dhcp-server/lease?status=bound&.proplist=address,active-address,mac-address,active-mac-address,status,host-name,comment,disabled'),
-      rows('ip/dhcp-client?.proplist=interface,address,status')
+      rows('ip/dhcp-client?.proplist=interface,address,status'),
+      rows(neighborPath),
+      core ? rows(neighborPath,core,'switch') : [],
     ]);
+    if (stopped) return;
     const live=inventoryIps(wan,leases,dhcpClients);
-    discovery.state=results.has('ip/dhcp-server/lease')?'failed':'connected';
+    const switchMatches = neighborIps(switchNeighbors);
+    const neighbors = { ...neighborIps(routerNeighbors,false), ...switchMatches };
+    if (router) discovery.state=results.has('router ip/dhcp-server/lease')?'failed':'connected';
+    if (core) discovery.switch=results.has('switch ip/neighbor')?'failed':'connected';
+    discovery.neighbors=Object.keys(switchMatches).length;
     discovery.matched=Object.keys(live).filter(key=>key in leaseIdentities).length;
     discovery.wan=['hypernet','indibiz'].filter(key=>Boolean(live[key]));
+    discovery.live=[...new Set([...Object.keys(neighbors),...Object.keys(live)])];
     for(const key of Object.keys(target)) delete target[key];
-    Object.assign(target,configured,live);
+    Object.assign(target,configured,neighbors,live);
     const warning=[...results].sort(([a],[b])=>a.localeCompare(b)).map(([path,status])=>path+' ('+status+')').join(', ');
     if(warning && warning!==lastWarning)console.warn('Topology IP lookup: '+warning);
     lastWarning=warning;
   }
-  const poll=()=>refresh().catch(()=>console.warn('Inventory refresh failed.'));
+  const poll=async()=>{
+    try { await refresh(); } catch { console.warn('Inventory refresh failed.'); }
+    if (!stopped) timer=setTimeout(poll,120000).unref();
+  };
   void poll();
-  const timer=setInterval(poll,120000).unref();
-  return ()=>clearInterval(timer);
+  return ()=>{stopped=true;clearTimeout(timer);};
 }
