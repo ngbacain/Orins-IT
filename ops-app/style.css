@@ -814,7 +814,7 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 .access { max-width:1180px; padding:var(--board-gutter); margin:auto; }
 .access header,.access .actions,.access .check { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
 .access header { justify-content:space-between; }
-.access img { display:block; width:76px; }
+.access > header img { display:block; width:76px; }
 .access section { margin-top:20px; padding:clamp(16px,3vw,36px); }
 .access h1 { font-size:clamp(1.4rem,3vw,2rem); line-height:1.3; margin:0 0 18px; }
 .access h2 { font-size:1.15rem; color:var(--purple); margin:0; }
@@ -891,7 +891,7 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 #sign-in button span { font-size:1.3rem; }
 .login-art { position:relative; isolation:isolate; overflow:hidden; display:grid; place-items:center;
   background:radial-gradient(ellipse at 10% 100%,#ffbc54,transparent 43%),radial-gradient(ellipse at 95% 15%,#db418b,transparent 60%),linear-gradient(140deg,#271145,#7438a8 55%,#bc297f); }
-.login-brand { display:block; width:clamp(150px,28vw,300px); height:auto; }
+.login-brand { display:block; width:min(66%,480px); height:auto; }
 .orbits { position:absolute; z-index:-1; width:86%; aspect-ratio:1; }
 .orbits i,.orbits b { position:absolute; inset:12% -8%; border-radius:50%; border:1px solid #ffffff70; transform:rotate(var(--turn,0deg)); box-shadow:inset 0 2px 16px #ffffff18; }
 .orbits i:nth-child(2) { --turn:24deg; }
@@ -913,7 +913,8 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 @keyframes orbit { to { rotate:360deg; } }
 @keyframes enter-login { from { opacity:.6; translate:0 12px; } }
 @media(max-width:760px) {
-  .access #login-section { grid-template-columns:1fr; grid-template-rows:clamp(120px,26svh,240px) 1fr; }
+  .access #login-section { grid-template-columns:1fr; grid-template-rows:clamp(156px,26svh,240px) 1fr; }
+  .login-brand { width:min(66vw,clamp(200px,38svh,320px)); }
   .login-content { width:min(86%,420px); padding:30px 0 44px; }
   .login-back { margin-bottom:25px; }
   .orbits { width:min(78%,375px); }
