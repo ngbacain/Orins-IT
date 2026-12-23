@@ -105,6 +105,14 @@ input[type=checkbox]{accent-color:var(--p);width:15px;height:15px;cursor:pointer
 #dr{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:31;background:var(--drb);border-left:1px solid var(--ln);box-shadow:-12px 0 40px rgba(20,10,35,.16);transform:translateX(104%);transition:transform .28s var(--sp);display:flex;flex-direction:column}#dr.on{transform:none}
 .dh{display:flex;align-items:flex-start;gap:10px;padding:18px 20px;border-bottom:1px solid var(--ln)}.dh h2{margin:0;font-size:17px;font-weight:800;flex:1}.dh p{margin:2px 0 0;color:var(--mu);font-size:12.5px}
 .db{flex:1;overflow:auto;padding:4px 20px 16px}.db h3{margin:20px 0 4px;font-size:12.5px;color:var(--ac);font-weight:700}.db dl{margin:0}
+.user-history{margin-top:12px;padding-bottom:8px;border-bottom:1px solid var(--ln)}
+.user-history summary{padding:6px 0;color:var(--ac);font-weight:700;cursor:pointer}
+.user-history p{margin:5px 0;color:var(--mu);font-size:12px}
+.user-history ol{list-style:none;margin:0;padding:0}
+.user-history li{padding:8px 0;border-top:1px solid var(--ln)}
+.user-history time{color:var(--mu);font-size:12px}
+.user-history li dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:4px}
+.user-history dt{color:var(--mu);font-size:12px}.user-history dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 .kv{display:flex;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid var(--ln)}.kv dt{color:var(--mu)}.kv dd{margin:0;text-align:right;font-weight:600;word-break:break-word}
 .da{display:flex;gap:8px;padding:12px 20px;border-top:1px solid var(--ln);flex-wrap:wrap}
 .cb{all:unset;cursor:pointer;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:6px;color:var(--mu);margin-left:6px;vertical-align:middle}.cb:hover{background:var(--tn);color:var(--ac)}.cb:focus-visible{outline:2px solid var(--ac)}
@@ -209,7 +217,13 @@ tbody tr:hover{background:var(--hov)}
  </section></div></main>
 <button id="fab" type="button" aria-label="Add data"></button><div id="scrim"></div>
 <aside id="dr" aria-label="Asset details"><div class="dh"><div><h2 id="dT"></h2><p id="dS"></p></div><button class="b" id="dX" type="button" aria-label="Close"></button></div>
- <div class="db" id="dB"></div><div class="da" id="dA"></div></aside>
+ <div class="db" id="dB">
+  <details class="user-history" id="userHistory" hidden><summary>User history</summary>
+   <p id="userHistoryStatus" role="status"></p><ol id="userHistoryList"></ol>
+   <button class="b" id="userHistoryMore" type="button" hidden>Load older changes</button>
+  </details>
+  <div id="dFields"></div>
+ </div><div class="da" id="dA"></div></aside>
 <dialog id="dlgF"><form id="form" method="dialog" novalidate><div class="fh"><h2 id="fT"></h2><p id="fS"></p></div><div class="fb" id="fB"></div><p class="er" id="fE" role="alert"></p>
  <div class="ff"><button class="b" type="button" id="fC">Cancel</button><button class="b" type="submit" id="fMore" hidden>Save &amp; add another</button><button class="b p" type="submit" id="fOk">Save</button></div></form></dialog>
 <dialog id="dlgB"><form id="bkF" method="dialog"><div class="fh"><h2 id="bkT"></h2><p id="bkS"></p></div><div class="fb" id="bkB"></div>
@@ -271,10 +285,10 @@ async function api(params,body){const c=new AbortController(),t=setTimeout(()=>c
   else r=await fetch(API_URL+'?'+new URLSearchParams({...params,token:TOKEN}),{signal:c.signal});
   const x=await r.text();try{const result=JSON.parse(x);if(body&&r.ok&&result.ok)window.opsChanged?.('assets');return result}catch(e){throw{error:'server',message:'Response is not JSON: '+x.slice(0,90)}}}finally{clearTimeout(t)}}
 const assetCache=new Map(),cget=k=>assetCache.get(k)||null,cset=(k,v)=>assetCache.set(k,v);
-const pack=j=>({headers:j.headers,calc:j.calc,readonly:j.readonly,name:j.name,sources:j.sources,rows:j.rows,rev:j.rev});
+const pack=j=>({headers:j.headers,calc:j.calc,readonly:j.readonly,name:j.name,sources:j.sources,rows:j.rows,rev:j.rev,userHistory:j.userHistory});
 function setSheets(l){S.sheets=l;cset('aset_catalog_v1',l);if(!linkedSource&&!linkedRow&&!linkedOutlet&&!l.some(s=>String(s.gid)===String(S.gid)))S.gid=l[0]?l[0].gid:'';tabs()}
 function skel(){const n=S.meta?Math.min(8,H().length):6;$('tbody').innerHTML=Array.from({length:6},()=>`<tr class="sk">${Array.from({length:n},(_,i)=>`<td><i style="width:${40+(i*13)%45}%"></i></td>`).join('')}</tr>`).join('')}
-function apply(j,gid){const hc=!S.meta||JSON.stringify(S.meta.headers)!==JSON.stringify(j.headers);S.meta={headers:j.headers,calc:j.calc||[],readonly:j.readonly,name:j.name,sources:j.sources||[]};S.rows=j.rows.map(r=>({row:r.row,v:r.v,source:r.source}));
+function apply(j,gid){const hc=!S.meta||JSON.stringify(S.meta.headers)!==JSON.stringify(j.headers);S.meta={headers:j.headers,calc:j.calc||[],readonly:j.readonly,name:j.name,sources:j.sources||[],userHistory:j.userHistory};S.rows=j.rows.map(r=>({row:r.row,v:r.v,source:r.source}));
  const actions=$('asset-sources');actions.hidden=!S.meta.sources.length;actions.innerHTML=S.meta.sources.map(source=>'<a class="b" href="?source=1&amp;gid='+encodeURIComponent(source.gid)+'" title="'+esc(source.name)+'">Manage '+esc(source.ownership)+' records</a>').join('');S.rev=j.rev;analyze(hc);
  const s=S.sheets.find(x=>String(x.gid)===String(gid));if(s&&s.count!==S.rows.length){s.count=S.rows.length;tabs()}render();if(S.cur)drawer(S.cur.row)}
 async function prefetch(){for(const s of S.sheets){if(String(s.gid)===String(S.gid))continue;try{const c=cget('aset_c2_'+s.gid),j=await api({action:'list',gid:s.gid,rev:''});if(j.ok&&!j.unchanged)cset('aset_c2_'+s.gid,pack(j))}catch(e){}await sleep(500)}}
@@ -374,14 +388,49 @@ function readHash(){
  S.q=p.get('q')||'';S.tile=p.get('v')||'all';$('q').value=S.q;
 }
 /* ===== Drawer detail ===== */
+const historyClock=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'});
+let userHistoryState=null;
+function setUserHistory(row){
+ const panel=$('userHistory'),enabled=!!(row&&S.meta?.userHistory);
+ panel.hidden=!enabled;
+ if(!enabled){panel.open=false;userHistoryState=null;$('userHistoryList').replaceChildren();return}
+ const same=userHistoryState?.gid===S.gid&&userHistoryState?.row===row;
+ if(same&&userHistoryState.rev===S.rev)return;
+ if(!same)panel.open=false;
+ userHistoryState={gid:S.gid,row,rev:S.rev,loaded:false,loading:false,next:null};
+ $('userHistoryStatus').textContent='';$('userHistoryList').replaceChildren();$('userHistoryMore').hidden=true;
+ if(panel.open)void loadUserHistory();
+}
+async function loadUserHistory(before){
+ const state=userHistoryState,status=$('userHistoryStatus'),list=$('userHistoryList'),more=$('userHistoryMore');
+ if(!state||state.loading)return;
+ state.loading=true;more.disabled=true;status.textContent='Loading user history…';
+ try{
+  const result=await api({action:'user-history',gid:state.gid,row:state.row,...(before?{before}:{})});
+  if(state!==userHistoryState)return;
+  if(!result.ok)throw new Error('History unavailable');
+  const items=result.entries.map(item=>`<li><time datetime="${esc(item.at)}">${esc(historyClock.format(new Date(item.at)))} WIB</time><dl><div><dt>Previous user</dt><dd>${esc(item.before||'Unassigned')}</dd></div><div><dt>New user</dt><dd>${esc(item.after||'Unassigned')}</dd></div></dl></li>`).join('');
+  if(!before)list.replaceChildren();
+  list.insertAdjacentHTML('beforeend',items);
+  state.loaded=true;state.next=result.next;
+  more.textContent='Load older changes';more.hidden=!state.next;
+  status.textContent=list.childElementCount?'':'No user changes have been recorded.';
+ }catch{
+  if(state!==userHistoryState)return;
+  status.textContent='Could not load user history.';more.textContent='Try again';more.hidden=false;
+ }finally{if(state===userHistoryState){state.loading=false;more.disabled=false}}
+}
+$('userHistory').addEventListener('toggle',()=>{if($('userHistory').open&&!userHistoryState?.loaded)void loadUserHistory()});
+$('userHistoryMore').onclick=()=>void loadUserHistory(userHistoryState?.next);
 function drawer(row){const o=S.rows.find(r=>r.row===row);if(!o){closeDr();return}const was=S.cur&&$('dr').classList.contains('on');S.cur=o;const h=H();
  $('dT').textContent=o.v[0]||`Row ${o.row}`;$('dS').textContent=(S.caC>=0?o.v[S.caC]+' · ':'')+S.meta.name+' · row '+o.row;
- $('dB').innerHTML=P.groups.map(g=>{const ix=h.map((_,i)=>i).filter(i=>S.cm[i].g===g&&i!==0);if(!ix.length)return'';
+ setUserHistory(row);
+ $('dFields').innerHTML=P.groups.map(g=>{const ix=h.map((_,i)=>i).filter(i=>S.cm[i].g===g&&i!==0);if(!ix.length)return'';
   return`<h3>${esc(g)}</h3><dl>${ix.map(i=>{const v=o.v[i],c=S.cm[i];let x=c.t==='status'?badge(v):c.t==='secret'?(v?(S.reveal.has(o.row+':'+i)?esc(v):'••••••••')+` <button class="b" data-rv="${i}" type="button">${S.reveal.has(o.row+':'+i)?'Hide':'Show'}</button>`:'—'):v?esc(v):'<span class="mu">—</span>';
    return`<div class="kv"><dt>${esc(h[i])}</dt><dd>${x}${v&&c.t!=='status'?`<button class="cb" type="button" data-copy="${esc(v)}" aria-label="Copy ${esc(h[i])}">${ico('copy')}</button>`:''}</dd></div>`}).join('')}</dl>`}).join('');
  $('dA').innerHTML=S.meta.readonly?(o.source?'<a class="b p" href="?source=1&amp;gid='+encodeURIComponent(o.source.gid)+'&amp;row='+encodeURIComponent(o.source.row)+'">Open editable record</a>':''):`<button class="b p" data-a="e" type="button">Edit</button>${S.seC>=0&&o.v[S.seC]?'<button class="b" data-a="c" type="button">Copy serial</button>':''}<button class="b" data-a="d" type="button" style="margin-left:auto">Delete</button>`;
  $('dr').classList.add('on');$('scrim').classList.add('on');if(!was)an($('dB').querySelectorAll('.kv'),{opacity:[0,1],x:[16,0]},{delay:MO&&MO.stagger(.025),duration:.4});window.lenis&&lenis.stop()}
-function closeDr(){S.cur=null;window.lenis&&!document.querySelector('dialog[open]')&&lenis.start();$('dr').classList.remove('on');$('scrim').classList.remove('on')}
+function closeDr(){S.cur=null;setUserHistory();window.lenis&&!document.querySelector('dialog[open]')&&lenis.start();$('dr').classList.remove('on');$('scrim').classList.remove('on')}
 /* ===== Form ===== */
 const masterOutletCol=()=>H().findIndex(name=>/^\s*(outlet|nama outlet)\s*$/i.test(name));
 const masterCompanyCol=()=>H().findIndex(name=>/^\s*(nama cv|cv|company|nama perusahaan|perusahaan)\s*$/i.test(name));

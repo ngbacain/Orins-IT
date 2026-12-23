@@ -50,6 +50,81 @@ test('Audit records real encrypted asset changes inside the write transaction',(
     assert.doesNotMatch(JSON.stringify(audit),/do-not-log/);
   }finally{db.close();}
 });
+
+test('PC user history exposes only recorded assignment changes to Asset Inventory viewers', async () => {
+  const directory=mkdtempSync(resolve(tmpdir(),'orins-user-history-'));
+  const database=resolve(directory,'ops.sqlite');
+  const db=new DatabaseSync(database);
+  try {
+    const records=new Records(db,database);
+    records.import([
+      {gid:'pc',name:'PC/Laptop',headers:['Hostname','Nama User','Status','Password'],calc:[false,false,false,false],readonly:false,
+        rows:[{row:2,v:['QA-PC','Staff A','Active','fixture-private']},{row:3,v:['QA-OTHER','Other Staff','Active','']}]},
+      {gid:'tablet',name:'Tablet',headers:['User'],calc:[false],readonly:false,rows:[{row:2,v:['Tablet Staff']}]},
+    ],{info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
+    new Operations(db,records);
+    new Billing(db,records);
+    new LaptopAgents(db);
+    db.exec('CREATE TABLE activity(id TEXT PRIMARY KEY,kind TEXT,day TEXT); CREATE TABLE shift_schedule(user_id INTEGER PRIMARY KEY,document TEXT)');
+    const history=new Access(db);
+    history.installAudit(value=>records.openAuditValue(value));
+    asActor({id:1,username:'fixture-editor'},()=>{
+      const original=records.assetList('pc');
+      if(!original.ok)throw new Error(original.error);
+      const initial=original.rows[0].v;
+      const reassigned=initial.map((value,i)=>i===1?'Staff B':i===3?'fixture-private-changed':value);
+      const inactive=reassigned.map((value,i)=>i===2?'Retired':value);
+      const unassigned=inactive.map((value,i)=>i===1?'':value);
+      const update=(orig:string[],data:string[])=>records.assetWrite({action:'update',gid:'pc',row:2,orig,data});
+      assert.equal(update(initial,reassigned).ok,true);
+      assert.equal(update(initial,unassigned).ok,false);
+      assert.equal(update(reassigned,inactive).ok,true);
+      assert.equal(update(inactive,unassigned).ok,true);
+    });
+  } finally {db.close();}
+
+  const previousEnv=process.env;
+  let running: typeof import('./server.ts') | undefined;
+  let failure: unknown;
+  try {
+    process.env={...previousEnv,OPS_PORT:'0',OPS_HOST:'127.0.0.1',OPS_DB:database,OPS_MONITOR_URL:'',OPS_PUBLIC_ORIGIN:'',OPS_TOPOLOGY_DISCOVERY:'0'};
+    running=await import(new URL('./server.ts?asset-user-history',import.meta.url).href);
+    const {server,access}=running!;
+    await once(server,'listening');
+    const base='http://127.0.0.1:'+(server.address() as AddressInfo).port;
+    const history='/api/assets?action=user-history&gid=pc&row=2';
+    assert.equal((await fetch(base+history)).status,401);
+    await access.bootstrap('history-admin','FixturePassword');
+    assert.ok(access.saveRole({name:'Asset viewer',permissions:{aset:'view'}}));
+    const role=access.roster().roles.find(item=>item.name==='Asset viewer')!.id;
+    assert.ok(await access.saveUser({username:'history-viewer',name:'Asset viewer',role,active:true,password:'ViewerPassword'},
+      {id:1,username:'history-admin',name:'History admin',role:'admin',admin:true,permissions:{}}));
+    const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},
+      body:JSON.stringify({username:'history-viewer',password:'ViewerPassword'})});
+    assert.equal(login.status,200);
+    const headers={Cookie:login.headers.get('set-cookie')!.split(';')[0]};
+    const get=(path:string)=>fetch(base+path,{headers});
+    assert.equal((await get('/api/audit')).status,403);
+    assert.equal((await get('/api/assets?action=user-history&gid=tablet&row=2')).status,404);
+    assert.equal((await get('/api/assets?action=user-history&gid=pc&row=0')).status,400);
+    assert.deepEqual((await (await get('/api/assets?action=user-history&gid=pc&row=3')).json()).entries,[]);
+    const result=await(await get(history)).json();
+    assert.equal(result.next,null);
+    assert.deepEqual(result.entries.map((entry:{before:string;after:string})=>[entry.before,entry.after]),[['Staff B',null],['Staff A','Staff B']]);
+    assert.ok(result.entries.every((entry:{at:string})=>Number.isFinite(Date.parse(entry.at))));
+    assert.doesNotMatch(JSON.stringify(result),/fixture-private|fixture-editor/);
+    const older=await(await get(history+'&before='+result.entries[0].id)).json();
+    assert.deepEqual(older.entries,[result.entries[1]]);
+  } catch(error) {
+    failure=error;
+    throw error;
+  } finally {
+    if(running){await new Promise<void>(resolve=>running!.server.close(()=>resolve()));running.access.db.close();}
+    process.env=previousEnv;
+    try {rmSync(directory,{recursive:true,force:true,maxRetries:3,retryDelay:50});}
+    catch(error) {if(!failure)throw error;}
+  }
+});
 import { assetCatalog, groupedAssetList } from './asset-catalog.ts';
 
 test('Grouped assets keep ownership and editable source links without deleting source categories', () => {

@@ -227,6 +227,11 @@ export class Records {
     return this.db.prepare(`SELECT s.gid, s.name, COUNT(r.row) AS count FROM ops_asset_sheet s
       LEFT JOIN ops_asset_row r ON r.gid = s.gid GROUP BY s.gid ORDER BY s.rowid`).all();
   }
+  hasComputerAsset(gid: string, row: number) {
+    const record = this.db.prepare(`SELECT s.name FROM ops_asset_row AS r
+      JOIN ops_asset_sheet AS s ON s.gid=r.gid WHERE r.gid=? AND r.row=?`).get(gid, row);
+    return !!record && computerCategory(String(record.name));
+  }
   assetList(gid: string, rev?: string) {
     const sheet = this.db.prepare('SELECT * FROM ops_asset_sheet WHERE gid=?').get(gid);
     if (!sheet) return { ok: false as const, error: 'Asset category not found.' };

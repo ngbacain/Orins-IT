@@ -182,7 +182,7 @@ async function assetSource(params: URLSearchParams, body?: Record<string, unknow
     if (!sheet.ok || !computerCategory(sheet.name)) return sheet;
     const addresses = await assetOmadaAddresses();
     const current = records.assetList(gid);
-    return current.ok ? withOmadaAddresses(current, addresses, revision) : current;
+    return current.ok ? { ...withOmadaAddresses(current, addresses, revision), userHistory: true } : current;
   }
   if (!body && params.get('action') === 'sheets' && !assetsUrl) return {ok:true,sheets:[laptopAgents.summary()]};
   if (!assetsUrl) throw new Error('Sumber aset belum dikonfigurasi');
@@ -584,6 +584,16 @@ export const server = createServer(async (req, res) => {
         }
       }
       if (path === '/api/assets') {
+        if (searchParams.get('action') === 'user-history') {
+          const gid = searchParams.get('gid') || '';
+          const row = Number(searchParams.get('row'));
+          const before = Number(searchParams.get('before') || Number.MAX_SAFE_INTEGER);
+          if (!gid || !Number.isSafeInteger(row) || row < 1 || !Number.isSafeInteger(before) || before < 1) {
+            return json(res, 400, { ok: false });
+          }
+          if (!records.hasComputerAsset(gid, row)) return json(res, 404, { ok: false });
+          return json(res, 200, { ok: true, ...access.assetUserHistory(gid, row, before) });
+        }
         if (!['sheets', 'list'].includes(searchParams.get('action') || '')) return json(res, 400, { ok: false });
         const result=await assetSource(searchParams);
         if(!allowed(user,'aset','edit')&&Array.isArray(result.headers)&&Array.isArray(result.rows)){

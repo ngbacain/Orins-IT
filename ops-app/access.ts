@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
+import { assetUserField } from './asset-network.ts';
 import { modules } from './model.ts';
 
 type Level='view'|'edit';
@@ -48,6 +49,7 @@ export class Access {
         id INTEGER PRIMARY KEY,at TEXT NOT NULL,actor_id INTEGER NOT NULL,actor TEXT NOT NULL,module TEXT NOT NULL,
         action TEXT NOT NULL,record TEXT NOT NULL,changes TEXT NOT NULL
       ) STRICT;
+      CREATE INDEX IF NOT EXISTS portal_audit_record ON portal_audit(module, record, id);
     `);
     db.prepare('INSERT OR IGNORE INTO portal_instance VALUES(1,?)').run(randomBytes(16).toString('hex'));
   }
@@ -203,6 +205,23 @@ export class Access {
     const query='SELECT * FROM portal_audit WHERE id<?'+(module?' AND module=?':'')+' ORDER BY id DESC LIMIT 51';
     const rows=this.db.prepare(query).all(before,...(module?[module]:[]));
     return {entries:rows.slice(0,50).map(row=>({...row,changes:JSON.parse(String(row.changes))})),next:rows.length>50?rows[49].id:null};
+  }
+  assetUserHistory(gid: string, row: number, before: number) {
+    const rows = this.db.prepare(`SELECT id,at,changes FROM portal_audit
+      WHERE module='aset' AND record=? AND id<? AND action IN ('insert','update') ORDER BY id DESC`)
+      .iterate(`Category ${gid} / row ${row}`, before);
+    const entries: { id: number; at: string; before: string | null; after: string | null }[] = [];
+    const name = (value: unknown) => typeof value === 'string' ? value.trim() || null : null;
+    for (const event of rows) {
+      const changes = JSON.parse(String(event.changes)) as Record<string, { before?: unknown; after?: unknown }>;
+      const field = Object.keys(changes).find(assetUserField);
+      if (!field) continue;
+      const previous = name(changes[field].before), next = name(changes[field].after);
+      if (previous === next) continue;
+      if (entries.length === 30) return { entries, next: entries[29].id };
+      entries.push({ id: Number(event.id), at: String(event.at), before: previous, after: next });
+    }
+    return { entries, next: null };
   }
   installAudit(unpack?:(encoding:string)=>unknown){
     const db=this.db;

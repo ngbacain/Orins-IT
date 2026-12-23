@@ -11,6 +11,7 @@ export function macKey(value = '') {
 export const macColumn = (headers: string[]) => headers.findIndex(name => /^(?:mac|macaddress|alamatmac)$/.test(key(name)));
 export const serialColumn = (headers: string[]) => headers.findIndex(name => /^(?:serialnumber|serial|sn|nomorseri)$/.test(key(name)));
 export const hostnameColumn = (headers: string[]) => headers.findIndex(name => /^(?:hostname|computername|compname|pcname|namakomputer|namapc)$/.test(key(name)));
+export const assetUserField = (name: string) => /^(?:user|username|namauser|pengguna|namapengguna)$/.test(key(name));
 export const omadaIpColumn = 'Omada IP';
 export const omadaMacColumn = 'Omada MAC';
 export const omadaColumns = new Set([omadaIpColumn, omadaMacColumn]);
@@ -31,7 +32,7 @@ export function computerColumns(name: string, headers: string[], calc: boolean[]
     calc.push(calculated);
   };
   add('Serial Number', serialColumn(headers));
-  add('User', headers.findIndex(name => /^(?:user|username|namauser|pengguna|namapengguna)$/.test(key(name))));
+  add('User', headers.findIndex(assetUserField));
   add('Department', headers.findIndex(name => /^(?:department|departemen|departement)$/.test(key(name))));
   add('MAC Address', macColumn(headers));
   const host = hostnameColumn(headers);
