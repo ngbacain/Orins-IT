@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
-import { assetUserField } from './asset-network.ts';
+import { assetIdentity, assetUserField, type AssetUser } from './asset-network.ts';
 import { modules } from './model.ts';
 
 type Level='view'|'edit';
@@ -26,6 +26,14 @@ export const allowed=(actor:Actor,module:string,level:Level='view')=>actor.admin
   (level==='view'&&actor.permissions[module]==='view');
 export const activityModule:Record<string,string>={form_pdf:'telekomunikasi',billing_pdf:'tagihan',billing_xlsx:'tagihan',label_print:'label'};
 export const attentionModule:Record<string,string>={Infrastructure:'infrastruktur','Asset Inventory':'aset',Outlets:'outlet'};
+
+function assetDepartmentNames(users: ReadonlyMap<string,AssetUser>) {
+  const names = new Map<string,string>();
+  for (const user of users.values()) {
+    for (const [id,name] of user.departments) if (!names.has(id)) names.set(id,name);
+  }
+  return names;
+}
 
 export class Access {
   private attempts=new Map<string,{count:number;until:number}>();
@@ -138,28 +146,50 @@ export class Access {
     const users=this.db.prepare('SELECT id,username,name,role,active FROM portal_user ORDER BY username').all();
     return {roles,users,modules:modules.map(({id,name})=>({id,name}))};
   }
-  departments(assetUsers: ReadonlyMap<string,string>){
+  departments(assetUsers: ReadonlyMap<string,AssetUser>){
     const assignments = this.db.prepare('SELECT user_key,user_name,department_id FROM portal_asset_user_department').all();
-    const users = new Map([...assetUsers].map(([id,name])=>[id,{id,name,departmentId:null as number|null,onAsset:true}]));
+    const users = new Map([...assetUsers].map(([id,user])=>[id,{
+      id,name:user.name,departmentId:null as number|null,onAsset:true,assetDepartments:[...user.departments.values()],
+    }]));
     for(const row of assignments){
       const id=String(row.user_key);
-      users.set(id,{id,name:assetUsers.get(id)??String(row.user_name),departmentId:Number(row.department_id),onAsset:assetUsers.has(id)});
+      const user=users.get(id)??{id,name:String(row.user_name),onAsset:false,assetDepartments:[]};
+      users.set(id,{...user,departmentId:Number(row.department_id)});
     }
+    const departments=this.db.prepare('SELECT id,name FROM portal_department ORDER BY name').all();
+    const registered=new Set(departments.map(item=>assetIdentity(String(item.name))));
     return {
-      departments:this.db.prepare('SELECT id,name FROM portal_department ORDER BY name').all(),
+      departments,
+      sourceDepartments:[...assetDepartmentNames(assetUsers)].filter(([id])=>!registered.has(id))
+        .map(([,name])=>name).sort((a,b)=>a.localeCompare(b,'id')),
       users:[...users.values()].sort((a,b)=>a.name.localeCompare(b.name,'id')),
     };
   }
-  saveDepartment({action,id,name,userId,departmentId}:Record<string,unknown>, assetUsers?: ReadonlyMap<string,string>){
+  saveDepartment({action,id,name,userId,departmentId,sourceDepartment}:Record<string,unknown>, assetUsers?: ReadonlyMap<string,AssetUser>){
     const validId=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
     if(action==='assign'&&typeof userId==='string'&&userId&&(departmentId===null||validId(departmentId))){
-      if(departmentId===null)this.db.prepare('DELETE FROM portal_asset_user_department WHERE user_key=?').run(userId);
+      if(departmentId===null&&sourceDepartment===undefined)this.db.prepare('DELETE FROM portal_asset_user_department WHERE user_key=?').run(userId);
       else{
-        const userName=assetUsers?.get(userId);
+        const userName=assetUsers?.get(userId)?.name;
         if(!userName)return 'User not found in Asset Inventory.';
-        if(!this.db.prepare('SELECT 1 FROM portal_department WHERE id=?').get(departmentId))return 'Department not found.';
-        this.db.prepare(`INSERT INTO portal_asset_user_department VALUES(?,?,?) ON CONFLICT(user_key)
-          DO UPDATE SET user_name=excluded.user_name,department_id=excluded.department_id`).run(userId,userName,departmentId);
+        const assign=this.db.prepare(`INSERT INTO portal_asset_user_department VALUES(?,?,?) ON CONFLICT(user_key)
+          DO UPDATE SET user_name=excluded.user_name,department_id=excluded.department_id`);
+        if(departmentId!==null){
+          if(!this.db.prepare('SELECT 1 FROM portal_department WHERE id=?').get(departmentId))return 'Department not found.';
+          assign.run(userId,userName,departmentId);
+          return '';
+        }
+        const departmentKey=typeof sourceDepartment==='string'?assetIdentity(sourceDepartment):'';
+        const observed=assetDepartmentNames(assetUsers!).get(departmentKey);
+        if(!observed)return 'Department not found in Asset Inventory.';
+        this.db.exec('BEGIN IMMEDIATE');
+        try{
+          const existing=this.db.prepare('SELECT id,name FROM portal_department').all()
+            .find(item=>assetIdentity(String(item.name))===departmentKey);
+          const selected=existing?.id??this.db.prepare('INSERT INTO portal_department(name) VALUES(?) RETURNING id').get(observed)!.id;
+          assign.run(userId,userName,selected);
+          this.db.exec('COMMIT');
+        }catch(error){this.db.exec('ROLLBACK');throw error;}
       }
       return '';
     }

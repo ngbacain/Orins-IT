@@ -30,11 +30,11 @@
 </form>
 <form id="department-assignment"><h3>Assign asset users</h3>
 <label>Asset user<select id="department-user" required></select></label>
-<label>Department<select id="department-target"><option value="">Unassigned</option></select></label>
+<label>Dashboard department<select id="department-target"><option value="">Use Asset Inventory</option></select></label>
 <button type="submit">Save assignment</button>
 </form></div>
 <p id="department-status" role="status"></p>
-<div class="table-scroll"><table><thead><tr><th scope="col">Asset user</th><th scope="col">Department</th></tr></thead>
+<div class="table-scroll"><table><thead><tr><th scope="col">Asset user</th><th scope="col">Department in Asset Inventory</th><th scope="col">Dashboard department</th></tr></thead>
 <tbody id="department-rows"></tbody></table></div>
 </div></section>
 <section class="panel" id="password" hidden><h1>Change password</h1><form id="change-password" method="post" action="/api/password">

@@ -92,7 +92,7 @@ formHandler('user-form',async (form,fields)=>{
 });
 const departmentPicker=byId('department-picker'),departmentUser=byId('department-user'),departmentTarget=byId('department-target');
 const departmentForm=byId('department-form'),departmentStatus=byId('department-status'),departmentDelete=byId('department-delete');
-let departmentData={departments:[],users:[]};
+let departmentData={departments:[],sourceDepartments:[],users:[]};
 function showDepartment(){
   const department=departmentData.departments.find(item=>String(item.id)===departmentPicker.value);
   departmentForm.elements.name.value=department?.name||'';
@@ -101,7 +101,14 @@ function showDepartment(){
 function showAssignment(){
   const user=departmentData.users.find(item=>item.id===departmentUser.value);
   const choices=departmentData.departments.filter(item=>user?.onAsset||item.id===user?.departmentId);
-  departmentTarget.replaceChildren(new Option('Unassigned',''),...choices.map(item=>new Option(item.name,item.id)));
+  const inherited=new Option(user?.onAsset?'Use Asset Inventory':'Unassigned','');
+  departmentTarget.replaceChildren(inherited,...choices.map(item=>new Option(item.name,item.id)));
+  if(user?.onAsset&&departmentData.sourceDepartments.length){
+    const source=document.createElement('optgroup');
+    source.label='Asset Inventory departments';
+    for(const name of departmentData.sourceDepartments)source.append(new Option(name,'asset:'+name));
+    departmentTarget.append(source);
+  }
   departmentTarget.value=user?.departmentId??'';
 }
 async function loadDepartments(){
@@ -119,14 +126,15 @@ async function loadDepartments(){
   rows.replaceChildren();
   if(!users.length){
     const cell=rows.insertRow().insertCell();
-    cell.colSpan=2;cell.textContent='No users found in Asset Inventory.';
+    cell.colSpan=3;cell.textContent='No users found in Asset Inventory.';
   }
   for(const user of users){
     const row=rows.insertRow(),button=document.createElement('button');
     button.type='button';button.textContent=userLabel(user);
     button.onclick=()=>{departmentUser.value=user.id;showAssignment();departmentTarget.focus();};
     row.insertCell().append(button);
-    row.insertCell().textContent=names.get(user.departmentId)||'Unassigned';
+    row.insertCell().textContent=user.assetDepartments.join(', ')||'Unassigned';
+    row.insertCell().textContent=names.get(user.departmentId)||(user.assetDepartments.length?'Uses Asset Inventory':'Unassigned');
   }
 }
 departmentPicker.onchange=showDepartment;
@@ -137,7 +145,10 @@ formHandler('department-form',async (form,fields)=>{
   departmentStatus.textContent='Department saved.';
 },departmentStatus);
 formHandler('department-assignment',async ()=>{
-  await api('/api/departments',{action:'assign',userId:departmentUser.value,departmentId:Number(departmentTarget.value)||null});
+  const value=departmentTarget.value;
+  const assignment={action:'assign',userId:departmentUser.value,departmentId:Number(value)||null};
+  if(value.startsWith('asset:'))assignment.sourceDepartment=value.slice('asset:'.length);
+  await api('/api/departments',assignment);
   await loadDepartments();
   departmentStatus.textContent='Assignment saved.';
 },departmentStatus);

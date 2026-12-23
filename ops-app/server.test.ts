@@ -411,8 +411,8 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal(url.searchParams.get('token'), 'fixture-token');
     const response = url.searchParams.get('action') === 'sheets'
       ? { ok: true, sheets: [{ gid: '1' }] }
-      : { ok: true, headers: ['Status','Nama User'], rows: [
-        { v: ['rusak','Asset Staff'] }, { v: ['Active',' asset  staff '] }, { v: ['','-'] },
+      : { ok: true, headers: ['Status','Nama User','Departemen'], rows: [
+        { v: ['rusak','Asset Staff','Finance'] }, { v: ['Active',' asset  staff ','Operations'] }, { v: ['','-',''] },
       ] };
     res.end(JSON.stringify(response));
   });
@@ -494,7 +494,8 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal((await post('/api/departments',{action:'save',id:null,name:'it'})).status,400);
     const departments=await(await get('/api/departments')).json();
     const departmentId=departments.departments[0].id;
-    assert.deepEqual(departments.users,[{id:'asset staff',name:'Asset Staff',departmentId:null,onAsset:true}]);
+    assert.deepEqual(departments.sourceDepartments,['Finance','Operations']);
+    assert.deepEqual(departments.users,[{id:'asset staff',name:'Asset Staff',departmentId:null,onAsset:true,assetDepartments:['Finance','Operations']}]);
     assert.equal((await post('/api/departments',{action:'assign',userId:'fixture-planner',departmentId})).status,400);
     assert.equal((await post('/api/departments',{action:'assign',userId:'asset staff',departmentId})).status,200);
     assert.equal((await post('/api/departments',{action:'delete',id:departmentId})).status,400);
@@ -506,6 +507,12 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.ok(departmentAudit.entries.some((entry:{record:string})=>entry.record==='Asset Staff'));
     assert.equal((await post('/api/departments',{action:'assign',userId:'asset staff',departmentId:null})).status,200);
     assert.equal((await post('/api/departments',{action:'delete',id:departmentId})).status,200);
+    assert.equal((await post('/api/departments',{action:'assign',userId:'asset staff',departmentId:null,sourceDepartment:'Unknown Department'})).status,400);
+    assert.equal((await post('/api/departments',{action:'assign',userId:'asset staff',departmentId:null,sourceDepartment:'Finance'})).status,200);
+    const fromAsset=await(await get('/api/departments')).json();
+    assert.deepEqual(fromAsset.sourceDepartments,['Operations']);
+    assert.equal(fromAsset.users[0].departmentId,fromAsset.departments.find((item:{name:string})=>item.name==='Finance').id);
+    assert.deepEqual(fromAsset.users[0].assetDepartments,['Finance','Operations']);
     const draft={previous:null,document:{people:[{name:'Planner',anchor:'2027-01-01'}],pola:'P,M,OFF',jam:'8',alamat:'Office',hol:'',cuti:false}};
     assert.equal((await change('/api/shift-schedule',draft,'http://other.example')).status,403);
     assert.equal((await change('/api/shift-schedule',draft)).status,200);

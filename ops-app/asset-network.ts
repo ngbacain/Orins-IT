@@ -12,12 +12,31 @@ export const macColumn = (headers: string[]) => headers.findIndex(name => /^(?:m
 export const serialColumn = (headers: string[]) => headers.findIndex(name => /^(?:serialnumber|serial|sn|nomorseri)$/.test(key(name)));
 export const hostnameColumn = (headers: string[]) => headers.findIndex(name => /^(?:hostname|computername|compname|pcname|namakomputer|namapc)$/.test(key(name)));
 export const assetUserField = (name: string) => /^(?:user|username|namauser|pengguna|namapengguna)$/.test(key(name));
-export function collectAssetUsers(users: Map<string,string>, cells: string[], columns: number[]) {
-  for (const column of columns) {
-    const name = cells[column]?.trim().replace(/\s+/g, ' ');
-    if (!name || /^(?:[-–—]+|n\/?a|none|null|unknown|unassigned)$/i.test(name)) continue;
-    const id = name.normalize('NFC').toLowerCase();
-    if (!users.has(id)) users.set(id, name);
+export const assetDepartmentField = (name: string) => /^(?:department|departemen|departement)$/.test(key(name));
+export const assetIdentity = (name: string) => name.trim().replace(/\s+/g, ' ').normalize('NFC').toLowerCase();
+export type AssetUser = { name: string; departments: Map<string,string> };
+export function assetUserColumns(headers: string[]) {
+  return {
+    users: headers.flatMap((name,index)=>assetUserField(name)?[index]:[]),
+    departments: headers.flatMap((name,index)=>assetDepartmentField(name)?[index]:[]),
+  };
+}
+export function collectAssetUsers(users: Map<string,AssetUser>, cells: string[], columns: ReturnType<typeof assetUserColumns>) {
+  const read = (column: number) => {
+    const value = cells[column]?.trim().replace(/\s+/g, ' ') || '';
+    return /^(?:[-–—]+|n\/?a|none|null|unknown|unassigned)$/i.test(value) ? '' : value;
+  };
+  const departments = columns.departments.map(read).filter(Boolean);
+  for (const column of columns.users) {
+    const name = read(column);
+    if (!name) continue;
+    const id = assetIdentity(name);
+    const user = users.get(id) ?? { name, departments: new Map<string,string>() };
+    for (const department of departments) {
+      const normalized = assetIdentity(department);
+      if (!user.departments.has(normalized)) user.departments.set(normalized,department);
+    }
+    users.set(id,user);
   }
 }
 export const omadaIpColumn = 'Omada IP';
@@ -41,7 +60,7 @@ export function computerColumns(name: string, headers: string[], calc: boolean[]
   };
   add('Serial Number', serialColumn(headers));
   add('User', headers.findIndex(assetUserField));
-  add('Department', headers.findIndex(name => /^(?:department|departemen|departement)$/.test(key(name))));
+  add('Department', headers.findIndex(assetDepartmentField));
   add('MAC Address', macColumn(headers));
   const host = hostnameColumn(headers);
   if (host < 0) add('Hostname', host);

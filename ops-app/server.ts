@@ -1,7 +1,7 @@
 import { Billing, billingPhone } from './billing.ts';
 import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
 import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
-import { assetUserField, collectAssetUsers, computerCategory, omadaClientsByHostname, withOmadaAddresses } from './asset-network.ts';
+import { assetUserColumns, collectAssetUsers, computerCategory, omadaClientsByHostname, withOmadaAddresses, type AssetUser } from './asset-network.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -202,7 +202,7 @@ async function assetSource(params: URLSearchParams, body?: Record<string, unknow
 
 async function assetUsersForDepartments() {
   if (records.ready()) return records.assetUsers();
-  const users = new Map<string,string>();
+  const users = new Map<string,AssetUser>();
   if (!assetsUrl) return users;
   const catalog = await assetSource(new URLSearchParams({action:'sheets'}),undefined,false);
   if (!catalog.ok || !Array.isArray(catalog.sheets)) throw Error('Asset categories unavailable');
@@ -212,7 +212,7 @@ async function assetUsersForDepartments() {
       assetSource(new URLSearchParams({action:'list',gid:String(gid)}))));
     for (const sheet of sheets) {
       if (!sheet.ok || !Array.isArray(sheet.headers) || !Array.isArray(sheet.rows)) throw Error('Asset rows unavailable');
-      const columns = sheet.headers.flatMap((name:string,index:number)=>assetUserField(name)?[index]:[]);
+      const columns = assetUserColumns(sheet.headers);
       for (const row of sheet.rows) collectAssetUsers(users,row.v,columns);
     }
   }
@@ -703,7 +703,8 @@ export const server = createServer(async (req, res) => {
         const ok=await access.saveUser(body,user);return json(res,ok?200:400,{ok});
       }
       if(path==='/api/departments'){
-        const users=body.action==='assign'&&typeof body.departmentId==='number'?await assetUsersForDepartments():undefined;
+        const users=body.action==='assign'&&(typeof body.departmentId==='number'||typeof body.sourceDepartment==='string')
+          ? await assetUsersForDepartments() : undefined;
         const message=access.saveDepartment(body,users);
         return json(res,message?400:200,{ok:!message,message});
       }
