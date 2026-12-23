@@ -19,7 +19,24 @@
 <button type="submit">Sign in <span aria-hidden="true">→</span></button></form>
 </div></section>
 <section class="panel" id="admin" hidden><h1>Administrator Dashboard</h1><div id="admin-stats" aria-live="polite"></div>
-<div class="actions"><a href="#permissions">Manage accounts and roles</a><a href="#audit">View Audit Trail</a><a href="/">Open Summary Board</a></div></section>
+<div class="actions"><a href="#permissions">Manage accounts and roles</a><a href="#audit">View Audit Trail</a><a href="/">Open Summary Board</a></div>
+<div class="department-directory">
+<h2>Departments</h2>
+<div class="access-grid">
+<form id="department-form"><h3>Manage departments</h3>
+<label>Department<select id="department-picker"><option value="">New department</option></select></label>
+<label>Department name<input name="name" maxlength="100" required></label>
+<div class="actions"><button type="submit">Save department</button><button id="department-delete" type="button" hidden>Delete department</button></div>
+</form>
+<form id="department-assignment"><h3>Assign accounts</h3>
+<label>Account<select id="department-user" required></select></label>
+<label>Department<select id="department-target"><option value="">Unassigned</option></select></label>
+<button type="submit">Save assignment</button>
+</form></div>
+<p id="department-status" role="status"></p>
+<div class="table-scroll"><table><thead><tr><th scope="col">Account</th><th scope="col">Department</th></tr></thead>
+<tbody id="department-rows"></tbody></table></div>
+</div></section>
 <section class="panel" id="password" hidden><h1>Change password</h1><form id="change-password" method="post" action="/api/password">
 <label>Current password<input type="password" name="current" autocomplete="current-password" required></label>
 <label>New password<input type="password" name="next" autocomplete="new-password" minlength="8" required></label>

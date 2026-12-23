@@ -94,14 +94,15 @@ export function baseOutlets(data: OutletDataset) {
   if (!heading || !heading.includes('Status')) throw new Error('Kolom Outlet, Alamat, dan Status wajib tersedia.');
   const code = heading.indexOf('Outlet');
   const status = heading.indexOf('Status');
+  const phone = heading.indexOf('Telepon');
   const opening = heading.findIndex(value => /opening|pembukaan|tgl\.? ?buka/i.test(value));
   const company = heading.findIndex(value => companyField.test(value.trim()));
-  const result = new Map<string, { name: string; status: string; open: string; company: string }>();
+  const result = new Map<string, { name: string; status: string; open: string; company: string; phone: string }>();
   for (const row of data.info.slice(index + 1)) {
     const name = String(row[code] || '').trim();
     const key = outletCode(name);
     if (key) result.set(key, { name, status: statusOf(String(row[status] || '').trim()),
-      open: row[opening] || '', company: (row[company] || '').trim() });
+      open: row[opening] || '', company: (row[company] || '').trim(), phone: (row[phone] || '').trim() });
   }
   return result;
 }
@@ -398,6 +399,7 @@ export class Records {
           status: String(fields.status ?? previous?.status ?? 'Aktif'),
           open: String(fields.open ?? previous?.open ?? ''),
           company: String(fields.cv ?? previous?.company ?? '').trim(),
+          phone: String(fields.telp ?? previous?.phone ?? '').trim(),
         });
       }
     }
@@ -410,61 +412,81 @@ export class Records {
       .sort((a, b) => Number(a.code) - Number(b.code));
   }
   outletWrite(body: Fields) {
+    const bulk = body.action === 'bulk';
+    const updates = bulk ? body.updates : [body];
+    if (!Array.isArray(updates) || !updates.length || updates.length > 250) return { ok: false, error: 'Use 1–250 outlet rows per update.' };
+    return this.transaction(() => {
+      const outlets = this.outlets();
+      const staged = new Map<string, { action: string; fields: Fields }>();
+      for (const [index, update] of updates.entries()) {
+        if (!update || typeof update !== 'object' || Array.isArray(update) ||
+          (bulk && (update.action !== undefined || !update.fields || !Object.keys(update.fields).length))) {
+          return { ok: false, error: `Invalid outlet update at row ${index + 2}.` };
+        }
+        const result = this.stageOutletWrite(update, outlets);
+        if (!result.ok) return { ...result, error: bulk ? `Row ${index + 2}: ${result.error}` : result.error };
+        if (staged.has(result.code)) return { ok: false, error: `Duplicate outlet MPO-${result.code}.` };
+        staged.set(result.code, result);
+      }
+      const write = this.db.prepare('INSERT INTO ops_outlet_change VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET action=excluded.action,fields=excluded.fields');
+      for (const [code, { action, fields }] of staged) write.run(code, action, this.seal(fields));
+      return { ok: true, count: staged.size };
+    });
+  }
+  private stageOutletWrite(body: Fields, outlets: ReturnType<Records['outlets']>) {
     const action = body.action ?? 'update';
     const input = body.fields as Fields | undefined;
-    if (action !== 'create' && action !== 'update') return { ok: false, error: 'Invalid action.' };
+    if (action !== 'create' && action !== 'update' && action !== 'delete') return { ok: false as const, error: 'Invalid action.' };
     const code = outletCode(String(action === 'create' ? input?.kode ?? '' : body.kode ?? body.outlet ?? ''));
     if (!code || code === '000') return { ok: false, error: 'Invalid outlet code.' };
-    return this.transaction(() => {
-      const existing = this.outlets().get(code);
-      if (action === 'create' ? existing : !existing || existing.name !== body.outlet) return { ok: false, error: 'The outlet has changed. Reload the data.' };
-      if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'Outlet details are incomplete.' };
-      const fields: Fields = {};
-      for (const field of ['name','status','open','telp','email','alamat','kel','kec','kota','prov','pos','cv','geo','sa']) {
-        if (input && typeof input[field] === 'string') fields[field] = input[field];
+    const existing = outlets.get(code);
+    const previous = this.db.prepare('SELECT * FROM ops_outlet_change WHERE code=?').get(code);
+    if (action === 'create' && previous?.action === 'delete') return { ok: false, error: 'This outlet code was retired. Choose a new code.' };
+    if (action === 'create' ? existing : !existing || existing.name !== body.outlet) return { ok: false, error: 'The outlet has changed. Reload the data.' };
+    if (action === 'delete') return { ok: true as const, code, action, fields: { name: existing!.name } };
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'Outlet details are incomplete.' };
+    const fields: Fields = {};
+    for (const field of ['name','status','open','telp','email','alamat','kel','kec','kota','prov','pos','cv','geo','sa']) {
+      if (typeof input[field] === 'string') fields[field] = input[field];
+    }
+    if (Object.hasOwn(input, 'pos')) {
+      const postal = typeof input.pos === 'string' ? input.pos.trim() : null;
+      if (postal === null || (postal && !/^[0-9]{5}$/.test(postal))) {
+        return { ok: false, error: 'Postal code must contain five digits.' };
       }
-      if (input && Object.hasOwn(input, 'pos')) {
-        const postal = typeof input.pos === 'string' ? input.pos.trim() : null;
-        if (postal === null || (postal && !/^[0-9]{5}$/.test(postal))) {
-          return { ok: false, error: 'Postal code must contain five digits.' };
-        }
-        fields.pos = postal;
+      fields.pos = postal;
+    }
+    if (fields.name !== undefined && (outletCode(String(fields.name)) !== code || !/^MPO-\d+\s+\S/i.test(String(fields.name)))) {
+      return { ok: false, error: 'Invalid outlet name or code.' };
+    }
+    if ((action === 'create' && (!fields.name || !fields.status)) ||
+        (fields.status !== undefined && !['Aktif','Non Aktif','Upcoming'].includes(String(fields.status)))) return { ok: false, error: 'Invalid outlet status.' };
+    if (Object.hasOwn(input, 'jam')) {
+      const jam = input.jam as { wd?: unknown[]; we?: unknown[] } | null;
+      if (jam !== null && (!Array.isArray(jam?.wd) || !Array.isArray(jam?.we) ||
+        jam.wd.length !== 2 || jam.we.length !== 2 || [...jam.wd, ...jam.we].some(v => typeof v !== 'string'))) {
+        return { ok: false, error: 'Invalid outlet hours.' };
       }
-      if (fields.name !== undefined && (outletCode(String(fields.name)) !== code || !/^MPO-\d+\s+\S/i.test(String(fields.name)))) {
-        return { ok: false, error: 'Invalid outlet name or code.' };
-      }
-      if ((action === 'create' && (!fields.name || !fields.status)) ||
-          (fields.status !== undefined && !['Aktif','Non Aktif','Upcoming'].includes(String(fields.status)))) return { ok: false, error: 'Invalid outlet status.' };
-      if (input && Object.hasOwn(input, 'jam')) {
-        const jam = input.jam as { wd?: unknown[]; we?: unknown[] } | null;
-        if (jam !== null && (!Array.isArray(jam?.wd) || !Array.isArray(jam?.we) ||
-          jam.wd.length !== 2 || jam.we.length !== 2 || [...jam.wd, ...jam.we].some(v => typeof v !== 'string'))) {
-          return { ok: false, error: 'Invalid outlet hours.' };
-        }
-        fields.jam = jam;
-      }
-      if (input && Object.hasOwn(input, 'spv')) {
-        if (!Array.isArray(input.spv) || input.spv.some(v => !v || typeof v.name !== 'string' || typeof v.hp !== 'string')) return { ok: false, error: 'Invalid supervisor details.' };
-        fields.spv = input.spv.map(({ name, hp }) => ({ name, hp }));
-      }
-      if (input && Object.hasOwn(input, 'phones')) {
-        const phones = parseOutletPhones(input.phones);
-        if (!phones) return { ok: false, error: 'Check phone numbers, providers, categories, and platforms.' };
-        fields.phones = phones;
-      }
-      if (input && Object.hasOwn(input, 'logins')) {
-        const logins = parseOutletLogins(input.logins);
-        if (!logins) return { ok: false, error: 'Check POS login details. Each account needs a username.' };
-        fields.logins = logins;
-      }
-      const previous = this.db.prepare('SELECT * FROM ops_outlet_change WHERE code=?').get(code);
-      const storedAction = action === 'update' && previous?.action === 'create' ? 'create' : action;
-      const storedFields = action === 'update' && previous
-        ? { ...this.open<Fields>(String(previous.fields)), ...fields }
-        : fields;
-      this.db.prepare('INSERT INTO ops_outlet_change VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET action=excluded.action,fields=excluded.fields')
-        .run(code, String(storedAction), this.seal(storedFields));
-      return { ok: true };
-    });
+      fields.jam = jam;
+    }
+    if (Object.hasOwn(input, 'spv')) {
+      if (!Array.isArray(input.spv) || input.spv.some(v => !v || typeof v.name !== 'string' || typeof v.hp !== 'string')) return { ok: false, error: 'Invalid supervisor details.' };
+      fields.spv = input.spv.map(({ name, hp }) => ({ name, hp }));
+    }
+    if (Object.hasOwn(input, 'phones')) {
+      const phones = parseOutletPhones(input.phones);
+      if (!phones) return { ok: false, error: 'Check phone numbers, providers, categories, and platforms.' };
+      fields.phones = phones;
+    }
+    if (Object.hasOwn(input, 'logins')) {
+      const logins = parseOutletLogins(input.logins);
+      if (!logins) return { ok: false, error: 'Check POS login details. Each account needs a username.' };
+      fields.logins = logins;
+    }
+    const storedAction = action === 'update' && previous?.action === 'create' ? 'create' : action;
+    const storedFields = action === 'update' && previous
+      ? { ...this.open<Fields>(String(previous.fields)), ...fields }
+      : fields;
+    return { ok: true as const, code, action: storedAction, fields: storedFields };
   }
 }

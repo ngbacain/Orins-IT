@@ -127,7 +127,7 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(91
 
     <h2>1 · Jenis aset</h2>
     <div class="types" id="types"></div>
-    <label class="f" id="customWrap" hidden><span>Nama jenis (custom)</span><input id="fJenis" placeholder="mis. Access Point"></label>
+    <label class="f" id="customWrap"><span>Nama jenis (custom)</span><input id="fJenis" placeholder="mis. Access Point"></label>
 
     <h2>2 · Data aset</h2>
     <label class="f"><span>Pilih cepat outlet</span>
@@ -337,10 +337,15 @@ $('pRow').onchange=$('pCol').onchange=onPos;
 function buildTypes(){
   var h=$('types');h.innerHTML='';
   TYPES.forEach(function(t){var b=el('button','',t.name);b.type='button';if(t.id===state.type)b.className='on';
-    b.onclick=function(){state.type=t.id;buildTypes();applyPh()};h.appendChild(b)});
-  $('customWrap').hidden=state.type!=='custom';
+    b.onclick=function(){
+      if(state.type===t.id)return;
+      state.type=t.id;$('fJenis').value='';buildTypes();applyPh();
+      h.querySelector('.on').focus();
+    };h.appendChild(b)});
 }
 function applyPh(){var t=TYPES.filter(function(x){return x.id===state.type})[0];
+  $('fJenis').readOnly=t.id!=='custom';
+  if(t.id!=='custom')$('fJenis').value=t.name;
   $('fBrand').placeholder=t.ph.brand;$('fModel').placeholder=t.ph.model;$('fSpec').placeholder=t.ph.spec}
 var outletChoices=window.opsOutletMaster?[]:OUTLETS;
 function buildOutlets(){var s=$('outlet'),selected=s.value||$('fCode').value;
@@ -371,10 +376,11 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden)void
 function readForm(){return{type:state.type,jenis:$('fJenis').value.trim(),co:$('fCo').value.trim(),code:$('fCode').value.trim(),loc:$('fLoc').value.trim(),
   brand:$('fBrand').value.trim(),model:$('fModel').value.trim(),spec:$('fSpec').value.trim(),sn:$('fSn').value.trim(),buy:$('fBuy').value,dist:$('fDist').value,
   qty:Math.max(1,Math.min(60,parseInt($('fQty').value,10)||1))}}
-function fillForm(it){state.type=it.type;buildTypes();applyPh();$('fJenis').value=it.jenis||'';$('fCo').value=it.co||'';$('fCode').value=it.code||'';$('fLoc').value=it.loc||'';
+function fillForm(it){state.type=it.type;buildTypes();$('fJenis').value=it.jenis||'';applyPh();$('fCo').value=it.co||'';$('fCode').value=it.code||'';$('fLoc').value=it.loc||'';
   $('fBrand').value=it.brand||'';$('fModel').value=it.model||'';$('fSpec').value=it.spec||'';$('fSn').value=it.sn||'';$('fBuy').value=it.buy||'';$('fDist').value=it.dist||'';$('fQty').value=it.qty||1;$('outlet').value='';if(window.opsOutletMaster)applyOutlet(it.code||'')}
 function clearForm(keepOutlet){
   ['fJenis','fSpec','fSn','fBuy','fDist','fBrand','fModel'].forEach(function(i){$(i).value=''});$('fQty').value=1;
+  applyPh();
   if(!keepOutlet){['fCo','fCode','fLoc'].forEach(function(i){$(i).value=''});$('outlet').value=''}
   state.editing=-1;$('add').textContent='Tambah ke daftar';renderList()}
 $('add').onclick=function(){

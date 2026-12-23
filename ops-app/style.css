@@ -846,6 +846,10 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 
 #admin-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr)); gap:12px; margin-bottom:24px; color:var(--muted); }
 #admin-stats strong { display:block; font-size:2rem; color:var(--purple); }
+.department-directory { margin-top:24px; padding-top:16px; border-top:1px solid #5b338a24; }
+.department-directory h2 { margin-bottom:12px; }
+.department-directory form h3 { margin-top:0; }
+#department-status:empty { display:none; }
 
 @media (min-width:851px) and (hover:hover) {
   .sidebar:not(:hover):not(:has(:focus-visible)) nav p { height:1px; margin:3px 5px; padding:0; overflow:hidden; }

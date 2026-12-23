@@ -116,9 +116,16 @@ h2{font-size:clamp(30px,5vw,52px);font-weight:800;margin-bottom:6px}.sub{color:v
 .plat{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 6px}.ptag{font-size:10px;font-weight:800;padding:2px 9px;border-radius:99px}.ptag.gofood{background:#ED2639;color:#fff}.ptag.grabfood{background:#01A54C;color:#fff}.ptag.shopeefood{background:#EE4D2D;color:#fff}.ptag.cctvgudang{background:#3a4764;color:#fff}
 .cp{cursor:pointer;border:0;background:none;font-size:15px;padding:2px 4px;opacity:.7}.cp:hover{opacity:1}
 .note{font-size:13px;color:var(--mut);margin-bottom:10px}.sep{width:1px;height:26px;background:rgba(91,51,138,.2);margin:0 4px}
-.sagrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}.sagrid .sa{margin:0}
-.fbar{position:fixed;z-index:60;left:50%;bottom:14px;width:min(940px,calc(100% - 20px));padding:10px 12px;border-radius:26px;transform:translate(-50%,130%);opacity:0;pointer-events:none;transition:transform .5s cubic-bezier(.2,.9,.3,1),opacity .3s}
-.fbar.show{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+.sagrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
+.sagrid .sa{display:grid;align-content:start;gap:14px;margin:0;padding:18px;border-top:3px solid #ad7cc9}
+.sa header{display:flex;align-items:center;gap:12px}
+.sa h3{color:var(--v);margin:0;overflow-wrap:anywhere}
+.sa header small,.sa .flo{color:var(--mut);font-size:13px}
+.sa .sa-initials{display:grid;place-items:center;flex:0 0 42px;height:42px;border-radius:14px;background:#eee2f7;color:#562d7e;font-weight:800}
+.sa .chips{margin:0}
+.sa .mini{min-height:36px;max-width:100%;text-align:left;overflow-wrap:anywhere}
+.sa .flo{padding-top:12px;margin:0;border-top:1px solid #5b338a26}
+.fbar{padding:12px;margin-bottom:16px;border-radius:20px}
 .fbar .top{display:flex;gap:8px;align-items:center}.fbar .top input{flex:1;min-width:0}
 .cnt{font-size:12px;font-weight:800;color:var(--v);white-space:nowrap}
 .fp{display:none;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px;padding-top:10px;border-top:1px solid rgba(91,51,138,.12)}.fbar.open .fp{display:flex}
@@ -161,8 +168,20 @@ footer{text-align:center;color:var(--mut);padding:40px 16px 130px;font-size:13px
 
 nav.glass .links{display:flex;flex-wrap:wrap;justify-content:center;margin:auto}
 nav.glass .links a{white-space:nowrap;font-size:13px;padding:9px}
-nav.glass .links a:first-child{background:#efe6fa;color:var(--v);font-weight:700}
+nav.glass .links a[aria-current]{background:#563080;color:#fff;font-weight:700}
+nav.glass .links a:focus-visible,#addBtn:focus-visible,.sa button:focus-visible{outline:2px solid #754397;outline-offset:2px}
 body>section[id]{scroll-margin-top:145px}
+#outletHome{padding-block:0 24px}
+#outlet,#statistik{padding-top:16px}
+#statistik{min-height:calc(100dvh - 140px)}
+#addBtn{position:fixed;z-index:60;inset:auto max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) auto;display:grid;place-items:center;width:54px;height:54px;padding:0;border-radius:50%;font-size:30px;line-height:1}
+#addBtn[hidden],#bulkOutlet[hidden]{display:none}
+#bulkDialog{width:min(520px,calc(100% - 24px));max-height:90dvh;padding:24px;border:1px solid #e9dff1;border-radius:22px;color:var(--ink)}
+#bulkDialog::backdrop{background:#2a18456b}
+#bulkDialog p{margin:10px 0}
+#bulkDialog label{display:grid;gap:6px;margin:14px 0}
+#bulkDialog input{max-width:100%}
+.outlet-danger{color:#982542}
 .billhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:linear-gradient(115deg,#f3eafa,#fff4df);border-radius:18px;padding:16px;color:var(--v)}
 .billhead select,.billhead strong{display:block;font:inherit;font-weight:700;margin-top:5px}
 .billhead select{padding:8px;border-radius:12px;border:1px solid #d7c7eb;color:inherit}
@@ -170,12 +189,12 @@ body>section[id]{scroll-margin-top:145px}
 #box .oviews{position:sticky;top:0;z-index:3;background:#fffffff2;border-radius:18px;padding:4px;box-shadow:0 6px 18px #44226612}
 @media(max-width:970px){
   nav.glass{display:grid;grid-template-columns:1fr auto;gap:4px;border-radius:20px}
-  nav.glass .links{grid-column:1/-1;grid-row:2;gap:0}
+  nav.glass .links{grid-column:1/-1;grid-row:1;gap:0}
   nav.glass .links a{font-size:12px;padding:8px 6px}
-  nav.glass #sync{grid-column:1;grid-row:1;min-width:0}
-  nav.glass #addBtn{grid-column:2;grid-row:1}
-  #outletHome{padding-top:155px}
+  nav.glass img{display:none}
+  nav.glass #sync{grid-column:1/-1;grid-row:2;justify-self:center}
 }
+@media(max-width:520px){.fbar .top{display:grid;grid-template-columns:minmax(0,1fr) auto}.fbar .cnt{grid-row:2}.fbar #ftog{grid-column:2;grid-row:1}}
 .bill-download,.export-period{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .bill-download{margin:12px 0}
 .export-period label,.billhead label{color:var(--v);font-weight:700;font-size:13px}
@@ -189,20 +208,19 @@ body>section[id]{scroll-margin-top:145px}
 </head>
 <body>
 <div class="blobs"><i></i><i></i><i></i></div>
-<nav class="glass">
+<nav class="glass" aria-label="Outlet navigation">
   <img src="assets/logo.png" onerror="this.onerror=null;this.src='logo.png'" alt="Orins Martabak Pizza">
-  <div class="links"><a href="#outletHome" aria-current="location">↑ Top</a><a href="#newopen">New openings</a><a href="#upcoming">Upcoming</a><a href="#directory">Outlets</a><a href="#statistik">SA Teams</a></div>
+  <div class="links"><a href="#outletHome" aria-current="location">Home</a><a href="#outlet">Outlets</a><a href="#statistik">Supervisor Area</a></div>
   <span class="pill" id="sync"><i class="dot"></i><span>Connecting…</span></span>
-  <button class="btn" id="addBtn" style="padding:8px 16px;white-space:nowrap">+ Add outlet</button>
 </nav>
+<button class="btn" id="addBtn" type="button" aria-label="Add outlet" title="Add outlet" hidden><span aria-hidden="true">+</span></button>
 
-<section class="hero" id="outletHome">
+<section id="outletHome" aria-labelledby="dashboard-title">
+  <div class="hero">
   <span class="pill hr">Reference updated: <b id="lastUp">–</b></span>
-  <h1 class="hr"><b>Orins</b> Outlet Dashboard</h1>
+  <h1 class="hr" id="dashboard-title"><b>Orins</b> Outlet Dashboard</h1>
   <div class="stats hr" id="stats"></div>
-</section>
-
-<section id="outlet">
+  </div>
   <div class="up-wrap" id="newopen" hidden>
     <div class="up-title nw">✦ New Opening Outlets</div>
     <div class="grid" id="newGrid"></div>
@@ -211,34 +229,45 @@ body>section[id]{scroll-margin-top:145px}
     <div class="up-title"><span class="blink">●</span> Upcoming · Opening soon</div>
     <div class="grid" id="upGrid"></div>
   </div>
+</section>
+<section id="outlet" aria-labelledby="directory-title">
   <div class="directory-head" id="directory">
-    <h2>All outlets</h2>
+    <h2 id="directory-title">All Outlets</h2>
     <div class="directory-actions">
       <div class="seg" role="group" aria-label="Outlet view"><button type="button" data-view="cards" aria-pressed="true" class="on">Cards</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
 
+      <button type="button" class="btn ghost" id="bulkOutlet" hidden>Bulk update</button>
       <button type="button" class="btn ghost" id="exportCsv">Export CSV</button>
       <button type="button" class="btn ghost" id="exportExcel">Export Excel</button>
       <button type="button" class="btn ghost" id="clearOutletFilter" hidden>Clear outlet filter</button>
     </div>
   </div>
+<div class="fbar glass" id="fbar">
+  <div class="top"><input id="q" type="search" aria-label="Search outlets" placeholder="Search outlet, city, SA, SO…" autocomplete="off"><span class="cnt" id="cnt" role="status"></span><button class="chip" id="ftog" type="button" aria-expanded="false" aria-controls="outlet-filters">Filter ⌄</button></div>
+  <div class="fp" id="outlet-filters">
+    <button class="chip on" data-s="">All</button><button class="chip" data-s="Aktif">Active</button><button class="chip" data-s="Upcoming">Upcoming</button><button class="chip" data-s="Non Aktif">Inactive</button><span class="sep"></span>
+    <button class="chip on" data-o="">Any hours</button><button class="chip" data-o="buka">● Open</button><button class="chip" data-o="tutup">● Closed</button>
+    <select id="city" aria-label="Filter by city"><option value="">All cities</option></select><select id="sasel" aria-label="Filter by area supervisor"><option value="">All SA</option></select>
+  </div>
+</div>
   <div class="grid" id="grid"></div>
   <div class="outlet-list glass" id="outletList" hidden></div>
 </section>
 
-<section id="statistik">
-  <h2 class="rv">SA Teams</h2><p class="sub rv">Each SA (Area Supervisor) with the outlets and SO (Outlet Supervisor) they cover.</p>
+<section id="statistik" aria-labelledby="sa-title">
+  <h2 id="sa-title">Supervisor Area</h2>
   <div class="sagrid" id="sas"></div>
 </section>
 <footer>© Orins Martabak Pizza</footer>
 
-<div class="fbar glass show" id="fbar">
-  <div class="top"><input id="q" type="search" placeholder="Search outlet, city, SA, SO…" autocomplete="off"><span class="cnt" id="cnt"></span><button class="chip" id="ftog" type="button" aria-expanded="false" aria-controls="outlet-filters">Filter ⌄</button></div>
-  <div class="fp" id="outlet-filters">
-    <button class="chip on" data-s="">All</button><button class="chip" data-s="Aktif">Active</button><button class="chip" data-s="Upcoming">Upcoming</button><button class="chip" data-s="Non Aktif">Inactive</button><span class="sep"></span>
-    <button class="chip on" data-o="">Any hours</button><button class="chip" data-o="buka">● Open</button><button class="chip" data-o="tutup">● Closed</button>
-    <select id="city"><option value="">All cities</option></select><select id="sasel"><option value="">All SA</option></select>
-  </div>
-</div>
+<dialog id="bulkDialog" aria-labelledby="bulk-title" data-lenis-prevent>
+  <h2 id="bulk-title">Bulk update outlets</h2>
+  <p>Download the template, fill the fields to update, then upload it. Leave cells blank to keep existing values. Use CLEAR to empty a field.</p>
+  <button type="button" class="btn ghost" id="bulkTemplate">Download Excel template</button>
+  <label>Completed template <input id="bulkFile" type="file" accept=".xlsx"></label>
+  <p id="bulkStatus" role="status"></p>
+  <div class="directory-actions"><button type="button" class="btn" id="bulkApply" disabled>Apply updates</button><button type="button" class="btn ghost" id="bulkClose">Close</button></div>
+</dialog>
 <div id="modal">
   <div class="outlet-shell">
     <div class="glass box" id="box" data-lenis-prevent></div>
@@ -260,16 +289,29 @@ const POLL_MS=30000;
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const M=window.Motion||{},esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let DATA=[],AREAS=[],HASH="",filt={q:"",s:"",c:"",a:"",o:""},pending={},pendNew={};
+let DATA=[],AREAS=[],HASH="",nextCode=1,filt={q:"",s:"",c:"",a:"",o:""};
 
 /* ===== SMOOTH SCROLL: Lenis + GSAP ===== */
 gsap.registerPlugin(ScrollTrigger);
 const lenis=reducedMotion.matches?null:new Lenis({lerp:.09});
 if(lenis){lenis.on("scroll",ScrollTrigger.update);gsap.ticker.add(t=>lenis.raf(t*1000));gsap.ticker.lagSmoothing(0)}
-$$('nav a[href^="#"]').forEach(a=>a.onclick=e=>{
-  $$('nav a[href^="#"]').forEach(link=>{if(link===a)link.setAttribute("aria-current","location");else link.removeAttribute("aria-current")});
-  if(!lenis){e.preventDefault();$(a.getAttribute('href')).scrollIntoView();return;}
-  e.preventDefault();lenis.scrollTo(a.getAttribute("href"),{offset:-($("nav").offsetHeight+22)});
+const navigation=$$('nav a[href^="#"]').map(link=>({link,section:$(link.hash)}));
+const navOffset=()=>$("nav").getBoundingClientRect().bottom+16;
+function updateNavigation(){
+  const current=navigation.findLast(({section})=>section.getBoundingClientRect().top<=navOffset()+2)||navigation[0];
+  for(const item of navigation){
+    if(item===current)item.link.setAttribute("aria-current","location");
+    else item.link.removeAttribute("aria-current");
+  }
+}
+addEventListener("scroll",updateNavigation,{passive:true});
+addEventListener("resize",updateNavigation);
+navigation.forEach(({link,section})=>link.onclick=event=>{
+  if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();
+  const top=Math.max(0,scrollY+section.getBoundingClientRect().top-navOffset());
+  if(lenis){lenis.scrollTo(top);return}
+  scrollTo({top,behavior:"instant"});
 });
 
 /* ===== PARSE & MERGE (key: outlet code) ===== */
@@ -311,16 +353,16 @@ function merge(a,b,c,ph,ps){const O={};
 /* ===== SYNC ===== */
 const apiUrl=()=>"/api/outlet-records";
 function setSync(st,t){const p=$("#sync");p.hidden=false;p.className="pill "+st;p.lastElementChild.textContent=t}
-let syncing=false;
-async function sync(first){
-  if(syncing)return;
-  syncing=true;
+let syncing;
+function sync(first){return syncing??=loadOutlets(first).finally(()=>{syncing=null})}
+async function loadOutlets(first){
   try{setSync("","Syncing…");
     const response=await fetch(apiUrl(),{cache:"no-store",signal:AbortSignal.timeout(12000)});
     if(!response.ok)throw new Error("The outlet database did not respond.");
     const {source,changes}=await response.json();
     const {info,jam,spv,phone,pos}=source;
     const m=merge(info,jam,spv,phone,pos);
+    nextCode=Math.max(0,...m.list.map(o=>Number(o.kode)),...changes.map(o=>Number(o.code)))+1;
     const map=new Map(m.list.map(o=>[o.kode,o]));
     for(const {code,action,fields} of changes){
       if(action==="delete")map.delete(code);
@@ -335,8 +377,6 @@ async function sync(first){
       const area=areas.get(o.sa);area.n++;area.so+=o.spv.length;
     }
     m.areas=[...areas.values()].filter(a=>a.n||a.flo.length);
-    m.list.forEach(o=>{const p=pending[o.kode];if(p){if(Date.now()-p.t>60000)delete pending[o.kode];else {const {phones,...rest}=p.f;Object.assign(o,rest)}}});
-    for(const k in pendNew){if(Date.now()-pendNew[k].t>60000||m.list.some(o=>o.kode===k))delete pendNew[k];else m.list.push(pendNew[k].o)}
     m.list.sort((x,y)=>x.kode-y.kode);
     const h=todayISO()+JSON.stringify(m.list)+JSON.stringify(m.areas);
     $("#lastUp").textContent=m.lu?(pd(m.lu)?fmtD(pd(m.lu)):m.lu):"–";
@@ -344,7 +384,11 @@ async function sync(first){
     $("#sync").hidden=true;
   }catch(e){setSync("err",DATA.length?"Offline · showing last data":"Database unavailable");
     if(!DATA.length){$("#grid").innerHTML='<div class="glass empty">Could not load the outlet database.</div>';$("#outletList").textContent="Could not load the outlet database."}
-  }finally{syncing=false}}
+  }}
+async function syncAfterWrite(){
+  await syncing;
+  await sync();
+}
 
 /* ===== HELPERS ===== */
 function jkt(){const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Jakarta",weekday:"short",hour:"2-digit",minute:"2-digit",hour12:false}).formatToParts(new Date()).map(x=>[x.type,x.value]));return{we:/Sat|Sun/.test(p.weekday),n:(+p.hour%24)*60+ +p.minute}}
@@ -386,19 +430,23 @@ function renderTop(first){
   const up=DATA.filter(o=>eff(o)==="Upcoming").sort(byDate),nw=DATA.filter(o=>eff(o)==="New Opening");
   $("#upcoming").hidden=!up.length;$("#upGrid").innerHTML=up.map(o=>card(o,"up")).join("");
   $("#newopen").hidden=!nw.length;$("#newGrid").innerHTML=nw.map(o=>card(o,"new")).join("");
-  $('nav a[href="#newopen"]').hidden=!nw.length;
-  $('nav a[href="#upcoming"]').hidden=!up.length;
   bind();const cs=$$("#upGrid .card,#newGrid .card");
   if(first&&M.animate&&cs.length)try{M.animate(cs,{opacity:[0,1],transform:["translateY(24px) scale(.97)","translateY(0px) scale(1)"]},{duration:.5,delay:M.stagger(.08)})}catch(e){}}
 function render(first,old={}){
-  const cities=[...new Set(DATA.map(o=>o.kota))].sort(),cs=$("#city"),cv=cs.value;
+  const cities=[...new Set(DATA.map(o=>o.kota).filter(Boolean))].sort(),cs=$("#city"),cv=cs.value;
   cs.innerHTML='<option value="">All cities</option>'+cities.map(x=>`<option>${esc(x)}</option>`).join("");cs.value=cv;
   const ss=$("#sasel"),sv=ss.value;ss.innerHTML='<option value="">All SA</option>'+AREAS.map(a=>`<option>${esc(a.sa)}</option>`).join("");ss.value=sv;
+  filt.c=cs.value;filt.a=ss.value;
   renderTop(first);list(first,old);
   if(first&&linkedOutlet)requestAnimationFrame(()=>$("#directory").scrollIntoView({block:"start"}));
-  $("#sas").innerHTML=AREAS.map(a=>`<div class="glass sa rv"><div class="row"><b>SA · ${esc(a.sa)}</b><span class="badge">${a.n} outlet${a.n===1?"":"s"} · ${a.so} SO</span></div><div class="chips">${DATA.filter(o=>o.sa===a.sa).map(o=>`<button class="mini" data-k="${o.kode}">${esc(o.name.replace(/^MPO-/,""))}</button>`).join("")}</div>${a.flo.length?`<small class="flo">Backup SO: ${a.flo.map(f=>esc(f.name)+(f.hp?" · "+wa(f.hp):"")).join(" · ")}</small>`:""}</div>`).join("");
-  $$(".mini").forEach(b=>b.onclick=()=>detail(b.dataset.k,pagerCodes(b.closest(".sa"),".mini"),b));
-  scrollFx(first)}
+  const byArea=Map.groupBy(DATA,o=>o.sa);
+  $("#sas").innerHTML=AREAS.map(a=>`<article class="glass sa"><header>
+    <span class="sa-initials" aria-hidden="true">${esc(a.sa.split(/\s+/).slice(0,2).map(word=>word[0]).join("").toUpperCase())}</span>
+    <div><h3>${esc(a.sa)}</h3><small>${a.n} outlet${a.n===1?"":"s"} · ${a.so} outlet supervisor${a.so===1?"":"s"}</small></div></header>
+    <div class="chips">${(byArea.get(a.sa)||[]).map(o=>`<button type="button" class="mini" data-k="${o.kode}">${esc(o.name)}</button>`).join("")}</div>
+    ${a.flo.length?`<div class="flo"><strong>Backup supervisors</strong><ul>${a.flo.map(f=>`<li>${esc(f.name)}${f.hp?" · "+wa(f.hp):""}</li>`).join("")}</ul></div>`:""}</article>`).join("")||'<p class="sub">No area supervisors assigned.</p>';
+  $$("#sas .mini").forEach(b=>b.onclick=()=>detail(b.dataset.k,pagerCodes(b.closest(".sa"),".mini"),b));
+  scrollFx(first);updateNavigation()}
 let outletView="cards";
 let linkedOutlet=new URLSearchParams(location.search).get("code")||"";
 if(!/^\d{3,}$/.test(linkedOutlet))linkedOutlet="";
@@ -415,7 +463,7 @@ function filteredOutlets(){
 function list(anim,old={}){
   const L=filteredOutlets(),showCards=outletView==="cards",empty='<div class="glass empty">No outlets match your filters.</div>';
   $("#cnt").textContent=L.length+" outlet"+(L.length===1?"":"s");
-  $("#clearOutletFilter").hidden=!linkedOutlet;
+  $("#clearOutletFilter").hidden=!linkedOutlet&&!Object.values(filt).some(Boolean);
   $("#grid").hidden=!showCards;
   $("#outletList").hidden=showCards;
   $("#exportCsv").disabled=$("#exportExcel").disabled=!L.length;
@@ -423,6 +471,7 @@ function list(anim,old={}){
     const active=button.dataset.view===outletView;
     button.classList.toggle("on",active);button.setAttribute("aria-pressed",String(active));
   });
+  $$("#outlet-filters .chip").forEach(button=>button.setAttribute("aria-pressed",String(button.classList.contains("on"))));
   $("#grid").innerHTML=showCards?(L.length?L.map(o=>card(o)).join(""):empty):"";
   $("#outletList").innerHTML=showCards?"":L.length?`<table aria-label="Outlet directory">
     <thead><tr>${["Outlet","City","Status","Opening date","Hours","SA"].map(label=>`<th scope="col">${label}</th>`).join("")}</tr></thead>
@@ -676,7 +725,7 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   ${row("Weekday",o.jam?jamTxt(o.jam.wd):"")}${row("Weekend",o.jam?jamTxt(o.jam.we):"")}${row("SA (Area Supervisor)",esc(o.sa)||NA)}${row("SO (Outlet Supervisor)",o.spv.map(x=>`${esc(x.name)}${x.hp?" · "+wa(x.hp):""}`).join("<br>")||NA)}</dl>
   ${o.geo?`<iframe class="map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}&z=16&output=embed"></iframe>`:""}
 
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="ed">Edit</button></div></section>
+  ${canEditOutlet?`<div class="directory-actions" style="margin-top:14px"><button class="btn" id="ed" type="button">Edit</button><button class="btn ghost outlet-danger" id="deleteOutlet" type="button">Delete outlet</button></div>`:""}</section>
   <section data-page="Numbers" hidden>${phoneHtml(o)}</section><section data-page="POS" hidden>${posHtml(o)}</section>
   <section data-page="Assets" hidden><div class="sec">Linked assets</div><div id="related-assets" data-live>Loading…</div></section>
   <section data-page="Bills" data-live hidden>Loading…</section>`,direction);
@@ -684,7 +733,17 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   $(".outlet-float").hidden=index<0||count<2;
   $('[data-outlet-step="-1"]').disabled=index<=0;
   $('[data-outlet-step="1"]').disabled=index>=count-1;
-  $("#ed").onclick=()=>edit(o);
+  if(canEditOutlet){
+    $("#ed").onclick=()=>edit(o);
+    $("#deleteOutlet").onclick=async event=>{
+      if(!confirm(`Delete ${o.name} from the outlet directory?`))return;
+      const button=event.currentTarget;button.disabled=true;
+      if(await post({action:"delete",kode:o.kode,outlet:o.name},"Outlet deleted")){
+        if(button.isConnected)close();
+        await syncAfterWrite();
+      }else button.disabled=false;
+    };
+  }
   outletTabs(o,page);
   $$("#box .cp[data-c]").forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));
 
@@ -697,7 +756,7 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   })}
 async function save(o,f){
   if(!await post({outlet:o.name,fields:f},"Outlet changes saved"))return false;
-  Object.assign(DATA.find(item=>item.kode===o.kode)||o,f);pending[o.kode]={t:Date.now(),f:{...pending[o.kode]?.f,...f}};HASH="";render(false);return true}
+  await syncAfterWrite();return true}
 
 const onlinePlatforms=["GrabFood","GoFood","ShopeeFood"];
 const phoneTypes={internet:"Internet",platform:"Digital platform",CCTV:"CCTV","CCTV Gudang":"CCTV Gudang",Other:"Other"};
@@ -805,9 +864,10 @@ function edit(o){if(!canEditOutlet)return;const j=o.jam||{wd:["",""],we:["",""]}
 async function post(body,okMsg){
   if(!canEditOutlet)return false;
   try{const r=await fetch(apiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(body)}).then(r=>r.json());
-    if(r.ok){setTimeout(sync,250);window.opsChanged?.("outlets")}toast(r.ok?okMsg:"Failed: "+(r.error||"unknown error"));return !!r.ok}
+    if(r.ok)window.opsChanged?.("outlets");
+    toast(r.ok?okMsg:"Failed: "+(r.error||"unknown error"));return !!r.ok}
   catch(e){toast("Could not reach the outlet database.");return false}}
-function addOutlet(){if(!canEditOutlet)return;const nx=String(Math.max(0,...DATA.map(o=>+o.kode))+1).padStart(3,"0"),
+function addOutlet(){if(!canEditOutlet)return;const nx=String(nextCode).padStart(3,"0"),
   t=(id,l,v,w,ph)=>`<label class="${w||""}">${l}<input id="${id}" value="${esc(v||"")}" placeholder="${ph||""}"></label>`;
   modal(`<h2 style="color:var(--v);margin-bottom:14px">Add outlet</h2><div class="f">
   ${t("n_kode","Outlet code (number)",nx)}${t("n_name","Outlet name","","","e.g. Andara")}
@@ -830,12 +890,11 @@ function addOutlet(){if(!canEditOutlet)return;const nx=String(Math.max(0,...DATA
     const button=event.currentTarget;button.disabled=true;
     const created=await create({kode:k,name:v("n_name"),status:v("n_status"),open:v("n_open"),telp:tl,email:v("n_email"),alamat:v("n_alamat"),kel:v("n_kel"),kec:v("n_kec"),kota:v("n_kota"),prov:v("n_prov"),pos:v("n_pos"),cv:v("n_cv"),geo:pg(v("n_geo")),
       jam:(v("n_wo")||v("n_eo"))?{wd:[v("n_wo"),v("n_wc")],we:[v("n_eo"),v("n_ec")]}:null,...readSup("n"),...contacts});
-    if(created){if(button.isConnected)detail(k)}else button.disabled=false}}
+    if(created){if(button.isConnected){if(DATA.some(o=>o.kode===k))detail(k);else close()}}else button.disabled=false}}
 async function create(f){
   const full=`MPO-${f.kode} ${f.name}`;
   if(!await post({action:"create",fields:{...f,name:full}},"Outlet added"))return false;
-  const o={...f,name:full,phones:f.phones||[],logins:f.logins||[],geo:f.geo||""};
-  DATA=DATA.filter(item=>item.kode!==o.kode);DATA.push(o);DATA.sort((x,y)=>x.kode-y.kode);pendNew[o.kode]={t:Date.now(),o};HASH="";render(false);
+  await syncAfterWrite();
   return true}
 function toast(t){const e=$("#toast");e.textContent=t;e.style.opacity=1;e.style.transform="translate(-50%,0)";clearTimeout(toast.t);toast.t=setTimeout(()=>{e.style.opacity=0;e.style.transform="translate(-50%,40px)"},3200);return;M.animate?M.animate(e,{opacity:[0,1,1,0],transform:["translate(-50%,30px)","translate(-50%,0)","translate(-50%,0)","translate(-50%,30px)"]},{duration:3.2}):0}
 
@@ -864,6 +923,78 @@ function loadExcel(){
     script.onerror=()=>reject(Error("Excel library unavailable"));document.head.append(script);
   }).catch(error=>{excelLibrary=undefined;throw error});
   return excelLibrary;
+}
+const bulkColumns=[
+  ["Outlet code","kode"],["Outlet name","name"],["Status","status"],["Opening date (YYYY-MM-DD)","open"],
+  ["Address","alamat"],["Sub-district","kel"],["District","kec"],["City","kota"],
+  ["Province","prov"],["Postal code","pos"],["Company","cv"],["Email","email"],
+  ["Outlet phone","telp"],["Google Maps coordinates or link","geo"],["Area supervisor","sa"]
+];
+let bulkUpdates=[],bulkReading=0;
+async function downloadBulkTemplate(){
+  const button=$("#bulkTemplate");
+  button.disabled=true;
+  try{
+    const excel=await loadExcel(),book=excel.utils.book_new();
+    const sheet=excel.utils.aoa_to_sheet([bulkColumns.map(([label])=>label),...filteredOutlets().map(o=>["MPO-"+o.kode])]);
+    sheet["!cols"]=bulkColumns.map(([label])=>({wch:Math.max(label.length+2,18)}));
+    excel.utils.book_append_sheet(book,sheet,"Outlets");
+    excel.writeFile(book,"Outlet bulk update.xlsx");
+  }catch(error){$("#bulkStatus").textContent=error.message}
+  finally{button.disabled=false}
+}
+async function readBulkTemplate(file){
+  const read=++bulkReading,status=$("#bulkStatus");
+  bulkUpdates=[];$("#bulkApply").disabled=true;status.textContent="";
+  if(!file)return;
+  status.textContent="Reading template…";
+  try{
+    if(!/\.xlsx$/i.test(file.name)||file.size>2_000_000)throw Error("Choose an Excel template (.xlsx) under 2 MB.");
+    const excel=await loadExcel();
+    const book=excel.read(await file.arrayBuffer(),{type:"array",sheetRows:1002});
+    const sheet=book.Sheets.Outlets;
+    if(!sheet)throw Error("Use the Outlets sheet from the template.");
+    const [header,...rows]=excel.utils.sheet_to_json(sheet,{header:1,raw:false,defval:"",dateNF:"yyyy-mm-dd"});
+    if(!bulkColumns.every(([label],i)=>header?.[i]?.trim()===label))throw Error("Keep the template column names and order.");
+    if(rows.length>1000)throw Error("Use a template with at most 1,000 rows.");
+    const outlets=new Map(DATA.map(o=>[o.kode,o])),updates=new Map();
+    for(const [index,row] of rows.entries()){
+      if(!row.slice(1).some(value=>value.trim()))continue;
+      const fail=message=>{throw Error(`Row ${index+2}: ${message}`)};
+      const rawCode=row[0]?.trim().match(/^(?:MPO-)?(\d+)$/i)?.[1];
+      const code=rawCode?rawCode.padStart(3,"0"):"";
+      const outlet=outlets.get(code);
+      if(!outlet)fail("Choose an existing outlet code.");
+      if(updates.has(code))fail("This outlet appears more than once.");
+      const fields={};
+      for(const [i,[,key]] of bulkColumns.entries()){
+        if(i===0||!row[i]?.trim())continue;
+        const cell=row[i].trim();
+        let value=cell.toUpperCase()==="CLEAR"?"":cell;
+        if(value.length>1000)fail("Keep each field under 1,000 characters.");
+        if(key==="name"){
+          if(!value)fail("Outlet name is required.");
+          value=`MPO-${code} ${value.replace(/^MPO-\d+\s+/i,"")}`;
+        }
+        if(key==="status"){
+          const statusNames={active:"Aktif",aktif:"Aktif",inactive:"Non Aktif","non aktif":"Non Aktif",upcoming:"Upcoming"};
+          value=Object.hasOwn(statusNames,value.toLowerCase())?statusNames[value.toLowerCase()]:"";
+          if(!value)fail("Use Active, Inactive or Upcoming for status.");
+        }
+        if(key==="open"&&value){
+          if(value!==pd(value))fail("Use a valid opening date in YYYY-MM-DD format.");
+        }
+        if(key==="pos"&&value&&!/^\d{5}$/.test(value))fail("Postal code must contain five digits.");
+        if(key==="geo"&&value){value=pg(value);if(!value)fail("Enter valid Google Maps coordinates or a Google Maps link.")}
+        fields[key]=value;
+      }
+      updates.set(code,{kode:code,outlet:outlet.name,fields});
+    }
+    if(!updates.size||updates.size>250)throw Error("Fill in changes for 1–250 outlets per upload.");
+    if(read!==bulkReading)return;
+    bulkUpdates=[...updates.values()];$("#bulkApply").disabled=false;
+    status.textContent=`${updates.size} outlet${updates.size===1?"":"s"} ready to update.`;
+  }catch(error){if(read===bulkReading)status.textContent=error.message}
 }
 function billingExport(base,bills,period){
   const summary=[[...base[0],"From","To","Outlet total (IDR)","Totals by number (IDR)"]];
@@ -929,7 +1060,34 @@ void refreshBillRange();
 addEventListener("orins:records-changed",event=>{if(event.detail==="billing")void refreshBillRange()});
 addEventListener("message",event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==="orins:module-visible")void refreshBillRange()});
 $("#addBtn").onclick=addOutlet;
-$("#clearOutletFilter").onclick=()=>{linkedOutlet="";list(false)};
+$("#addBtn").hidden=$("#bulkOutlet").hidden=!canEditOutlet;
+$("#bulkOutlet").onclick=()=>$("#bulkDialog").showModal();
+$("#bulkClose").onclick=()=>$("#bulkDialog").close();
+$("#bulkDialog").addEventListener("cancel",event=>{if($("#bulkFile").disabled)event.preventDefault()});
+$("#bulkDialog").addEventListener("close",()=>{$("#bulkFile").value="";void readBulkTemplate(null)});
+$("#bulkTemplate").onclick=downloadBulkTemplate;
+$("#bulkFile").onchange=event=>void readBulkTemplate(event.target.files[0]);
+$("#bulkApply").onclick=async event=>{
+  const button=event.currentTarget,file=$("#bulkFile"),dialog=$("#bulkDialog"),status=$("#bulkStatus"),cancel=$("#bulkClose");
+  if(!bulkUpdates.length)return;
+  button.disabled=file.disabled=cancel.disabled=true;
+  status.textContent="Saving updates…";
+  try{
+    const response=await fetch(apiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify({action:"bulk",updates:bulkUpdates})});
+    const result=await response.json();
+    if(!response.ok||!result.ok)throw Error(result.error||"The bulk update could not be saved.");
+    window.opsChanged?.("outlets");
+    await syncAfterWrite();
+    dialog.close();toast(`${result.count} outlets updated`);
+  }catch(error){if(dialog.open)status.textContent=error.message;button.disabled=!bulkUpdates.length}
+  finally{file.disabled=cancel.disabled=false}
+};
+$("#clearOutletFilter").onclick=()=>{
+  linkedOutlet="";filt={q:"",s:"",c:"",a:"",o:""};
+  $("#q").value=$("#city").value=$("#sasel").value="";
+  $$("#outlet-filters .chip").forEach(button=>button.classList.toggle("on",!(button.dataset.s??button.dataset.o)));
+  list(false);
+};
 $("#outletList").addEventListener("click",event=>{
   const button=event.target.closest("[data-list-outlet]");if(button)detail(button.dataset.listOutlet,filteredOutlets().map(o=>o.kode),button);
 });

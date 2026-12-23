@@ -2,7 +2,7 @@ const byId=id=>document.getElementById(id);
 const status=byId('message');
 const sections=['admin','password','permissions','audit'];
 const labels={aset:'Asset Inventory',outlet:'Outlets',tagihan:'Billing Generator',shift:'Shift Generator',
-  access:'Access management',activity:'Document activity',organization:'IT Organization',attention:'Needs Attention'};
+  access:'Access management',activity:'Document activity',organization:'IT Organization',attention:'Needs Attention',departments:'Departments'};
 const date=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Jakarta'});
 let account,roster,cursor=null,auditVersion=0;
 function clearAssetCache(){
@@ -23,14 +23,14 @@ async function api(path,data){
   }
   return response.json();
 }
-function formHandler(id,handler){
+function formHandler(id,handler,feedback=status){
   byId(id).onsubmit=async event=>{
     event.preventDefault();
     const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
     button.disabled=true;
-    status.textContent='';
+    feedback.textContent='';
     try{await handler(form,Object.fromEntries(new FormData(form)));}
-    catch(error){status.textContent=error.message;}
+    catch(error){feedback.textContent=error.message;}
     finally{button.disabled=false;}
   };
 }
@@ -90,6 +90,64 @@ formHandler('user-form',async (form,fields)=>{
   form.elements.password.value='';
   status.textContent='Account saved.';await loadRoster();
 });
+const departmentPicker=byId('department-picker'),departmentUser=byId('department-user'),departmentTarget=byId('department-target');
+const departmentForm=byId('department-form'),departmentStatus=byId('department-status'),departmentDelete=byId('department-delete');
+let departmentData={departments:[],users:[]};
+function showDepartment(){
+  const department=departmentData.departments.find(item=>String(item.id)===departmentPicker.value);
+  departmentForm.elements.name.value=department?.name||'';
+  departmentDelete.hidden=!department;
+}
+function showAssignment(){
+  const user=departmentData.users.find(item=>String(item.id)===departmentUser.value);
+  departmentTarget.value=user?.departmentId??'';
+}
+async function loadDepartments(){
+  departmentData=await api('/api/departments');
+  const {departments,users}=departmentData;
+  const selection=departmentPicker.value,account=departmentUser.value;
+  const departmentOptions=label=>[new Option(label,''),...departments.map(item=>new Option(item.name,item.id))];
+  departmentPicker.replaceChildren(...departmentOptions('New department'));
+  departmentPicker.value=departments.some(item=>String(item.id)===selection)?selection:'';
+  departmentTarget.replaceChildren(...departmentOptions('Unassigned'));
+  const userLabel=user=>user.name+' ('+user.username+')';
+  departmentUser.replaceChildren(new Option('Select account',''),...users.map(user=>new Option(userLabel(user),user.id)));
+  departmentUser.value=users.some(item=>String(item.id)===account)?account:'';
+  showDepartment();showAssignment();
+  const names=new Map(departments.map(item=>[item.id,item.name]));
+  const rows=byId('department-rows');
+  rows.replaceChildren();
+  for(const user of users){
+    const row=rows.insertRow(),button=document.createElement('button');
+    button.type='button';button.textContent=userLabel(user);
+    button.onclick=()=>{departmentUser.value=user.id;showAssignment();departmentTarget.focus();};
+    row.insertCell().append(button);
+    row.insertCell().textContent=names.get(user.departmentId)||'Unassigned';
+  }
+}
+departmentPicker.onchange=showDepartment;
+departmentUser.onchange=showAssignment;
+formHandler('department-form',async (form,fields)=>{
+  await api('/api/departments',{action:'save',id:Number(departmentPicker.value)||null,name:fields.name});
+  await loadDepartments();
+  departmentStatus.textContent='Department saved.';
+},departmentStatus);
+formHandler('department-assignment',async ()=>{
+  await api('/api/departments',{action:'assign',userId:Number(departmentUser.value),departmentId:Number(departmentTarget.value)||null});
+  await loadDepartments();
+  departmentStatus.textContent='Assignment saved.';
+},departmentStatus);
+departmentDelete.onclick=async ()=>{
+  if(!confirm('Delete this department?'))return;
+  departmentDelete.disabled=true;
+  try{
+    await api('/api/departments',{action:'delete',id:Number(departmentPicker.value)});
+    await loadDepartments();
+    departmentPicker.focus();
+    departmentStatus.textContent='Department deleted.';
+  }catch(error){departmentStatus.textContent=error.message;}
+  finally{departmentDelete.disabled=false;}
+};
 function describe(changes){
   return Object.entries(changes).map(([field,value])=>{
     if(value?.redacted)return field+' updated (value hidden)';
@@ -161,7 +219,7 @@ async function route(){
   sections.forEach(section=>{byId(section).hidden=section!==destination;});
   if(destination==='permissions')await loadRoster();
   if(destination==='admin'){
-    const {users,roles}=await api('/api/access');
+    const [{users,roles}]=await Promise.all([api('/api/access'),loadDepartments()]);
     const active=users.filter(item=>item.active).length;
     const stats=[['Active accounts',active],['Inactive accounts',users.length-active],['Roles',roles.length]];
     byId('admin-stats').replaceChildren(...stats.map(([label,count])=>{

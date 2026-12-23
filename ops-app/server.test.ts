@@ -486,6 +486,21 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     const change=(path:string,data:unknown,origin=base)=>fetch(base+path,{method:'POST',headers:{Cookie:planner,Origin:origin,
       'Content-Type':path==='/api/outlet-records'?'text/plain':'application/json'},body:JSON.stringify(data)});
     assert.equal((await change('/api/outlet-records',{})).status,403);
+    assert.equal((await viewer('/api/departments')).status,403);
+    assert.equal((await change('/api/departments',{action:'save',id:null,name:'IT'})).status,403);
+    assert.equal((await post('/api/departments',{action:'save',id:null,name:'IT'})).status,200);
+    assert.equal((await post('/api/departments',{action:'save',id:null,name:'it'})).status,400);
+    const departments=await(await get('/api/departments')).json();
+    const departmentId=departments.departments[0].id;
+    const plannerId=departments.users.find((item:{username:string})=>item.username==='fixture-planner').id;
+    assert.equal((await post('/api/departments',{action:'assign',userId:plannerId,departmentId})).status,200);
+    assert.equal((await post('/api/departments',{action:'delete',id:departmentId})).status,400);
+    assert.equal((await post('/api/departments',{action:'save',id:departmentId,name:'IT Operations'})).status,200);
+    const updated=await(await get('/api/departments')).json();
+    assert.equal(updated.departments[0].name,'IT Operations');
+    assert.equal(updated.users.find((item:{id:number})=>item.id===plannerId).departmentId,departmentId);
+    assert.equal((await post('/api/departments',{action:'assign',userId:plannerId,departmentId:null})).status,200);
+    assert.equal((await post('/api/departments',{action:'delete',id:departmentId})).status,200);
     const draft={previous:null,document:{people:[{name:'Planner',anchor:'2027-01-01'}],pola:'P,M,OFF',jam:'8',alamat:'Office',hol:'',cuti:false}};
     assert.equal((await change('/api/shift-schedule',draft,'http://other.example')).status,403);
     assert.equal((await change('/api/shift-schedule',draft)).status,200);
@@ -767,7 +782,7 @@ test('Impor atomik, SQLite sebagai sumber utama dan perubahan tersimpan', async 
     assert.deepEqual(records.assetList('1').rows, [{ row: 3, v: ['Added',''] }]);
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Contoh', fields: { status: 'Upcoming' } }).ok, true);
     assert.equal(records.outlets().get('001')?.status, 'Upcoming');
-    assert.equal(records.outletWrite({ action: 'delete', outlet:'MPO-001 Contoh',kode:'001' }).ok,false);
+    assert.equal(records.outletWrite({ action: 'delete', outlet:'MPO-001 Stale',kode:'001' }).ok,false);
     assert.equal(records.outlets().size,1);
     assert.equal(records.outletWrite({ outlet:'MPO-001 Contoh', fields:{name:'MPO-001 Baru'} }).ok,true);
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { status: 'Non Aktif' } }).ok, true);
@@ -806,6 +821,20 @@ test('Impor atomik, SQLite sebagai sumber utama dan perubahan tersimpan', async 
     assert.equal(records.outletWrite({ outlet: 'MPO-001 Baru', fields: { phones: [], logins: [] } }).ok, true);
     assert.equal(managedDirectory()?.numbers, 1);
     assert.deepEqual(records.outletData().changes.find(row => row.code === '001')?.fields.logins, []);
+    const billing=new Billing(db,records);
+    const updates=[
+      {kode:'001',outlet:'MPO-001 Baru',fields:{telp:'02112345678'}},
+      {kode:'002',outlet:'MPO-002 Baru',fields:{name:'MPO-002 Renamed',pos:'invalid'}},
+    ];
+    assert.equal(records.outletWrite({action:'bulk',updates}).ok,false);
+    assert.equal(records.outlets().get('001')?.phone,'');
+    updates[1].fields.pos='01234';
+    assert.deepEqual(records.outletWrite({action:'bulk',updates}),{ok:true,count:2});
+    assert.deepEqual(billing.directorySnapshot().units,[['081255551235','MPO-002 Renamed'],['02112345678','MPO-001 Baru']]);
+    assert.equal(records.outletWrite({action:'delete',kode:'002',outlet:'MPO-002 Renamed'}).ok,true);
+    assert.equal(records.outlets().has('002'),false);
+    assert.deepEqual(billing.directorySnapshot().units,[['02112345678','MPO-001 Baru']]);
+    assert.equal(records.outletWrite({action:'create',fields:{kode:'002',name:'MPO-002 Reuse',status:'Aktif'}}).ok,false);
     assert.throws(() => records.refreshOutletSource({ ...outlet, info: [outlet.info[0]] }));
     assert.deepEqual(records.outletData().source.phone, phone);
     const root = resolve(import.meta.dirname, '..');

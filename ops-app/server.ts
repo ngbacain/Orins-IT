@@ -392,7 +392,7 @@ function permitsApi(path:string,method:string,user:Actor){
   switch(path){
     case '/api/summary': case '/api/attention/history': case '/api/attention': case '/api/activity':
     case '/api/session': case '/api/logout': case '/api/password': return true;
-    case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/audit': case '/api/audit/restore-asset': case '/api/organization': return user.admin;
+    case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/departments': case '/api/audit': case '/api/audit/restore-asset': case '/api/organization': return user.admin;
     case '/api/data': return allowed(user,'infrastruktur');
     case '/api/assets': return allowed(user,'aset',write?'edit':'view');
     case '/api/outlet-records': case '/api/outlets': return allowed(user,'outlet',write?'edit':'view');
@@ -539,6 +539,7 @@ export const server = createServer(async (req, res) => {
       if (path === '/access') return respond(res,200,accessHtml,htmlType);
       if (path === '/api/session') return json(res,200,{user});
       if (path === '/api/access') return json(res,200,access.roster());
+      if (path === '/api/departments') return json(res,200,access.departments());
       if (path === '/api/audit') {
         const before=Number(searchParams.get('before')||Number.MAX_SAFE_INTEGER);
         const module=searchParams.get('module')||'';
@@ -609,6 +610,7 @@ export const server = createServer(async (req, res) => {
         const canEdit=allowed(user,'outlet','edit');
         return json(res,200,{source:formatOutletSource(canEdit?source:{...source,pos:[],posLocked:true}),
           changes:changes.map(change=>{
+            if(change.action==='delete')return {code:change.code,action:change.action,fields:{}};
             const fields={...change.fields};
             if(typeof fields.pos==='string')fields.pos=formatPostalCode(fields.pos);
             if(!canEdit)delete fields.logins;
@@ -630,7 +632,7 @@ export const server = createServer(async (req, res) => {
       }
       if (path === '/api/billing' || path === '/api/billing-directory') {
         if (!records.ready()) return json(res,503,{ok:false});
-        return json(res,200,path==='/api/billing'?{bills:billing.list()}:{numbers:billing.directory()});
+        return json(res,200,path==='/api/billing'?{bills:billing.list()}:billing.directorySnapshot());
       }
       if (path === '/api/outlet-assets') {
         const code = searchParams.get('code') || '';
@@ -659,7 +661,7 @@ export const server = createServer(async (req, res) => {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
     }
-    if(req.method==='POST'&&['/api/logout','/api/access/role','/api/access/user','/api/password','/api/shift-schedule','/api/audit/restore-asset'].includes(path)){
+    if(req.method==='POST'&&['/api/logout','/api/access/role','/api/access/user','/api/departments','/api/password','/api/shift-schedule','/api/audit/restore-asset'].includes(path)){
       if(!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{ok:false});
       if(path==='/api/logout'){
         access.logout(token);res.setHeader('Set-Cookie',sessionCookie('',0));
@@ -680,6 +682,10 @@ export const server = createServer(async (req, res) => {
       }
       if(path==='/api/access/user'){
         const ok=await access.saveUser(body,user);return json(res,ok?200:400,{ok});
+      }
+      if(path==='/api/departments'){
+        const message=access.saveDepartment(body);
+        return json(res,message?400:200,{ok:!message,message});
       }
       if(path==='/api/password'){
         const ok=await access.changePassword(user,body.current,body.next);

@@ -44,6 +44,13 @@ export class Access {
       CREATE TABLE IF NOT EXISTS portal_session(
         token TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES portal_user(id),expires INTEGER NOT NULL
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS portal_department(
+        id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS portal_user_department(
+        user_id INTEGER PRIMARY KEY REFERENCES portal_user(id) ON DELETE CASCADE,
+        department_id INTEGER NOT NULL REFERENCES portal_department(id) ON DELETE RESTRICT
+      ) STRICT;
       CREATE INDEX IF NOT EXISTS portal_session_user ON portal_session(user_id);
       CREATE TABLE IF NOT EXISTS portal_audit(
         id INTEGER PRIMARY KEY,at TEXT NOT NULL,actor_id INTEGER NOT NULL,actor TEXT NOT NULL,module TEXT NOT NULL,
@@ -126,6 +133,42 @@ export class Access {
       .map(row=>({...row,permissions:JSON.parse(String(row.permissions))}));
     const users=this.db.prepare('SELECT id,username,name,role,active FROM portal_user ORDER BY username').all();
     return {roles,users,modules:modules.map(({id,name})=>({id,name}))};
+  }
+  departments(){
+    return {
+      departments:this.db.prepare('SELECT id,name FROM portal_department ORDER BY name').all(),
+      users:this.db.prepare(`SELECT u.id,u.username,u.name,d.department_id AS departmentId
+        FROM portal_user u LEFT JOIN portal_user_department d ON d.user_id=u.id ORDER BY u.username`).all(),
+    };
+  }
+  saveDepartment({action,id,name,userId,departmentId}:Record<string,unknown>){
+    const validId=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
+    if(action==='assign'&&validId(userId)&&(departmentId===null||validId(departmentId))){
+      if(!this.db.prepare('SELECT 1 FROM portal_user WHERE id=?').get(userId))return 'Account not found.';
+      if(departmentId===null)this.db.prepare('DELETE FROM portal_user_department WHERE user_id=?').run(userId);
+      else{
+        if(!this.db.prepare('SELECT 1 FROM portal_department WHERE id=?').get(departmentId))return 'Department not found.';
+        this.db.prepare(`INSERT INTO portal_user_department VALUES(?,?) ON CONFLICT(user_id)
+          DO UPDATE SET department_id=excluded.department_id`).run(userId,departmentId);
+      }
+      return '';
+    }
+    if(action==='delete'&&validId(id)){
+      if(this.db.prepare('SELECT 1 FROM portal_user_department WHERE department_id=?').get(id)){
+        return 'Move or unassign the accounts in this department first.';
+      }
+      return this.db.prepare('DELETE FROM portal_department WHERE id=?').run(id).changes?'':'Department not found.';
+    }
+    if(action==='save'&&(id===null||validId(id))&&typeof name==='string'&&name.trim()&&name.trim().length<=100){
+      const label=name.trim();
+      if(this.db.prepare('SELECT 1 FROM portal_department WHERE name=? AND id<>?').get(label,id??0)){
+        return 'A department with that name already exists.';
+      }
+      if(id===null)this.db.prepare('INSERT INTO portal_department(name) VALUES(?)').run(label);
+      else if(!this.db.prepare('UPDATE portal_department SET name=? WHERE id=?').run(label,id).changes)return 'Department not found.';
+      return '';
+    }
+    return 'Enter valid department details.';
   }
   saveRole(body:Record<string,unknown>){
     const supplied=typeof body.id==='string'&&body.id;
@@ -280,7 +323,17 @@ export class Access {
       INSERT INTO ops_asset_deleted(audit_id,gid,row,headers,cells)
         VALUES(last_insert_rowid(),OLD.gid,OLD.row,(SELECT headers FROM ops_asset_sheet WHERE gid=OLD.gid),OLD.cells);
       END;`);
-    attach('ops_outlet_change','outlet','outlet',r=>`'MPO-'||${r}.code`,r=>r+'.fields');
+    attach('portal_department','departments','department',r=>`'Department #'||${r}.id`,r=>`json_object('Name',${r}.name)`);
+    attach('portal_user_department','departments','assignment',r=>`COALESCE((SELECT username FROM portal_user WHERE id=${r}.user_id),'Account #'||${r}.user_id)`,
+      r=>`json_object('Department',(SELECT name FROM portal_department WHERE id=${r}.department_id))`);
+    attach('ops_outlet_change','outlet','outlet',r=>`'MPO-'||${r}.code`,r=>r+'.fields',
+      undefined,['INSERT','UPDATE'],()=> "NEW.action<>'delete'");
+    for(const action of ['INSERT','UPDATE'])db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS audit_outlet_removed_${action}
+      AFTER ${action} ON main.ops_outlet_change WHEN portal_actor() IS NOT NULL AND NEW.action='delete' BEGIN
+      INSERT INTO portal_audit(at,actor_id,actor,module,action,record,changes)
+      VALUES(strftime('%Y-%m-%dT%H:%M:%fZ','now'),portal_actor_id(),portal_actor(),'outlet','delete',
+        'MPO-'||NEW.code,portal_change_diff('outlet',NULL,NEW.fields,NULL));
+      END;`);
     attach('ops_attention','attention','issue',r=>r+'.id',r=>`json_object('PIC',${r}.assigned,'Status',${r}.handling,'Notes',${r}.notes)`,undefined,['UPDATE']);
     attach('ops_it_organization','organization','organization',()=>" 'IT Organization' ",r=>`json_object('Members',json(${r}.members))`);
     attach('outlet_bill','tagihan','bill',r=>`${r}.month||' / '||${r}.vendor||' / …'||substr(${r}.number,-4)`,r=>`json_object('Amount (IDR)',${r}.amount/100.0,'Outlet',${r}.code,'Match status',${r}.reason,'Unit',${r}.unit)`);

@@ -88,8 +88,7 @@ export class Billing {
     return {ok:true,count:labels.size};
   }
 
-  directory(){
-    const outlets=this.records.outlets();
+  directory(outlets=this.records.outlets()){
     const numbers=new Map<string,Owner[]>();
     const add=(code:string, value:string, provider='', type='')=>{
       const num=billingPhone(value||''), outlet=outlets.get(code);
@@ -103,6 +102,27 @@ export class Billing {
     };
     for(const [code,phones] of this.records.outletPhones())for(const p of phones)add(code,p.num,p.provider,p.type);
     return [...numbers].map(([number,list])=>({number,...list[0],ambiguous:new Set(list.map(o=>o.code)).size>1}));
+  }
+
+  directorySnapshot(){
+    const outlets=this.records.outlets();
+    const numbers=this.directory(outlets);
+    const billed=new Set(numbers.map(row=>row.number));
+    const contacts=new Map<string,string[]>();
+    for(const outlet of outlets.values()){
+      const number=billingPhone(outlet.phone);
+      if(!number||billed.has(number))continue;
+      const names=contacts.get(number)||[];
+      names.push(outlet.name);
+      contacts.set(number,names);
+    }
+    return {
+      numbers,
+      units:[
+        ...numbers.filter(row=>!row.ambiguous).map(row=>[row.number,row.name]),
+        ...[...contacts].filter(([,names])=>names.length===1).map(([number,names])=>[number,names[0]]),
+      ],
+    };
   }
 
   save(body:Record<string,unknown>){
