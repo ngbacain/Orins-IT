@@ -547,7 +547,7 @@ async function loadCosts(){
     }
     const latest=months[0].month, earliest=months[months.length-1].month;
     const available=costMonths(earliest,latest);
-    const options=available.slice().reverse().map(m=>'<option value="'+m+'">'+monthText(m)+'</option>').join('');
+    const options=available.map(m=>'<option value="'+m+'">'+monthText(m)+'</option>').join('');
     costFrom.innerHTML=costTo.innerHTML=options;
     if(customPeriod&&available.includes(oldFrom)&&available.includes(oldTo)){
       costFrom.value=oldFrom;costTo.value=oldTo;
@@ -577,7 +577,7 @@ function drawCostChart(months:string[],prior:string[],series:Provider[]){
   costChart.innerHTML='<div class="cost-key">'+series.map(p=>'<span style="--series:'+colors[p]+'">'+(p==='isp'?'Hypernet / ISP':costLabels[p])+'</span>').join('')+
     '<small>Filled bars · Selected period / Outlined bars · Previous period / Blank · No saved bill</small></div>'+
     '<div class="cost-scroll" data-lenis-prevent><div style="min-width:'+width+'px"><div class="cost-graph"><canvas class="cost-series" aria-hidden="true"></canvas>'+
-    '<div class="cost-bar-hits" role="group" aria-label="Monthly billing amounts by provider"></div></div>'+
+    '<div class="cost-bar-hits" role="group" aria-label="Billing summary amounts by provider"></div></div>'+
     '<div class="cost-plot cost-months" style="--count:'+months.length+'">'+months.map((m,i)=>{
       const label=series.map(p=>costLabels[p]+' '+(costs.get(m)?.[p]==null?'No data':rupiah(costs.get(m)![p]!))+
         ' · previous '+(costs.get(prior[i])?.[p]==null?'No data':rupiah(costs.get(prior[i])![p]!))).join(' / ');
