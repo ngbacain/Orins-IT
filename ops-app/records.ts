@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
 import { outletOperatingStatus, parseOutletDate, type OutletMasterEntry } from './model.ts';
-import { computerCategory, computerColumns, hostnameColumn, macColumn, macKey, normalizeHostname, omadaColumns, serialColumn } from './asset-network.ts';
+import { assetUserField, collectAssetUsers, computerCategory, computerColumns, hostnameColumn, macColumn, macKey, normalizeHostname, omadaColumns, serialColumn } from './asset-network.ts';
 
 export type AssetSheet = { gid: string; name: string; headers: string[]; calc: boolean[]; readonly: boolean; rows: { row: number; v: string[] }[] };
 export type OutletDataset = { info: string[][]; jam: string[][]; spv: string[][]; phone: string[][]; pos: string[][]; posLocked?: boolean };
@@ -232,6 +232,17 @@ export class Records {
   assetSheets() {
     return this.db.prepare(`SELECT s.gid, s.name, COUNT(r.row) AS count FROM ops_asset_sheet s
       LEFT JOIN ops_asset_row r ON r.gid = s.gid GROUP BY s.gid ORDER BY s.rowid`).all();
+  }
+  assetUsers() {
+    const users = new Map<string,string>();
+    const rows = this.db.prepare('SELECT cells FROM ops_asset_row WHERE gid=? ORDER BY row');
+    for (const sheet of this.db.prepare('SELECT gid,headers FROM ops_asset_sheet ORDER BY rowid').all()) {
+      const headers: string[] = JSON.parse(String(sheet.headers));
+      const columns = headers.flatMap((name, index) => assetUserField(name) ? [index] : []);
+      if (!columns.length) continue;
+      for (const row of rows.iterate(sheet.gid)) collectAssetUsers(users, this.open<string[]>(String(row.cells)), columns);
+    }
+    return users;
   }
   hasComputerAsset(gid: string, row: number) {
     const record = this.db.prepare(`SELECT s.name FROM ops_asset_row AS r

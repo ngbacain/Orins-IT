@@ -28,13 +28,13 @@
 <label>Department name<input name="name" maxlength="100" required></label>
 <div class="actions"><button type="submit">Save department</button><button id="department-delete" type="button" hidden>Delete department</button></div>
 </form>
-<form id="department-assignment"><h3>Assign accounts</h3>
-<label>Account<select id="department-user" required></select></label>
+<form id="department-assignment"><h3>Assign asset users</h3>
+<label>Asset user<select id="department-user" required></select></label>
 <label>Department<select id="department-target"><option value="">Unassigned</option></select></label>
 <button type="submit">Save assignment</button>
 </form></div>
 <p id="department-status" role="status"></p>
-<div class="table-scroll"><table><thead><tr><th scope="col">Account</th><th scope="col">Department</th></tr></thead>
+<div class="table-scroll"><table><thead><tr><th scope="col">Asset user</th><th scope="col">Department</th></tr></thead>
 <tbody id="department-rows"></tbody></table></div>
 </div></section>
 <section class="panel" id="password" hidden><h1>Change password</h1><form id="change-password" method="post" action="/api/password">

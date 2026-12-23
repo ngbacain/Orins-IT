@@ -1,7 +1,7 @@
 import { Billing, billingPhone } from './billing.ts';
 import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
 import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
-import { computerCategory, omadaClientsByHostname, withOmadaAddresses } from './asset-network.ts';
+import { assetUserField, collectAssetUsers, computerCategory, omadaClientsByHostname, withOmadaAddresses } from './asset-network.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -198,6 +198,25 @@ async function assetSource(params: URLSearchParams, body?: Record<string, unknow
     result.sheets.push(laptopAgents.summary());
   }
   return result;
+}
+
+async function assetUsersForDepartments() {
+  if (records.ready()) return records.assetUsers();
+  const users = new Map<string,string>();
+  if (!assetsUrl) return users;
+  const catalog = await assetSource(new URLSearchParams({action:'sheets'}),undefined,false);
+  if (!catalog.ok || !Array.isArray(catalog.sheets)) throw Error('Asset categories unavailable');
+  const sources = catalog.sheets.filter(({gid}:{gid:string})=>gid!==agentGroup);
+  for (let offset=0;offset<sources.length;offset+=4) {
+    const sheets = await Promise.all(sources.slice(offset,offset+4).map(({gid}:{gid:string})=>
+      assetSource(new URLSearchParams({action:'list',gid:String(gid)}))));
+    for (const sheet of sheets) {
+      if (!sheet.ok || !Array.isArray(sheet.headers) || !Array.isArray(sheet.rows)) throw Error('Asset rows unavailable');
+      const columns = sheet.headers.flatMap((name:string,index:number)=>assetUserField(name)?[index]:[]);
+      for (const row of sheet.rows) collectAssetUsers(users,row.v,columns);
+    }
+  }
+  return users;
 }
 
 let assetResult: Source | undefined;
@@ -539,7 +558,7 @@ export const server = createServer(async (req, res) => {
       if (path === '/access') return respond(res,200,accessHtml,htmlType);
       if (path === '/api/session') return json(res,200,{user});
       if (path === '/api/access') return json(res,200,access.roster());
-      if (path === '/api/departments') return json(res,200,access.departments());
+      if (path === '/api/departments') return json(res,200,access.departments(await assetUsersForDepartments()));
       if (path === '/api/audit') {
         const before=Number(searchParams.get('before')||Number.MAX_SAFE_INTEGER);
         const module=searchParams.get('module')||'';
@@ -684,7 +703,8 @@ export const server = createServer(async (req, res) => {
         const ok=await access.saveUser(body,user);return json(res,ok?200:400,{ok});
       }
       if(path==='/api/departments'){
-        const message=access.saveDepartment(body);
+        const users=body.action==='assign'&&typeof body.departmentId==='number'?await assetUsersForDepartments():undefined;
+        const message=access.saveDepartment(body,users);
         return json(res,message?400:200,{ok:!message,message});
       }
       if(path==='/api/password'){

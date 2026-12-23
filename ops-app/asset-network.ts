@@ -12,6 +12,14 @@ export const macColumn = (headers: string[]) => headers.findIndex(name => /^(?:m
 export const serialColumn = (headers: string[]) => headers.findIndex(name => /^(?:serialnumber|serial|sn|nomorseri)$/.test(key(name)));
 export const hostnameColumn = (headers: string[]) => headers.findIndex(name => /^(?:hostname|computername|compname|pcname|namakomputer|namapc)$/.test(key(name)));
 export const assetUserField = (name: string) => /^(?:user|username|namauser|pengguna|namapengguna)$/.test(key(name));
+export function collectAssetUsers(users: Map<string,string>, cells: string[], columns: number[]) {
+  for (const column of columns) {
+    const name = cells[column]?.trim().replace(/\s+/g, ' ');
+    if (!name || /^(?:[-–—]+|n\/?a|none|null|unknown|unassigned)$/i.test(name)) continue;
+    const id = name.normalize('NFC').toLowerCase();
+    if (!users.has(id)) users.set(id, name);
+  }
+}
 export const omadaIpColumn = 'Omada IP';
 export const omadaMacColumn = 'Omada MAC';
 export const omadaColumns = new Set([omadaIpColumn, omadaMacColumn]);

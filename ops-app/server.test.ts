@@ -411,7 +411,9 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal(url.searchParams.get('token'), 'fixture-token');
     const response = url.searchParams.get('action') === 'sheets'
       ? { ok: true, sheets: [{ gid: '1' }] }
-      : { ok: true, headers: ['Status'], rows: [{ v: ['rusak'] }, { v: ['Active'] }, { v: [''] }] };
+      : { ok: true, headers: ['Status','Nama User'], rows: [
+        { v: ['rusak','Asset Staff'] }, { v: ['Active',' asset  staff '] }, { v: ['','-'] },
+      ] };
     res.end(JSON.stringify(response));
   });
   mock.listen(0, '127.0.0.1');
@@ -492,14 +494,17 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal((await post('/api/departments',{action:'save',id:null,name:'it'})).status,400);
     const departments=await(await get('/api/departments')).json();
     const departmentId=departments.departments[0].id;
-    const plannerId=departments.users.find((item:{username:string})=>item.username==='fixture-planner').id;
-    assert.equal((await post('/api/departments',{action:'assign',userId:plannerId,departmentId})).status,200);
+    assert.deepEqual(departments.users,[{id:'asset staff',name:'Asset Staff',departmentId:null,onAsset:true}]);
+    assert.equal((await post('/api/departments',{action:'assign',userId:'fixture-planner',departmentId})).status,400);
+    assert.equal((await post('/api/departments',{action:'assign',userId:'asset staff',departmentId})).status,200);
     assert.equal((await post('/api/departments',{action:'delete',id:departmentId})).status,400);
     assert.equal((await post('/api/departments',{action:'save',id:departmentId,name:'IT Operations'})).status,200);
     const updated=await(await get('/api/departments')).json();
     assert.equal(updated.departments[0].name,'IT Operations');
-    assert.equal(updated.users.find((item:{id:number})=>item.id===plannerId).departmentId,departmentId);
-    assert.equal((await post('/api/departments',{action:'assign',userId:plannerId,departmentId:null})).status,200);
+    assert.equal(updated.users[0].departmentId,departmentId);
+    const departmentAudit=await(await get('/api/audit?module=departments')).json();
+    assert.ok(departmentAudit.entries.some((entry:{record:string})=>entry.record==='Asset Staff'));
+    assert.equal((await post('/api/departments',{action:'assign',userId:'asset staff',departmentId:null})).status,200);
     assert.equal((await post('/api/departments',{action:'delete',id:departmentId})).status,200);
     const draft={previous:null,document:{people:[{name:'Planner',anchor:'2027-01-01'}],pola:'P,M,OFF',jam:'8',alamat:'Office',hol:'',cuti:false}};
     assert.equal((await change('/api/shift-schedule',draft,'http://other.example')).status,403);

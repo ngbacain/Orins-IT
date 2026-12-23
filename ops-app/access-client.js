@@ -99,24 +99,28 @@ function showDepartment(){
   departmentDelete.hidden=!department;
 }
 function showAssignment(){
-  const user=departmentData.users.find(item=>String(item.id)===departmentUser.value);
+  const user=departmentData.users.find(item=>item.id===departmentUser.value);
+  const choices=departmentData.departments.filter(item=>user?.onAsset||item.id===user?.departmentId);
+  departmentTarget.replaceChildren(new Option('Unassigned',''),...choices.map(item=>new Option(item.name,item.id)));
   departmentTarget.value=user?.departmentId??'';
 }
 async function loadDepartments(){
   departmentData=await api('/api/departments');
   const {departments,users}=departmentData;
-  const selection=departmentPicker.value,account=departmentUser.value;
-  const departmentOptions=label=>[new Option(label,''),...departments.map(item=>new Option(item.name,item.id))];
-  departmentPicker.replaceChildren(...departmentOptions('New department'));
+  const selection=departmentPicker.value,selectedUser=departmentUser.value;
+  departmentPicker.replaceChildren(new Option('New department',''),...departments.map(item=>new Option(item.name,item.id)));
   departmentPicker.value=departments.some(item=>String(item.id)===selection)?selection:'';
-  departmentTarget.replaceChildren(...departmentOptions('Unassigned'));
-  const userLabel=user=>user.name+' ('+user.username+')';
-  departmentUser.replaceChildren(new Option('Select account',''),...users.map(user=>new Option(userLabel(user),user.id)));
-  departmentUser.value=users.some(item=>String(item.id)===account)?account:'';
+  const userLabel=user=>user.onAsset?user.name:user.name+' (no current asset)';
+  departmentUser.replaceChildren(new Option('Select asset user',''),...users.map(user=>new Option(userLabel(user),user.id)));
+  departmentUser.value=users.some(item=>item.id===selectedUser)?selectedUser:'';
   showDepartment();showAssignment();
   const names=new Map(departments.map(item=>[item.id,item.name]));
   const rows=byId('department-rows');
   rows.replaceChildren();
+  if(!users.length){
+    const cell=rows.insertRow().insertCell();
+    cell.colSpan=2;cell.textContent='No users found in Asset Inventory.';
+  }
   for(const user of users){
     const row=rows.insertRow(),button=document.createElement('button');
     button.type='button';button.textContent=userLabel(user);
@@ -133,7 +137,7 @@ formHandler('department-form',async (form,fields)=>{
   departmentStatus.textContent='Department saved.';
 },departmentStatus);
 formHandler('department-assignment',async ()=>{
-  await api('/api/departments',{action:'assign',userId:Number(departmentUser.value),departmentId:Number(departmentTarget.value)||null});
+  await api('/api/departments',{action:'assign',userId:departmentUser.value,departmentId:Number(departmentTarget.value)||null});
   await loadDepartments();
   departmentStatus.textContent='Assignment saved.';
 },departmentStatus);
@@ -219,7 +223,10 @@ async function route(){
   sections.forEach(section=>{byId(section).hidden=section!==destination;});
   if(destination==='permissions')await loadRoster();
   if(destination==='admin'){
-    const [{users,roles}]=await Promise.all([api('/api/access'),loadDepartments()]);
+    const [{users,roles}]=await Promise.all([
+      api('/api/access'),
+      loadDepartments().catch(error=>{departmentStatus.textContent=error.message}),
+    ]);
     const active=users.filter(item=>item.active).length;
     const stats=[['Active accounts',active],['Inactive accounts',users.length-active],['Roles',roles.length]];
     byId('admin-stats').replaceChildren(...stats.map(([label,count])=>{

@@ -51,6 +51,10 @@ export class Access {
         user_id INTEGER PRIMARY KEY REFERENCES portal_user(id) ON DELETE CASCADE,
         department_id INTEGER NOT NULL REFERENCES portal_department(id) ON DELETE RESTRICT
       ) STRICT;
+      CREATE TABLE IF NOT EXISTS portal_asset_user_department(
+        user_key TEXT PRIMARY KEY, user_name TEXT NOT NULL,
+        department_id INTEGER NOT NULL REFERENCES portal_department(id) ON DELETE RESTRICT
+      ) STRICT;
       CREATE INDEX IF NOT EXISTS portal_session_user ON portal_session(user_id);
       CREATE TABLE IF NOT EXISTS portal_audit(
         id INTEGER PRIMARY KEY,at TEXT NOT NULL,actor_id INTEGER NOT NULL,actor TEXT NOT NULL,module TEXT NOT NULL,
@@ -134,30 +138,43 @@ export class Access {
     const users=this.db.prepare('SELECT id,username,name,role,active FROM portal_user ORDER BY username').all();
     return {roles,users,modules:modules.map(({id,name})=>({id,name}))};
   }
-  departments(){
+  departments(assetUsers: ReadonlyMap<string,string>){
+    const assignments = this.db.prepare('SELECT user_key,user_name,department_id FROM portal_asset_user_department').all();
+    const users = new Map([...assetUsers].map(([id,name])=>[id,{id,name,departmentId:null as number|null,onAsset:true}]));
+    for(const row of assignments){
+      const id=String(row.user_key);
+      users.set(id,{id,name:assetUsers.get(id)??String(row.user_name),departmentId:Number(row.department_id),onAsset:assetUsers.has(id)});
+    }
     return {
       departments:this.db.prepare('SELECT id,name FROM portal_department ORDER BY name').all(),
-      users:this.db.prepare(`SELECT u.id,u.username,u.name,d.department_id AS departmentId
-        FROM portal_user u LEFT JOIN portal_user_department d ON d.user_id=u.id ORDER BY u.username`).all(),
+      users:[...users.values()].sort((a,b)=>a.name.localeCompare(b.name,'id')),
     };
   }
-  saveDepartment({action,id,name,userId,departmentId}:Record<string,unknown>){
+  saveDepartment({action,id,name,userId,departmentId}:Record<string,unknown>, assetUsers?: ReadonlyMap<string,string>){
     const validId=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>0;
-    if(action==='assign'&&validId(userId)&&(departmentId===null||validId(departmentId))){
-      if(!this.db.prepare('SELECT 1 FROM portal_user WHERE id=?').get(userId))return 'Account not found.';
-      if(departmentId===null)this.db.prepare('DELETE FROM portal_user_department WHERE user_id=?').run(userId);
+    if(action==='assign'&&typeof userId==='string'&&userId&&(departmentId===null||validId(departmentId))){
+      if(departmentId===null)this.db.prepare('DELETE FROM portal_asset_user_department WHERE user_key=?').run(userId);
       else{
+        const userName=assetUsers?.get(userId);
+        if(!userName)return 'User not found in Asset Inventory.';
         if(!this.db.prepare('SELECT 1 FROM portal_department WHERE id=?').get(departmentId))return 'Department not found.';
-        this.db.prepare(`INSERT INTO portal_user_department VALUES(?,?) ON CONFLICT(user_id)
-          DO UPDATE SET department_id=excluded.department_id`).run(userId,departmentId);
+        this.db.prepare(`INSERT INTO portal_asset_user_department VALUES(?,?,?) ON CONFLICT(user_key)
+          DO UPDATE SET user_name=excluded.user_name,department_id=excluded.department_id`).run(userId,userName,departmentId);
       }
       return '';
     }
     if(action==='delete'&&validId(id)){
-      if(this.db.prepare('SELECT 1 FROM portal_user_department WHERE department_id=?').get(id)){
-        return 'Move or unassign the accounts in this department first.';
-      }
-      return this.db.prepare('DELETE FROM portal_department WHERE id=?').run(id).changes?'':'Department not found.';
+      this.db.exec('BEGIN IMMEDIATE');
+      try{
+        if(this.db.prepare('SELECT 1 FROM portal_asset_user_department WHERE department_id=?').get(id)){
+          this.db.exec('ROLLBACK');
+          return 'Move or unassign the asset users in this department first.';
+        }
+        this.db.prepare('DELETE FROM portal_user_department WHERE department_id=?').run(id);
+        const deleted=this.db.prepare('DELETE FROM portal_department WHERE id=?').run(id).changes;
+        this.db.exec('COMMIT');
+        return deleted?'':'Department not found.';
+      }catch(error){this.db.exec('ROLLBACK');throw error;}
     }
     if(action==='save'&&(id===null||validId(id))&&typeof name==='string'&&name.trim()&&name.trim().length<=100){
       const label=name.trim();
@@ -325,6 +342,8 @@ export class Access {
       END;`);
     attach('portal_department','departments','department',r=>`'Department #'||${r}.id`,r=>`json_object('Name',${r}.name)`);
     attach('portal_user_department','departments','assignment',r=>`COALESCE((SELECT username FROM portal_user WHERE id=${r}.user_id),'Account #'||${r}.user_id)`,
+      r=>`json_object('Department',(SELECT name FROM portal_department WHERE id=${r}.department_id))`);
+    attach('portal_asset_user_department','departments','assignment',r=>r+'.user_name',
       r=>`json_object('Department',(SELECT name FROM portal_department WHERE id=${r}.department_id))`);
     attach('ops_outlet_change','outlet','outlet',r=>`'MPO-'||${r}.code`,r=>r+'.fields',
       undefined,['INSERT','UPDATE'],()=> "NEW.action<>'delete'");
