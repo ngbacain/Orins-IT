@@ -438,10 +438,15 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
   assert.equal((await fetch(base+'/api/assets?action=sheets')).status,401);
   assert.equal((await fetch(base+'/modul/shift/',{redirect:'manual'})).status,303);
   for(const path of ['/','/modul/telekomunikasi/','/modul/outlet/'])assert.equal((await fetch(base+path)).status,200);
+  const portalHtml=await (await fetch(base+'/')).text();
+  assert.match(portalHtml,/<title>Operations Modules · Orins IT<\/title>/);
+  assert.match(portalHtml,/<div id="board" class="board" hidden>/);
   const guestPage=await (await fetch(base+'/modul/outlet/')).text();
   assert.match(guestPage,/data-can-edit="false" data-billing-access="false"/);
-  assert.deepEqual((await (await fetch(base+'/api/portal-session')).json()).user.permissions,{outlet:'view',telekomunikasi:'view'});
-  for(const path of ['/api/summary','/api/data','/api/billing','/api/access'])assert.equal((await fetch(base+path)).status,401);
+  const guest=(await (await fetch(base+'/api/portal-session')).json()).user;
+  assert.equal(guest.canViewBoard,false);
+  assert.deepEqual(guest.permissions,{outlet:'view',telekomunikasi:'view'});
+  for(const path of ['/api/summary','/api/attention/history','/api/data','/api/billing','/api/access'])assert.equal((await fetch(base+path)).status,401);
   assert.equal((await fetch(base+'/api/outlet-records',{method:'POST',headers:{Origin:base},body:'{}'})).status,401);
   const healthBefore=await(await fetch(base+'/api/health')).json();
   assert.equal(healthBefore.accessReady,false);
@@ -522,9 +527,10 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     assert.equal(audit.entries[0].actor,'fixture-planner');
     assert.equal(audit.entries[0].changes.pola.after,'P,M,OFF');
     assert.ok(!JSON.stringify(await (await get('/api/audit')).json()).includes('fixture-planner-password'));
-    const summary=await(await viewer('/api/summary')).json();
-    assert.deepEqual(summary.network.values,{});
-    assert.ok(summary.attention.every((item:{source:string})=>item.source==='Outlets'));
+    assert.equal((await (await viewer('/api/portal-session')).json()).user.canViewBoard,false);
+    assert.equal((await viewer('/api/summary')).status,403);
+    assert.equal((await viewer('/api/attention/history')).status,403);
+    assert.equal((await change('/api/attention',{})).status,403);
     assert.equal((await post('/api/access/role',{id:role,name:'Scheduling',permissions:{shift:'view'}})).status,200);
     assert.equal((await viewer('/api/session')).status,401);
     const limitedCookie=await login('fixture-planner','fixture-planner-password');
@@ -541,6 +547,24 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     const user=(await(await get('/api/access')).json()).users.find((item:{username:string})=>item.username==='fixture-planner');
     assert.equal((await post('/api/access/user',{id:user.id,username:user.username,name:user.name,role,active:false})).status,200);
     assert.equal((await fetch(base+'/api/session',{headers:{Cookie:limitedCookie}})).status,401);
+  });
+  await t.test('Summary Board tersedia untuk role IT dan Tech Support sesuai izin modul',async()=>{
+    for(const [username,name] of [['fixture-it','IT'],['fixture-tech','Tech Support']]){
+      assert.equal((await post('/api/access/role',{name,permissions:{outlet:'view'}})).status,200);
+      const roster=await(await get('/api/access')).json();
+      const role=roster.roles.find((entry:{name:string})=>entry.name===name).id;
+      const password='fixture-board-password';
+      assert.equal((await post('/api/access/user',{username,password,name,role,active:true})).status,200);
+      const headers={Cookie:await login(username,password)};
+      const portal=await(await fetch(base+'/api/portal-session',{headers})).json();
+      assert.equal(portal.user.canViewBoard,true);
+      const response=await fetch(base+'/api/summary',{headers});
+      assert.equal(response.status,200);
+      const board=await response.json();
+      assert.deepEqual(board.network.values,{});
+      assert.ok(board.attention.every((item:{source:string})=>item.source==='Outlets'));
+      assert.equal((await fetch(base+'/api/attention/history',{headers})).status,200);
+    }
   });
   const summary = async () => (await get('/api/summary')).json();
   await t.test('sumber aktual, arsip, kondisi kosong, dan data monitoring lama', async () => {

@@ -8,16 +8,16 @@ const sessionResponse=await fetch('/api/portal-session',{cache:'no-store'});
 if(sessionResponse.status===401)location.replace('/login');
 if(!sessionResponse.ok)throw Error('Portal session unavailable');
 const {user}=await sessionResponse.json();
+const canViewBoard=user.canViewBoard===true;
+const homePage=canViewBoard?'Summary Board':'Operations Modules';
 const canView=(module:string)=>user.admin||Boolean(user.permissions[module]);
 const canEdit=(module:string)=>user.admin||user.permissions[module]==='edit';
-const modules=allModules.filter(module=>user.guest||canView(module.id));
+const modules=allModules.filter(module=>canView(module.id));
 if(user.guest){
   document.body.classList.add('guest');
   const signIn=select('account-name').closest('a')!;
   signIn.href='/login';
   signIn.setAttribute('aria-label','Sign in');
-  document.querySelectorAll<HTMLElement>('.attention,.insights,.organization,#sources,#updated,.module-heading').forEach(el=>el.hidden=true);
-  document.querySelector('.intro-copy p')!.textContent='Open Number Request or browse Outlets. Sign in for more access.';
 }
 select('account-name').textContent=user.name;
 select('organization-add').hidden=!user.admin;
@@ -44,12 +44,11 @@ const icon = (name: string) => `<span class="icon" aria-hidden="true"><i class="
 const arrow = '<i class="ph ph-arrow-up-right link-arrow" aria-hidden="true"></i>';
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
-nav.innerHTML = `<a href="#/" data-route="">${icon('grid')}<span>Summary Board</span></a><p><span>Ops. &amp; Maintenance</span></p>` +
-  modules.filter(module=>canView(module.id)).map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('')+
+nav.innerHTML = `<a href="#/" data-route="">${icon('grid')}<span>${homePage}</span></a><p><span>Ops. &amp; Maintenance</span></p>` +
+  modules.map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('')+
   (user.admin?'<p><span>Administration</span></p><a href="/access#admin">'+icon('grid')+'<span>Administrator Dashboard</span></a><a href="/access#audit">'+icon('receipt')+'<span>Audit Trail</span></a>':'');
-const directory=user.guest ? [...modules].sort((a,b)=>Number(canView(b.id))-Number(canView(a.id))) : modules;
-select('modules').innerHTML = directory.map(module =>
-  `<a class="module" data-locked="${!canView(module.id)}" href="#/${module.id}">${icon(module.icon)}<span><strong>${module.name}</strong><small>${canView(module.id)?module.desc:'Sign in required'}</small></span>${canView(module.id)?arrow:'<i class="ph ph-lock-simple link-arrow" aria-hidden="true"></i>'}</a>`).join('');
+select(canViewBoard?'modules':'directory-modules').innerHTML = modules.map(module =>
+  `<a class="module" href="#/${module.id}">${icon(module.icon)}<span><strong>${module.name}</strong><small>${module.desc}</small></span>${arrow}</a>`).join('');
 
 let organization: ITOrganization | undefined;
 const organizationTree = select('organization-tree');
@@ -175,14 +174,16 @@ function showModule(frame: HTMLIFrameElement) {
 
 function route() {
   const [id, query] = location.hash.slice(2).split('?', 2);
-  const module = modules.find(item => item.id === id);
-  const page = module?.name || 'Summary Board';
+  const module = (user.guest?allModules:modules).find(item => item.id === id);
+  const showBoard=canViewBoard&&!module;
+  const page = module?.name || homePage;
   document.title = `${page} · Orins IT`;
   select('current-page').textContent = page;
-  select('board').hidden = !!module;
-  setBoardAnimation(!module);
+  select('board').hidden = !showBoard;
+  select('module-directory').hidden = canViewBoard||!!module;
+  setBoardAnimation(showBoard);
   select('workspace').hidden = !module;
-  select('refresh').hidden = !!module || user.guest;
+  select('refresh').hidden = !showBoard;
   const standalone = select<HTMLAnchorElement>('standalone');
   const locked=!!module&&!canView(module.id);
   standalone.hidden = !module||locked;
@@ -218,7 +219,7 @@ function route() {
       select('frame-place').append(frame);
       frames.set(module.id, frame);
     }
-  } else void refresh();
+  } else if(showBoard) void refresh();
 }
 
 function card(id: string, name: string, iconName: string, source: Source | undefined, label: string, value: string, sub: string, reference = false) {
@@ -832,7 +833,7 @@ let refreshing = false;
 let refreshQueued = false;
 const refreshButton = select<HTMLButtonElement>('refresh');
 async function refresh() {
-  if(user.guest)return;
+  if(!canViewBoard)return;
   if (refreshing) { refreshQueued = true; return; }
   refreshing = true;
   if(canView('tagihan'))void loadCosts();
@@ -841,6 +842,7 @@ async function refresh() {
   try {
     const result = await fetch('/api/summary', { signal: AbortSignal.timeout(30000) });
     if(result.status===401)location.replace('/login');
+    if(result.status===403)location.reload();
     if (!result.ok) throw new Error('Summary unavailable');
     const data: Summary = await result.json();
     lastSummary = data;
@@ -880,7 +882,7 @@ refreshButton.addEventListener('click', () => {
 });
 const recordsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orins-it:records') : undefined;
 recordsChannel?.addEventListener('message', event => {
-  if(user.guest)return;
+  if(!canViewBoard)return;
   if (event.data === 'attention' && historyPanel.open) void loadHistory(true);
   if (!document.hidden && !select('board').hidden) void refresh();
 });
@@ -894,6 +896,8 @@ addEventListener('hashchange', () => {
   select('main').focus({ preventScroll: true });
 });
 setInterval(() => { if (!document.hidden && !select('board').hidden) void refresh(); }, 60000);
-renderSources();
-renderActivity();
+if(canViewBoard){
+  renderSources();
+  renderActivity();
+}
 route();

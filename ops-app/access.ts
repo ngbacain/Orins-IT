@@ -6,10 +6,11 @@ import { modules } from './model.ts';
 
 type Level='view'|'edit';
 type Permissions=Record<string,Level>;
-export type Actor={id:number;username:string;name:string;role:string;admin:boolean;permissions:Permissions};
+export type Actor={id:number;username:string;name:string;role:string;admin:boolean;canViewBoard:boolean;permissions:Permissions};
 const actorContext=new AsyncLocalStorage<Pick<Actor,'username'|'id'>>();
 export const asActor=<T>(actor:Pick<Actor,'username'|'id'>,run:()=>T)=>actorContext.run(actor,run);
 const moduleIds=new Set<string>(modules.map(m=>m.id));
+const boardRoles=new Set(['it','tech support']);
 const usernameOf=(value:unknown)=>typeof value==='string'?value.trim().toLowerCase():'';
 const validUsername=(value:string)=>/^[a-z0-9][a-z0-9._-]{2,49}$/.test(value);
 const validPassword=(value:unknown):value is string=>typeof value==='string'&&[...value].length>=8&&Buffer.byteLength(value)<=256;
@@ -75,8 +76,10 @@ export class Access {
   instance(){return String(this.db.prepare('SELECT id FROM portal_instance WHERE singleton=1').get()!.id);}
 
   private decode(row:Record<string,unknown>):Actor {
+    const admin=row.role==='admin';
     return {id:Number(row.id),username:String(row.username),name:String(row.name),role:String(row.role),
-      admin:row.role==='admin',permissions:JSON.parse(String(row.permissions))};
+      admin,canViewBoard:admin||boardRoles.has(String(row.role_name).trim().toLowerCase()),
+      permissions:JSON.parse(String(row.permissions))};
   }
   private record(module:string,action:string,record:string,changes:unknown){
     const actor=actorContext.getStore();
@@ -134,7 +137,7 @@ export class Access {
   }
   session(token:string):Actor|null{
     if(!token)return null;
-    const row=this.db.prepare(`SELECT u.id,u.username,u.name,u.role,r.permissions FROM portal_session s
+    const row=this.db.prepare(`SELECT u.id,u.username,u.name,u.role,r.name AS role_name,r.permissions FROM portal_session s
       JOIN portal_user u ON u.id=s.user_id JOIN portal_role r ON r.id=u.role
       WHERE s.token=? AND s.expires>? AND u.active=1`).get(digest(token),Date.now());
     return row?this.decode(row):null;

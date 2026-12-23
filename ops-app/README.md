@@ -6,7 +6,7 @@ Portal TypeScript untuk Dept Head, Div Head, dan tim IT. Summary Board menempatk
 
 ### Login, role, dan Audit Trail
 
-Tanpa login, pengunjung dapat melihat daftar semua modul di Summary Board, menggunakan Number Requests dan membaca direktori Outlet beserta nomor teleponnya. Server menolak perubahan Outlet dan menyembunyikan kredensial POS, aset, tagihan serta ringkasan internal. Modul lain meminta pengunjung masuk. Navbar hanya menampilkan modul publik dan modul sesuai izin akun.
+Summary Board tersedia untuk role **Tech Support**, **IT**, dan **Administrator**. Gunakan nama role tersebut di Access Management. Izin per modul menentukan data yang tampil di board. Akun lain melihat daftar modul yang bisa mereka buka. Tanpa login, pengunjung dapat menggunakan Number Requests dan membaca direktori Outlet beserta nomor teleponnya.
 
 Sesudah pembaruan pertama, klik **Buat Admin Portal.cmd** di folder deployment yang menjalankan portal di server. Isi username dan password awal (minimal 8 karakter). Jika portal sedang berjalan, skrip mencocokkan database yang dibuka dengan database portal. Login tertutup sampai ada admin aktif.
 
@@ -126,7 +126,7 @@ Board menyimpan data master hasil impor, agregat, dan kejadian aktivitas di `dat
 
 Untuk pindah server, pulihkan cadangan SQLite bersama kuncinya. Jika mulai dari database kosong, atur sumber impor di `.env` dengan `OPS_ASSETS_URL` dan `OPS_OUTLET_URL`, jalankan portal, lalu jalankan `npm.cmd run import-data` satu kali dari folder `ops-app`. Gunakan portal untuk perubahan selanjutnya.
 
-SQLite cocok untuk satu instance portal internal. Jalankan server pada satu host dan letakkan reverse proxy internal dengan HTTPS dan autentikasi organisasi di depannya agar pimpinan dapat mengakses URL yang sama. Bind bawaan adalah loopback. Aplikasi tidak menyediakan login bawaan. Jika pimpinan hanya diberi akses board, izinkan `/`, `/style.css`, `/client.js`, `/animation.js`, `/model.js`, `/module-theme.css`, `/brand.png`, `/static/favicon.png`, aset `/ui/*`, `GET /api/summary`, dan `GET /api/attention/history`. Atur izin `POST /api/attention` untuk pengguna yang boleh mengubah PIC, status, dan catatan. Formulir yang memakai master outlet perlu akses `GET /api/outlet-master` dan `/bridge.js`. Pertahankan header Host asli untuk akses modul dan API tulis. Cadangkan SQLite melalui mekanisme backup SQLite, atau saat server berhenti.
+SQLite cocok untuk satu instance portal internal. Jalankan server pada satu host dan letakkan reverse proxy internal dengan HTTPS dan autentikasi organisasi di depannya agar pimpinan dapat mengakses URL yang sama. Bind bawaan adalah loopback. Portal memeriksa role untuk akses Summary Board dan izin edit modul terkait untuk mengubah PIC, status, atau catatan. Formulir yang memakai master outlet perlu akses `GET /api/outlet-master` dan `/bridge.js`. Pertahankan header Host asli untuk akses modul dan API tulis. Cadangkan SQLite melalui mekanisme backup SQLite, atau saat server berhenti.
 
 Needs Attention menyimpan waktu pertama masalah terdeteksi oleh portal. Riwayat operasional mulai terisi saat fitur berjalan. Durasi gangguan dihitung dari sampel collector yang berurutan, dan hari tanpa sampel ditandai sebagai data belum tersedia.
 

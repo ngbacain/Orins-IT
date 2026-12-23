@@ -264,6 +264,7 @@ if(location.pathname==='/login'||location.pathname==='/api/login'){
 }else{
   api('/api/session').then(({user})=>{
     account=user;
+    if(user.canViewBoard)byId('portal-home-link').textContent='Summary Board';
     byId('account-nav').hidden=false;byId('admin-link').hidden=!user.admin;byId('audit-link').hidden=!user.admin;
     byId('admin-home-link').hidden=!user.admin;
     for(const [id,name] of Object.entries(labels))byId('audit-module').add(new Option(name,id));

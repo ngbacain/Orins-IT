@@ -864,7 +864,7 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 .guest .module small { margin-top:6px; color:#584568; }
 .guest .module .icon,.guest .module .link-arrow { font-size:1.5rem; color:var(--purple); }
 .guest .module .link-arrow { font-size:1.2rem; }
-.guest .module[data-locked=false] strong,.guest .module:hover strong { color:#932166; }
+.guest .module strong { color:#932166; }
 .guest .module:hover { border-color:var(--purple); }
 #login-required { padding:clamp(20px,6vw,72px); max-width:640px; }
 #login-required > i { font-size:3rem; color:var(--purple); }

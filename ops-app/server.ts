@@ -409,7 +409,8 @@ function permittedSummary(view:Summary,user:Actor):Summary{
 function permitsApi(path:string,method:string,user:Actor){
   const write=method==='POST';
   switch(path){
-    case '/api/summary': case '/api/attention/history': case '/api/attention': case '/api/activity':
+    case '/api/summary': case '/api/attention/history': case '/api/attention': return user.canViewBoard;
+    case '/api/activity':
     case '/api/session': case '/api/logout': case '/api/password': return true;
     case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/departments': case '/api/audit': case '/api/audit/restore-asset': case '/api/organization': return user.admin;
     case '/api/data': return allowed(user,'infrastruktur');
@@ -491,7 +492,7 @@ const uiAssets = new Map([
   ['/ui/Phosphor.woff2', '@phosphor-icons/web/src/regular/Phosphor.woff2'],
 ]);
 
-const guest:Actor & {guest:true}={id:0,username:'guest',name:'Sign in',role:'guest',admin:false,guest:true,
+const guest:Actor & {guest:true}={id:0,username:'guest',name:'Sign in',role:'guest',admin:false,canViewBoard:false,guest:true,
   permissions:{outlet:'view',telekomunikasi:'view'}};
 const publicPaths=new Set(['/', '/client.js','/animation.js','/model.js','/bridge.js','/module-language.js','/module-theme.css',
   '/static/favicon.png','/modul/outlet/','/modul/outlet/logo.png','/modul/outlet/assets/logo.png','/modul/telekomunikasi/',
@@ -817,7 +818,7 @@ server.on('error', async (error: NodeJS.ErrnoException) => {
   const address = portalUrl(portalProbeHost(host), port);
   try {
     const response = await fetch(address, { signal: AbortSignal.timeout(2000), redirect: 'error' });
-    if (response.ok && /<title>Summary Board · Orins (?:IT|Ops)<\/title>/.test(await response.text())) {
+    if (response.ok && /<title>(?:Operations Modules|Summary Board) · Orins (?:IT|Ops)<\/title>/.test(await response.text())) {
       console.log(`Orins IT sudah berjalan. Buka ${address}`);
       return;
     }
