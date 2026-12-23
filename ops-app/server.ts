@@ -392,7 +392,7 @@ function permitsApi(path:string,method:string,user:Actor){
   switch(path){
     case '/api/summary': case '/api/attention/history': case '/api/attention': case '/api/activity':
     case '/api/session': case '/api/logout': case '/api/password': return true;
-    case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/audit': case '/api/organization': return user.admin;
+    case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/audit': case '/api/audit/restore-asset': case '/api/organization': return user.admin;
     case '/api/data': return allowed(user,'infrastruktur');
     case '/api/assets': return allowed(user,'aset',write?'edit':'view');
     case '/api/outlet-records': case '/api/outlets': return allowed(user,'outlet',write?'edit':'view');
@@ -659,7 +659,7 @@ export const server = createServer(async (req, res) => {
         return respond(res, 200, await readFile(join(root, 'Outlet/logo.png')), 'image/png');
       }
     }
-    if(req.method==='POST'&&['/api/logout','/api/access/role','/api/access/user','/api/password','/api/shift-schedule'].includes(path)){
+    if(req.method==='POST'&&['/api/logout','/api/access/role','/api/access/user','/api/password','/api/shift-schedule','/api/audit/restore-asset'].includes(path)){
       if(!req.headers['content-type']?.startsWith('application/json'))return json(res,403,{ok:false});
       if(path==='/api/logout'){
         access.logout(token);res.setHeader('Set-Cookie',sessionCookie('',0));
@@ -667,6 +667,14 @@ export const server = createServer(async (req, res) => {
       }
       const body=await requestBody(req).catch(()=>null);
       if(!body||typeof body!=='object'||Array.isArray(body))return json(res,400,{ok:false});
+      if (path === '/api/audit/restore-asset') {
+        if (!Number.isSafeInteger(body.auditId) || body.auditId < 1) return json(res,400,{ok:false,message:'Invalid deletion record.'});
+        const result = records.restoreAsset(body.auditId,(gid,row)=>access.audit('aset','restore',`Category ${gid} / row ${row}`,
+          {'Deletion entry':body.auditId}));
+        if (!result.ok) return json(res,result.status,{ok:false,message:result.message});
+        assetChecked=0;
+        return json(res,200,result);
+      }
       if(path==='/api/access/role'){
         const ok=access.saveRole(body);return json(res,ok?200:400,{ok});
       }

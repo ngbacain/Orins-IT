@@ -99,6 +99,36 @@ function describe(changes){
     return field+' · '+(typeof value==='object'?JSON.stringify(value):value);
   }).join('\n');
 }
+function restoreControl(entry,cell){
+  if(entry.module!=='aset'||entry.action!=='delete')return;
+  const restore=document.createElement('div');
+  restore.className='audit-restore';
+  cell.append(restore);
+  if(entry.restore!=='available'){
+    restore.textContent=entry.restore==='restored'?'Restored':'No saved copy';
+    return;
+  }
+  const button=document.createElement('button'),feedback=document.createElement('span');
+  button.type='button';button.textContent='Restore';button.setAttribute('aria-label','Restore '+entry.record);
+  feedback.setAttribute('role','status');
+  restore.append(button,feedback);
+  button.onclick=async()=>{
+    const hadFocus=document.activeElement===button;
+    button.disabled=true;feedback.textContent='Restoring…';
+    try{
+      const result=await api('/api/audit/restore-asset',{auditId:entry.id});
+      const link=document.createElement('a');
+      link.href='/modul/aset/?'+new URLSearchParams({source:'1',gid:result.gid,row:String(result.row)});
+      link.textContent='Open restored asset';
+      feedback.textContent='Restored. ';
+      button.replaceWith(link);
+      link.before(feedback);
+      if(hadFocus&&restore.isConnected&&(document.activeElement===document.body||restore.contains(document.activeElement))) {
+        link.focus({preventScroll:true});
+      }
+    }catch(error){feedback.textContent=error.message;button.disabled=false;}
+  };
+}
 async function loadAudit(reset){
   const version=++auditVersion;
   const query=new URLSearchParams();
@@ -114,6 +144,7 @@ async function loadAudit(reset){
     const row=rows.insertRow();
     for(const [i,value] of [date.format(new Date(entry.at)),entry.actor,labels[entry.module]||entry.module,entry.action,entry.record,describe(entry.changes)].entries()){
       const cell=row.insertCell();cell.textContent=value;if(i===5)cell.style.whiteSpace='pre-wrap';
+      if(i===4)restoreControl(entry,cell);
     }
   }
   if(reset&&!data.entries.length){const cell=rows.insertRow().insertCell();cell.colSpan=6;cell.textContent='No changes recorded.';}

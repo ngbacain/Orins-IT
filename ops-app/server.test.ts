@@ -51,7 +51,7 @@ test('Audit records real encrypted asset changes inside the write transaction',(
   }finally{db.close();}
 });
 
-test('PC user history exposes only recorded assignment changes to Asset Inventory viewers', async () => {
+test('PC user history and admin restore keep the original asset row and audit trail', async () => {
   const directory=mkdtempSync(resolve(tmpdir(),'orins-user-history-'));
   const database=resolve(directory,'ops.sqlite');
   const db=new DatabaseSync(database);
@@ -99,10 +99,13 @@ test('PC user history exposes only recorded assignment changes to Asset Inventor
     const role=access.roster().roles.find(item=>item.name==='Asset viewer')!.id;
     assert.ok(await access.saveUser({username:'history-viewer',name:'Asset viewer',role,active:true,password:'ViewerPassword'},
       {id:1,username:'history-admin',name:'History admin',role:'admin',admin:true,permissions:{}}));
-    const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},
-      body:JSON.stringify({username:'history-viewer',password:'ViewerPassword'})});
-    assert.equal(login.status,200);
-    const headers={Cookie:login.headers.get('set-cookie')!.split(';')[0]};
+    const cookie=async(username:string,password:string)=>{
+      const login=await fetch(base+'/api/login',{method:'POST',headers:{Origin:base,'Content-Type':'application/json'},body:JSON.stringify({username,password})});
+      assert.equal(login.status,200);
+      return login.headers.get('set-cookie')!.split(';')[0];
+    };
+    const headers={Cookie:await cookie('history-viewer','ViewerPassword')};
+    const admin={Cookie:await cookie('history-admin','FixturePassword')};
     const get=(path:string)=>fetch(base+path,{headers});
     assert.equal((await get('/api/audit')).status,403);
     assert.equal((await get('/api/assets?action=user-history&gid=tablet&row=2')).status,404);
@@ -115,6 +118,44 @@ test('PC user history exposes only recorded assignment changes to Asset Inventor
     assert.doesNotMatch(JSON.stringify(result),/fixture-private|fixture-editor/);
     const older=await(await get(history+'&before='+result.entries[0].id)).json();
     assert.deepEqual(older.entries,[result.entries[1]]);
+
+    const list='/api/assets?action=list&gid=pc';
+    const initial=await (await fetch(base+list,{headers:admin})).json();
+    const row=initial.rows.find((item:{row:number})=>item.row===2);
+    const post=(path:string,body:unknown,auth:{Cookie:string},type='application/json',origin=base)=>fetch(base+path,
+      {method:'POST',headers:{...auth,Origin:origin,'Content-Type':type},body:JSON.stringify(body)});
+    const remove=()=>post('/api/assets',{action:'delete',gid:'pc',row:2,orig:row.v},admin,'text/plain');
+    const audit=()=>fetch(base+'/api/audit?module=aset',{headers:admin}).then(res=>res.json());
+    const restore='/api/audit/restore-asset';
+    assert.equal((await remove()).status,200);
+    const pending=(await audit()).entries[0];
+    assert.equal(pending.action,'delete');
+    assert.equal(pending.restore,'available');
+    assert.deepEqual(pending.changes.Password,{redacted:true});
+    assert.doesNotMatch(JSON.stringify(pending),/fixture-private-changed|cells/);
+    assert.equal((await get(history)).status,404);
+    assert.equal((await post(restore,{auditId:pending.id},headers)).status,403);
+    assert.equal((await post(restore,{auditId:pending.id},admin,'application/json','http://other.example')).status,403);
+    assert.equal((await post(restore,{auditId:result.entries[0].id},admin)).status,404);
+    const attempts=await Promise.all([post(restore,{auditId:pending.id},admin),post(restore,{auditId:pending.id},admin)]);
+    assert.deepEqual(attempts.map(res=>res.status).sort(),[200,409]);
+    const restored=await (await fetch(base+list,{headers:admin})).json();
+    assert.deepEqual(restored.rows,initial.rows);
+    assert.notEqual(restored.rev,initial.rev);
+    assert.deepEqual((await(await get(history)).json()).entries,result.entries);
+    const after=await audit();
+    assert.equal(after.entries[0].action,'restore');
+    assert.equal(after.entries[0].actor,'history-admin');
+    assert.equal(after.entries[0].changes['Deletion entry'],pending.id);
+    assert.equal(after.entries.find((entry:{id:number})=>entry.id===pending.id).restore,'restored');
+    assert.equal(access.db.prepare('SELECT cells FROM ops_asset_deleted WHERE audit_id=?').get(pending.id)!.cells,null);
+
+    const encrypted=access.db.prepare("SELECT cells FROM ops_asset_row WHERE gid='pc' AND row=2").get()!.cells;
+    assert.equal((await remove()).status,200);
+    const nextDeletion=(await audit()).entries[0];
+    access.db.prepare("INSERT INTO ops_asset_row VALUES ('pc',2,?)").run(encrypted);
+    assert.equal((await post(restore,{auditId:nextDeletion.id},admin)).status,409);
+    assert.equal(access.db.prepare("SELECT cells FROM ops_asset_row WHERE gid='pc' AND row=2").get()!.cells,encrypted);
   } catch(error) {
     failure=error;
     throw error;

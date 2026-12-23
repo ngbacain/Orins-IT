@@ -96,6 +96,10 @@ Di **Asset Inventory → PC/Laptop**, isi **Hostname** sesuai kolom **Hostname**
 
 Collector bawaan menggunakan `OMADA_URL`, `OMADA_CLIENT_ID`, dan `OMADA_CLIENT_SECRET`. Jika collector dikelola terpisah, perbarui dan restart collector agar `/api/omada-clients` mengirim hostname beserta IP dan MAC.
 
+### Memulihkan aset yang terhapus
+
+Di **Audit Trail → Asset Inventory**, akun admin dapat memilih **Restore** pada catatan penghapusan yang punya salinan. Aset kembali ke kategori dan nomor baris semula, sehingga riwayat pengguna tetap mengikuti aset. Salinan terenkripsi mulai disimpan untuk penghapusan melalui portal setelah pembaruan ini. Penghapusan lama tanpa salinan ditandai **No saved copy**.
+
 ### Windows Laptop Agents
 
 1. Di server Orins IT, jalankan **Buat Paket Agent Laptop.cmd** dari folder proyek. Masukkan nama komputer Windows dari perintah `hostname` pada PC tujuan dan konfirmasi alamat portal. Pembuat paket membaca database portal yang sama melalui `OPS_DB` atau lokasi bawaan di `ops-app/data`.

@@ -117,6 +117,11 @@ export class Records {
       CREATE TABLE IF NOT EXISTS ops_import (id INTEGER PRIMARY KEY CHECK(id = 1), recorded_at TEXT NOT NULL, outlet_feed TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS ops_asset_sheet (gid TEXT PRIMARY KEY, name TEXT NOT NULL, headers TEXT NOT NULL, calc TEXT NOT NULL, readonly INTEGER NOT NULL, rev INTEGER NOT NULL DEFAULT 1, next_row INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS ops_asset_row (gid TEXT NOT NULL REFERENCES ops_asset_sheet(gid), row INTEGER NOT NULL, cells TEXT NOT NULL, PRIMARY KEY(gid, row)) STRICT;
+      CREATE TABLE IF NOT EXISTS ops_asset_deleted (
+        audit_id INTEGER PRIMARY KEY REFERENCES portal_audit(id),
+        gid TEXT NOT NULL, row INTEGER NOT NULL, headers TEXT NOT NULL, cells TEXT, restored_at TEXT
+      ) STRICT;
+      CREATE INDEX IF NOT EXISTS ops_asset_deleted_pending ON ops_asset_deleted(gid, row) WHERE cells IS NOT NULL;
       CREATE TABLE IF NOT EXISTS ops_outlet_change (code TEXT PRIMARY KEY, action TEXT NOT NULL, fields TEXT NOT NULL) STRICT;
     `);
     if (this.ready()) this.transaction(() => this.upgradeComputerAssets());
@@ -301,6 +306,41 @@ export class Records {
       }
       this.db.prepare('UPDATE ops_asset_sheet SET rev=rev+1, next_row=MAX(next_row,?) WHERE gid=?').run(row + 1, gid);
       return { ok: true, row };
+    });
+  }
+  restoreAsset(auditId: number, onRestore: (gid: string, row: number) => void) {
+    return this.transaction(() => {
+      const deleted = this.db.prepare('SELECT * FROM ops_asset_deleted WHERE audit_id=?').get(auditId);
+      if (!deleted) return { ok: false as const, status:404, message:'No saved copy is available for this deletion.' };
+      if (deleted.restored_at) return { ok: false as const, status:409, message:'This deletion has already been restored.' };
+      const gid = String(deleted.gid), row = Number(deleted.row);
+      const sheet = this.db.prepare('SELECT headers,readonly FROM ops_asset_sheet WHERE gid=?').get(gid);
+      if (!sheet || sheet.readonly) return { ok: false as const, status:409, message:'The original asset category is unavailable.' };
+      if (this.db.prepare('SELECT 1 FROM ops_asset_row WHERE gid=? AND row=?').get(gid,row)) {
+        return { ok: false as const, status:409, message:'The original asset row is already occupied.' };
+      }
+      const newer = this.db.prepare('SELECT 1 FROM ops_asset_deleted WHERE gid=? AND row=? AND audit_id>?').get(gid,row,auditId);
+      if (newer) return { ok: false as const, status:409, message:'Restore the most recent deletion for this asset.' };
+      let cells = String(deleted.cells);
+      if (sheet.headers !== deleted.headers) {
+        const oldHeaders = JSON.parse(String(deleted.headers)) as string[];
+        const headers = JSON.parse(String(sheet.headers)) as string[];
+        if (new Set(oldHeaders).size !== oldHeaders.length || new Set(headers).size !== headers.length ||
+            oldHeaders.some(header => !headers.includes(header))) {
+          return { ok: false as const, status:409, message:'The asset columns have changed. The saved copy is still available.' };
+        }
+        const values = this.open<string[]>(cells);
+        const byHeader = new Map(oldHeaders.map((header,index) => [header,values[index]]));
+        cells = this.seal(headers.map(header => byHeader.get(header) ?? ''));
+      } else {
+        // Verify that the saved copy can still be opened with this database's key.
+        this.open<string[]>(cells);
+      }
+      this.db.prepare('INSERT INTO ops_asset_row(gid,row,cells) VALUES(?,?,?)').run(gid,row,cells);
+      this.db.prepare('UPDATE ops_asset_sheet SET rev=rev+1, next_row=MAX(next_row,?) WHERE gid=?').run(row+1,gid);
+      this.db.prepare('UPDATE ops_asset_deleted SET cells=NULL, restored_at=? WHERE audit_id=?').run(new Date().toISOString(),auditId);
+      onRestore(gid,row);
+      return { ok: true as const, gid, row };
     });
   }
   outletData() {

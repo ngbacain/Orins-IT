@@ -114,6 +114,12 @@ dialog .db{padding:18px 20px;max-height:70vh;overflow:auto}
 .sm-note{font-size:12px;color:var(--muted)}
 .lk-list{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
 .lk-list td{padding:4px 6px;border-bottom:1px solid var(--line)}
+.lk-form{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.lk-form input{min-width:0;padding:6px 9px;border:1px solid var(--line2);border-radius:7px;background:var(--surface)}
+.lk-form #lkNewNo{flex:1 1 135px}.lk-form #lkNewName{flex:2 1 170px}
+.lk-status{margin:5px 0 0}.lk-status:empty{display:none}
+.lk-list td:first-child{color:var(--muted);white-space:nowrap}.lk-list td:nth-child(2){overflow-wrap:anywhere}
+.lk-list td:last-child{width:1%;white-space:nowrap}
 .busy{display:none;position:fixed;inset:0;background:rgba(255,255,255,.78);backdrop-filter:blur(3px);z-index:90;place-items:center;color:var(--purple);font-weight:700}
 .busy.on{display:grid}
 .busy::before{content:"";width:34px;height:34px;border-radius:50%;border:3px solid var(--accent-soft);border-top-color:var(--pink);animation:spin .8s linear infinite;grid-area:1/1;transform:translateY(-34px)}
@@ -228,13 +234,15 @@ footer.ft .dots i{width:7px;height:7px;border-radius:50%;display:block}
       <button class="btn sm" id="lkReplace">Ganti dari file…</button>
       <input type="file" id="lkFile" accept=".xlsx,.xls,.csv" hidden="">
     </div>
-    <div style="display:flex;gap:8px;margin-top:10px">
-      <input id="lkNewNo" placeholder="No. telepon baru" style="width:170px;padding:6px 9px;border:1px solid var(--line2);border-radius:7px;background:var(--surface)">
-      <input id="lkNewName" list="billingOutletMaster" placeholder="Nama unit" style="flex:1;padding:6px 9px;border:1px solid var(--line2);border-radius:7px;background:var(--surface)">
+    <form id="lkForm" class="lk-form">
+      <input id="lkNewNo" type="tel" placeholder="No. telepon" aria-label="No. telepon" required>
+      <input id="lkNewName" list="billingOutletMaster" placeholder="Nama unit" aria-label="Nama unit" required>
       <datalist id="billingOutletMaster" data-outlet-list="name"></datalist>
-      <button class="btn sm primary" id="lkAdd">Tambah</button>
-    </div>
-    <div id="lkRows"><table class="lk-list"><tbody><tr><td style="width:150px;color:var(--muted)">81114675396</td><td>MPO-132 Andara - CCTV</td><td style="width:40px"><button class="btn ghost sm" data-del="81114675396">✕</button></td></tr><tr><td style="width:150px;color:var(--muted)">81114724894</td><td>MPO-133 Siwalankerto - CCTV</td><td style="width:40px"><button class="btn ghost sm" data-del="81114724894">✕</button></td></tr><tr><td style="width:150px;color:var(--muted)">81114724895</td><td>MPO-134 Mulyosari - CCTV</td><td style="width:40px"><button class="btn ghost sm" data-del="81114724895">✕</button></td></tr><tr><td style="width:150px;color:var(--muted)">81114724896</td><td>MPO-135 MeRR (Surabaya) - CCTV</td><td style="width:40px"><button class="btn ghost sm" data-del="81114724896">✕</button></td></tr></tbody></table></div>
+      <button class="btn sm primary" id="lkAdd" type="submit">Tambah</button>
+      <button class="btn sm" id="lkCancel" type="button" hidden>Batal</button>
+    </form>
+    <p id="lkStatus" class="sm-note lk-status" role="status"></p>
+    <div id="lkRows"></div>
     <p class="sm-note">Perubahan tersimpan di browser ini. Klik “Unduh .xlsx” kalau mau memperbarui file master MPO Lookup Tagihan.xlsx.</p>
   </div>
 </dialog>
@@ -369,7 +377,10 @@ function normKey(x) {
 let toastT; function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 3200); }
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { toast('Gagal menyimpan ke browser (penyimpanan penuh/diblokir)'); } }
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch { toast('Gagal menyimpan ke browser (penyimpanan penuh/diblokir)'); return false; }
+  }
 };
 const slug = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 function download(bytes, name, type) {
@@ -1701,11 +1712,44 @@ function openSettings() {
 }
 function saveProfile() { LS.set('tagihan.profile.v1', profile); fillDatalists(); batches.forEach(b => { autoFill(b); refresh(b); }); }
 function toDataUrl(file) { return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(file); }); }
+let lookupEdit = null;
+function lkReset() {
+  lookupEdit = null;
+  $('#lkForm').reset();
+  $('#lkAdd').textContent = 'Tambah';
+  $('#lkCancel').hidden = true;
+  $('#lkStatus').textContent = '';
+}
 function lkRender() {
   const q = $('#lkSearch').value.trim().toLowerCase(); const ent = Object.entries(lookup).sort((a, z) => natCmp(a[1], z[1]));
   const f = q ? ent.filter(([k, v]) => k.includes(q) || v.toLowerCase().includes(q)) : ent;
-  $('#lkRows').innerHTML = `<table class="lk-list">${f.slice(0, 300).map(([k, v]) => `<tr><td style="width:150px;color:var(--muted)">${k}</td><td>${esc(v)}</td><td style="width:40px"><button class="btn ghost sm" data-del="${k}">✕</button></td></tr>`).join('')}</table>${f.length > 300 ? `<p class="sm-note">Menampilkan 300 dari ${f.length}; persempit pencarian.</p>` : ''}`;
-  $('#lkRows').querySelectorAll('[data-del]').forEach(x => x.onclick = () => { delete lookup[x.dataset.del]; LS.set('tagihan.lookup.v1', lookup); updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); });
+  $('#lkRows').innerHTML = `<table class="lk-list"><tbody>${f.slice(0, 300).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td><td><button class="btn ghost sm" type="button" data-lookup-edit="${esc(k)}" aria-label="Edit ${esc(k)}">Edit</button></td></tr>`).join('')}</tbody></table>${f.length > 300 ? `<p class="sm-note">Menampilkan 300 dari ${f.length}; persempit pencarian.</p>` : ''}`;
+}
+function lkFocus(key) {
+  const button = [...$('#lkRows').querySelectorAll('[data-lookup-edit]')].find(item => item.dataset.lookupEdit === key);
+  (button || $('#lkSearch')).focus();
+}
+function lkSave(event) {
+  event.preventDefault();
+  const status = $('#lkStatus'), key = normKey($('#lkNewNo').value), unit = $('#lkNewName').value.trim();
+  if (key.length < 8 || !unit) { status.textContent = 'Isi nomor (min 8 digit) dan nama unit'; return; }
+  if (lookupEdit && lookup[lookupEdit.key] !== lookupEdit.unit) {
+    status.textContent = 'Entri sudah berubah. Batal lalu buka kembali untuk mengedit.'; return;
+  }
+  if (lookupEdit && key !== lookupEdit.key && Object.hasOwn(lookup, key)) {
+    status.textContent = 'Nomor ini sudah terdaftar.'; return;
+  }
+  const updated = { ...lookup, [key]: unit };
+  if (lookupEdit && key !== lookupEdit.key) delete updated[lookupEdit.key];
+  if (!LS.set('tagihan.lookup.v1', updated)) { status.textContent = 'Perubahan gagal disimpan di browser.'; return; }
+  const wasEditing = Boolean(lookupEdit);
+  lookup = updated;
+  lkReset();
+  updateLkCount();
+  lkRender();
+  batches.forEach(b => refresh(b));
+  status.textContent = wasEditing ? 'Perubahan tersimpan.' : 'Nomor ditambahkan.';
+  if (wasEditing) lkFocus(key);
 }
 function loadUiFonts() {
   try { Object.entries(FONT_B64).forEach(([w, b64]) => { const ff = new FontFace('Plus Jakarta Sans', b64Bytes(b64), { weight: String(w) }); document.fonts.add(ff); ff.load().catch(() => {}); }); } catch (e) { console.warn(e); }
@@ -1756,11 +1800,25 @@ function init() {
   $('#clrUser').onclick = () => { profile.sigUser = ''; $('#pvUser').removeAttribute('src'); saveProfile(); };
   $('#clrSup').onclick = () => { profile.sigSup = ''; $('#pvSup').removeAttribute('src'); saveProfile(); };
   $('#btnLookup').onclick = () => { lkRender(); $('#dlgLookup').showModal(); };
+  $('#dlgLookup').addEventListener('close', lkReset);
   $('#lkSearch').oninput = lkRender;
-  $('#lkAdd').onclick = () => { const k = normKey($('#lkNewNo').value), v = $('#lkNewName').value.trim(); if (k.length < 8 || !v) return toast('Isi nomor (min 8 digit) dan nama unit'); lookup[k] = v; LS.set('tagihan.lookup.v1', lookup); $('#lkNewNo').value = $('#lkNewName').value = ''; updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); };
+  $('#lkRows').onclick = event => {
+    const button = event.target.closest('[data-lookup-edit]');
+    if (!button) return;
+    const key = button.dataset.lookupEdit;
+    lookupEdit = { key, unit: lookup[key] };
+    $('#lkNewNo').value = key;
+    $('#lkNewName').value = lookupEdit.unit;
+    $('#lkAdd').textContent = 'Simpan perubahan';
+    $('#lkCancel').hidden = false;
+    $('#lkStatus').textContent = '';
+    $('#lkNewName').focus();
+  };
+  $('#lkForm').onsubmit = lkSave;
+  $('#lkCancel').onclick = () => { const key = lookupEdit?.key; lkReset(); lkFocus(key); };
   $('#lkDownload').onclick = () => { const ent = Object.entries(lookup).sort((a, z) => natCmp(a[1], z[1])); const ws = XLSX.utils.aoa_to_sheet([['No. Telpon', 'Nama Outlet'], ...ent.map(([k, v]) => [+k, v])]); ws['!cols'] = [{ wch: 16 }, { wch: 40 }]; const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Sheet1'); XLSX.writeFile(wb, 'MPO Lookup Tagihan.xlsx'); };
   $('#lkReplace').onclick = () => $('#lkFile').click();
-  $('#lkFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const sh = await readSheets(f); const nl = parseLookupRows(sh[0].rows); const n = Object.keys(nl).length; if (!n) return toast('Format lookup tidak dikenali (butuh kolom No. Telpon & Nama Outlet)'); if (confirm(`Ganti lookup dengan ${n} nomor dari file ini?`)) { lookup = nl; LS.set('tagihan.lookup.v1', lookup); updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); } e.target.value = ''; };
+  $('#lkFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; const sh = await readSheets(f); const nl = parseLookupRows(sh[0].rows); const n = Object.keys(nl).length; if (!n) return toast('Format lookup tidak dikenali (butuh kolom No. Telpon & Nama Outlet)'); if (confirm(`Ganti lookup dengan ${n} nomor dari file ini?`)) { lookup = nl; LS.set('tagihan.lookup.v1', lookup); lkReset(); updateLkCount(); lkRender(); batches.forEach(b => refresh(b)); } e.target.value = ''; };
 }
 init();
 </script>

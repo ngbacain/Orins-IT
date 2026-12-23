@@ -837,6 +837,7 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 .access .permission { grid-template-columns:1fr minmax(100px,42%); align-items:center; }
 .access button { justify-self:start; }
 .access .table-scroll { overflow:auto; margin-block:16px; }
+.audit-restore { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin-top:6px; }
 .access table { width:100%; border-collapse:collapse; }
 .access th,.access td { text-align:left; padding:12px; border-bottom:1px solid var(--line); vertical-align:top; }
 .access td:last-child { overflow-wrap:anywhere; min-width:170px; }

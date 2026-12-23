@@ -202,7 +202,9 @@ export class Access {
     }catch(error){this.db.exec('ROLLBACK');throw error;}
   }
   auditPage(before:number,module:string){
-    const query='SELECT * FROM portal_audit WHERE id<?'+(module?' AND module=?':'')+' ORDER BY id DESC LIMIT 51';
+    const query=`SELECT a.*, CASE WHEN d.restored_at IS NOT NULL THEN 'restored' WHEN d.cells IS NOT NULL THEN 'available' END AS restore
+      FROM portal_audit AS a LEFT JOIN ops_asset_deleted AS d ON d.audit_id=a.id
+      WHERE a.id<?${module?' AND a.module=?':''} ORDER BY a.id DESC LIMIT 51`;
     const rows=this.db.prepare(query).all(before,...(module?[module]:[]));
     return {entries:rows.slice(0,50).map(row=>({...row,changes:JSON.parse(String(row.changes))})),next:rows.length>50?rows[49].id:null};
   }
@@ -252,11 +254,11 @@ export class Access {
     db.function('portal_actor',()=>actorContext.getStore()?.username||null);
     db.function('portal_actor_id',()=>actorContext.getStore()?.id||0);
     db.function('portal_change_diff',(entity,headers,old,next)=>diff(String(entity),headers,old,next));
-    const attach=(table:string,module:string,entity:string,record:(r:string)=>string,value:(r:string)=>string,headers=(r:string)=>'NULL',only?:string[])=>{
+    const attach=(table:string,module:string,entity:string,record:(r:string)=>string,value:(r:string)=>string,headers=(r:string)=>'NULL',only?:string[],condition=(_action:string)=>'1')=>{
       for(const action of only||['INSERT','UPDATE','DELETE']){
         const r=action==='DELETE'?'OLD':'NEW';
         db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS audit_${table}_${action} AFTER ${action} ON main.${table}
-          WHEN portal_actor() IS NOT NULL BEGIN
+          WHEN portal_actor() IS NOT NULL AND (${condition(action)}) BEGIN
           INSERT INTO portal_audit(at,actor_id,actor,module,action,record,changes)
           SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now'),portal_actor_id(),portal_actor(),'${module}','${action.toLowerCase()}',${record(r)},details
           FROM (SELECT portal_change_diff('${entity}',${headers(r)},${action==='INSERT'?'NULL':value('OLD')},${action==='DELETE'?'NULL':value('NEW')}) AS details)
@@ -266,7 +268,18 @@ export class Access {
     };
     attach('portal_role','access','role',r=>r+'.id',r=>`json_object('Name',${r}.name,'Permissions',json(${r}.permissions))`);
     attach('portal_user','access','user',r=>r+'.username',r=>`json_object('Name',${r}.name,'Role',${r}.role,'Active',${r}.active,'Password',${r}.password)`);
-    attach('ops_asset_row','aset','asset row',r=>`'Category '||${r}.gid||' / row '||${r}.row`,r=>r+'.cells',r=>`(SELECT headers FROM ops_asset_sheet WHERE gid=${r}.gid)`);
+    attach('ops_asset_row','aset','asset row',r=>`'Category '||${r}.gid||' / row '||${r}.row`,r=>r+'.cells',
+      r=>`(SELECT headers FROM ops_asset_sheet WHERE gid=${r}.gid)`,['INSERT','UPDATE'],action=>action==='INSERT'?
+        'NOT EXISTS(SELECT 1 FROM ops_asset_deleted WHERE gid=NEW.gid AND row=NEW.row AND cells IS NOT NULL)':'1');
+    db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS audit_ops_asset_row_delete AFTER DELETE ON main.ops_asset_row
+      WHEN portal_actor() IS NOT NULL BEGIN
+      INSERT INTO portal_audit(at,actor_id,actor,module,action,record,changes)
+        VALUES(strftime('%Y-%m-%dT%H:%M:%fZ','now'),portal_actor_id(),portal_actor(),'aset','delete',
+          'Category '||OLD.gid||' / row '||OLD.row,
+          COALESCE(portal_change_diff('asset row',(SELECT headers FROM ops_asset_sheet WHERE gid=OLD.gid),OLD.cells,NULL),'{}'));
+      INSERT INTO ops_asset_deleted(audit_id,gid,row,headers,cells)
+        VALUES(last_insert_rowid(),OLD.gid,OLD.row,(SELECT headers FROM ops_asset_sheet WHERE gid=OLD.gid),OLD.cells);
+      END;`);
     attach('ops_outlet_change','outlet','outlet',r=>`'MPO-'||${r}.code`,r=>r+'.fields');
     attach('ops_attention','attention','issue',r=>r+'.id',r=>`json_object('PIC',${r}.assigned,'Status',${r}.handling,'Notes',${r}.notes)`,undefined,['UPDATE']);
     attach('ops_it_organization','organization','organization',()=>" 'IT Organization' ",r=>`json_object('Members',json(${r}.members))`);
