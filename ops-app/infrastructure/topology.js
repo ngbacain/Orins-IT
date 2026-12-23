@@ -168,7 +168,7 @@ function physPanel(p){
   const addresses = p.topology || {};
   const host = re => infra.find(i => re.test(String(i.key)) && i.host)?.host;
   const routerIp = p.dns?.host || addresses.router;
-  const coreIp = addresses.core || host(/^SWITCH$/i);
+  const coreIp = sw?.management_ip || addresses.core || host(/^SWITCH$/i);
   const inf = re => { const x = infra.find(i => re.test(String(i.key))); return x ? (x.status === "up" ? "ok" : x.status === "down" ? "crit" : "na") : "na"; };
   const isp = k => p.error ? undefined : d?.isp?.[k];
   const ispS = k => !isp(k) ? "na" : isp(k).state === "aktif" ? "ok" : isp(k).state === "failover" ? "warn" : "crit";

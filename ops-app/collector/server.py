@@ -742,21 +742,51 @@ SW = {"host": os.getenv("SWITCH_HOST", ""), "port": int(os.getenv("SWITCH_PORT",
       "password": os.getenv("SWITCH_PASS", ""), "verify_tls": os.getenv("SWITCH_VERIFY_TLS", "0") == "1"}
 
 
+class SwitchReadError(RuntimeError):
+    pass
+
+
 class SwitchCollector:
     enabled = bool(SW["host"] and SW["password"])
 
     def __init__(self):
         self.r, self.prev, self.base, self.data, self.error = Router(SW), {}, {}, None, None
+        self.primary_host = SW["host"]
         self.last_ld, self.flap_log = {}, {}   # port -> link-downs terakhir, port -> waktu flap
 
     def run(self):
         while True:
             try:
-                self.data, self.error = self.collect(), None
+                self.data, self.error = self.collect_with_fallback(), None
             except Exception as exc:  # noqa: BLE001
                 self.r.close()
-                self.error = f"{type(exc).__name__}: {exc}"
+                self.error = str(exc) if isinstance(exc, SwitchReadError) else f"{type(exc).__name__}: {exc}"
             time.sleep(CFG["poll"])
+
+    def collect_with_fallback(self):
+        try:
+            return self.collect()
+        except SwitchReadError:
+            # Only try the documented VLAN Server address if the router reports it up.
+            peers = (collector.snapshot or {}).get("infra", [])
+            if self.primary_host != "10.10.60.2" or not any(
+                peer.get("key") == "SWITCH" and peer.get("status") == "up" and peer.get("host") == "10.10.1.2"
+                for peer in peers
+            ):
+                raise
+            current = self.r.cfg["host"]
+            alternate = "10.10.1.2" if current == self.primary_host else self.primary_host
+            self.r.close()
+            candidate = Router({**self.r.cfg, "host": alternate})
+            try:
+                identity = candidate.get("/system/identity") or {}
+                if identity.get("name") != "OrinsCorp-CoreSwitch":
+                    raise SwitchReadError("The alternate address did not identify as OrinsCorp-CoreSwitch.")
+            except Exception as exc:
+                candidate.close()
+                raise SwitchReadError(f"REST unavailable on the alternate switch address: {exc}") from exc
+            self.r = candidate
+            return self.collect()
 
     def optional(self, path, default):
         try:
@@ -768,7 +798,19 @@ class SwitchCollector:
 
     def collect(self):
         now = time.time()
-        res = self.r.get("/system/resource")
+        try:
+            interfaces = self.r.get("/interface?.proplist=name,type,comment,running,disabled,rx-byte,tx-byte,link-downs,rx-error,tx-error")
+        except AuthError:
+            raise
+        except Exception as exc:
+            self.r.close()
+            try:
+                interfaces = self.r.get("/interface/ethernet")
+            except AuthError:
+                raise
+            except Exception as fallback:
+                raise SwitchReadError(f"Port inventory via RouterOS REST: {type(fallback).__name__}: {fallback}") from exc
+        res = self.optional("/system/resource", {}) or {}
         ident = self.optional("/system/identity", {}) or {}
         temp = pick_temperature(self.optional("/system/health", []))
         eth = {e.get("name"): e for e in (self.optional("/interface/ethernet", []) or [])}
@@ -789,9 +831,9 @@ class SwitchCollector:
         if not link and eth and not note:
             note = "the switch returned no 'rate' (older RouterOS or the user lacks the 'test' policy)"
         ports = []
-        for i in self.r.get("/interface") or []:
+        for i in interfaces or []:
             n = i.get("name", "")
-            if not re.match(r"^(ether|sfp)", n):
+            if n not in eth and i.get("type") not in ("ether", "ethernet") and not re.match(r"^(ether|sfp)", n):
                 continue
             rx, tx, ld = num(i.get("rx-byte")), num(i.get("tx-byte")), num(i.get("link-downs"))
             p, rr, tr = self.prev.get(n), None, None
@@ -811,7 +853,7 @@ class SwitchCollector:
                           "flaps_recent": sum(1 for t in log if now - t <= 900),   # 15 menit terakhir
                           "last_flap": max(log) if log else None,
                           "errors": num(i.get("rx-error")) + num(i.get("tx-error"))})
-        return {"identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
+        return {"identity": ident.get("name", "Switch"), "management_ip": self.r.cfg["host"], "board": res.get("board-name"), "version": res.get("version"),
                 "uptime": res.get("uptime"), "cpu": num(res.get("cpu-load")), "mem_total": num(res.get("total-memory")),
                 "mem_free": num(res.get("free-memory")), "temperature": temp, "ports": ports,
                 "speed_source": "monitor" if link else "config", "speed_note": note}
