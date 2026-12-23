@@ -8,7 +8,6 @@ export const moduleFiles = Object.freeze({
   telekomunikasi: 'Form Permintaan Nomor Telekomunikasi.html',
   tagihan: 'Generator Tagihan.html',
   label: 'Label_Aset_Orins_TnJ107.html',
-  nomor:'ops-app/directory.html', email:'ops-app/directory.html', dokumentasi:'ops-app/directory.html',
   shift: 'Generator_Jadwal_Support.html',
 });
 

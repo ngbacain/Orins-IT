@@ -44,9 +44,8 @@ export function groupedAssetList(records:Records,gid:string,revision?:string){
       const rawType=field('Kategori','Category','Perangkat','Device Type');
       const token=clean(rawType||field('Detail Kategori'));
       const portable=/^(?:handphone|hp|phone|smartphone|mobilephone|tablet)$/.test(token);
-      const thermal=/thermal/i.test([rawType,field('Detail Kategori'),field('Tipe','Model')].join(' '));
-      if(gid===smart&&!portable&&!thermal)continue;
-      const deviceType=gid===smart?(thermal?'Thermal Printer':token==='tablet'?'Tablet':'Handphone'):(rawType||(kind==='outlet-network'?'Router':''));
+      if(gid===smart&&!portable)continue;
+      const deviceType=gid===smart?(token==='tablet'?'Tablet':'Handphone'):(rawType||(kind==='outlet-network'?'Router':''));
       const outlet=ownership==='Outlet'?field('Outlet','Nama Outlet','Lokasi'):'';
       const tail=[field('Status'),field('Buy Date'),field('Distribution Date')];
       const names=[field('Brand'),field('Model','Tipe','Type'),field('Serial Number','Serial')];

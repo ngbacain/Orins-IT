@@ -134,10 +134,10 @@ label small{display:block;font-weight:500;color:var(--mu);min-height:1em;margin-
  .ni{width:auto;flex:none;white-space:nowrap;border:1px solid var(--ln)}.ni[aria-selected=true]{box-shadow:none;border-color:var(--ac)}}
 @media(max-width:820px){
  .r1 .sync,#bAdd{display:none}#fab{display:grid;place-items:center}.logo{height:30px}.fb{grid-template-columns:1fr}.r1 h1{font-size:14px}
- .box{overflow-x:auto}}
-.w,.top .w{max-width:none!important;width:calc(100% - clamp(16px,3vw,52px))!important}
-td[data-label="Device Type"]{min-width:185px;white-space:nowrap}
-.box{overflow:auto}
+ table,thead,tbody,tr,td{display:block}thead{display:none}.box{max-height:none}
+ tbody tr{margin:10px 12px;padding:8px 12px;border:1px solid var(--ln);border-radius:10px;background:var(--sf)}
+ td,td:first-child{border:0;padding:4px 0;display:flex;justify-content:space-between;gap:12px;text-align:right}
+ td::before{content:attr(data-label);color:var(--mu);font-size:12px;text-align:left;flex:0 0 38%}td.ck{display:none}}
 @media(max-width:620px){.ph{flex-wrap:wrap}.ph p{display:none}.stats{grid-template-columns:repeat(2,1fr)}}
 html.lenis,html.lenis body{height:auto}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
@@ -270,7 +270,7 @@ const P={
  placeholder:/^(rakitan|-|n\/a|na|0+)$/i,
  groups:['Identity','Location & Owner','Specs','Network','Purchase','Status','Credentials','Other'],
  rules:[[/password|admin router|kata sandi/i,'text','Credentials'],[/^status$/i,'status','Status'],[/kondisi|condition/i,'kondisi','Status'],
-  [/^(MAC Address|Omada IP)$/i,'text','Network'],[/serial|\bsn\b|imei|\bmac\b/i,'serial','Identity'],[/garansi|warranty|date|tanggal|tgl/i,'date','Purchase'],[/harga|vendor|invoice|\bpo\b/i,'text','Purchase'],
+  [/serial|\bsn\b|imei|\bmac\b/i,'serial','Identity'],[/garansi|warranty|date|tanggal|tgl/i,'date','Purchase'],[/harga|vendor|invoice|\bpo\b/i,'text','Purchase'],
   [/^ip$|gateway|dns|ssid|domain/i,'text','Network'],[/outlet|lokasi|location|ownership|departemen|departement|unit|nama cv|entitas|user|pic/i,'text','Location & Owner'],
   [/cpu|ram|storage|disk|gpu|prosesor|cores|^os/i,'text','Specs'],[/kategori|brand|model|tipe|detail|perangkat|manufacturer|nama|name|kode/i,'text','Identity']],
  filterCols:/ownership|kategori|perangkat|outlet|lokasi|departemen|departement|unit|nama cv|brand|kondisi|status/i
@@ -308,7 +308,7 @@ const assetCache=new Map(),cget=k=>assetCache.get(k)||null,cset=(k,v)=>assetCach
 const pack=j=>({headers:j.headers,calc:j.calc,readonly:j.readonly,name:j.name,sources:j.sources,rows:j.rows,rev:j.rev});
 function setSheets(l){S.sheets=l;cset('aset_catalog_v1',l);if(!linkedSource&&!linkedRow&&!linkedOutlet&&!l.some(s=>String(s.gid)===String(S.gid)))S.gid=l[0]?l[0].gid:'';tabs()}
 function skel(){const n=S.meta?Math.min(8,H().length):6;$('tbody').innerHTML=Array.from({length:6},()=>`<tr class="sk">${Array.from({length:n},(_,i)=>`<td><i style="width:${40+(i*13)%45}%"></i></td>`).join('')}</tr>`).join('')}
-function apply(j,gid){const hc=!S.meta||JSON.stringify(S.meta.headers)!==JSON.stringify(j.headers);S.meta={headers:j.headers,calc:j.calc||[],readonly:j.readonly,name:j.name,sources:j.sources||[],people:j.people||[]};S.rows=j.rows.map(r=>({row:r.row,v:r.v,source:r.source,suggestedMac:r.suggestedMac}));
+function apply(j,gid){const hc=!S.meta||JSON.stringify(S.meta.headers)!==JSON.stringify(j.headers);S.meta={headers:j.headers,calc:j.calc||[],readonly:j.readonly,name:j.name,sources:j.sources||[]};S.rows=j.rows.map(r=>({row:r.row,v:r.v,source:r.source}));
  const actions=$('asset-sources');actions.hidden=!S.meta.sources.length;actions.innerHTML=S.meta.sources.map(source=>'<a class="b" href="?source=1&amp;gid='+encodeURIComponent(source.gid)+'" title="'+esc(source.name)+'">Manage '+esc(source.ownership)+' records</a>').join('');S.rev=j.rev;analyze(hc);
  const s=S.sheets.find(x=>String(x.gid)===String(gid));if(s&&s.count!==S.rows.length){s.count=S.rows.length;tabs()}render();if(S.cur)drawer(S.cur.row)}
 async function prefetch(){for(const s of S.sheets){if(String(s.gid)===String(S.gid))continue;try{const c=cget('aset_c2_'+s.gid),j=await api({action:'list',gid:s.gid,rev:''});if(j.ok&&!j.unchanged)cset('aset_c2_'+s.gid,pack(j))}catch(e){}await sleep(500)}}
@@ -333,12 +333,11 @@ function analyze(reset){const h=H();S.cm=h.map(n=>{const r=P.rules.find(x=>x[0].
  S.gpC=S.caC>=0?S.caC:h.findIndex(n=>/^(brand|manufacturer)$/i.test(n));const ct=new Map();
  if(S.gpC>=0)S.rows.forEach(o=>{const v=(o.v[S.gpC]||'').trim();if(v){const k=v.toLowerCase(),m=ct.get(k)||new Map();m.set(v,(m.get(v)||0)+1);ct.set(k,m)}});
  S.cn=new Map([...ct].map(([k,m])=>[k,[...m].sort((a,b)=>b[1]-a[1])[0][0]]));
- S.dup=new Map();if(S.seC>=0)S.rows.forEach(o=>{if(thermal(o.v))return;const k=(o.v[S.seC]||'').trim().toLowerCase();if(k)S.dup.set(k,(S.dup.get(k)||0)+1)});
+ S.dup=new Map();if(S.seC>=0)S.rows.forEach(o=>{const k=(o.v[S.seC]||'').trim().toLowerCase();if(k)S.dup.set(k,(S.dup.get(k)||0)+1)});
  if(reset||!S.hid.size&&!S.hidInit){const sv=store.get('aset_cols2_'+S.gid);if(sv){try{S.hid=new Set(JSON.parse(sv))}catch(e){}}else{
-   const w=h.map((n,i)=>{const c=S.cm[i];return[/^(Omada IP|MAC Address|User|Departemen)$/i.test(n)?0.5:c.g==='Credentials'?2.5:i===0?-1:c.t==='status'?1:c.t==='serial'?2:S.caC===i?0:c.g==='Location & Owner'?3:c.t==='kondisi'?4:6,i]}).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+   const w=h.map((n,i)=>{const c=S.cm[i];return[c.g==='Credentials'?2.5:i===0?-1:c.t==='status'?1:c.t==='serial'?2:S.caC===i?0:c.g==='Location & Owner'?3:c.t==='kondisi'?4:6,i]}).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
    S.hid=new Set(w.slice(P.maxCols).map(x=>x[1]).concat(h.map((_,i)=>i).filter(i=>S.cm[i].t==='secret')))}S.hidInit=true}}
-const thermal=v=>v.some(x=>/\bthermal\b/i.test(x));
-const serBad=o=>{if(S.seC<0||thermal(o.v))return false;const v=(o.v[S.seC]||'').trim();return!v||P.placeholder.test(v)||S.dup.get(v.toLowerCase())>1};
+const serBad=o=>{if(S.seC<0)return false;const v=(o.v[S.seC]||'').trim();return!v||P.placeholder.test(v)||S.dup.get(v.toLowerCase())>1};
 function tiles(){const T=[{k:'all',l:'Total assets',f:()=>true}];
  if(S.stC>=0){T.push({k:'att',l:'Needs attention',w:1,f:o=>P.attention.includes(nStat(o.v[S.stC]))});T.push({k:'nost',l:'Missing status',w:1,f:o=>!(o.v[S.stC]||'').trim()})}
  if(S.seC>=0)T.push({k:'ser',l:'Serial issues',w:1,f:serBad});
@@ -468,20 +467,13 @@ function openForm(o){if(!S.meta||S.meta.readonly)return;S.ed=o||null;const h=H()
     inp=`<div class="cbx"><input class="in" id="f${i}" data-i="${i}" data-cb="${i}" type="text" role="combobox" aria-expanded="false" autocomplete="off" value="${esc(cur)}"></div>`}
    else inp=`<input class="in" id="f${i}" data-i="${i}" type="${c.t==='date'?'date':c.t==='secret'?'password':'text'}"${calc[i]?' disabled':''} autocomplete="off" value="${esc(o?(c.t==='date'?toIn(o.v[i]):o.v[i]):'')}">`;
    return`<label class="${full?'full':''}">${esc(h[i])}${i===S.req?' *':''}${inp}<small id="s${i}">${calc[i]?'Filled automatically by a sheet formula':c.t==='secret'?'Sensitive: store in a password manager when possible':''}</small></label>`}).join('')}).join('');
- $('dls').innerHTML=dls.join('');
- const mac=$('f'+h.indexOf('MAC Address')),person=$('f'+h.indexOf('User')),dept=$('f'+h.indexOf('Departemen'));
- if(mac&&!mac.value&&o?.suggestedMac)mac.value=o.suggestedMac;
- if(person&&dept&&S.meta.people.length){
-   const applyDept=()=>{const hit=S.meta.people.find(p=>p.label.toLowerCase()===person.value.trim().toLowerCase());if(hit)dept.value=hit.value};
-   person.addEventListener('input',applyDept);person.addEventListener('blur',()=>setTimeout(applyDept,150));
- }
- h.forEach((_,i)=>{if(S.cm[i].t==='serial')chkSer(i)});$('dlgF').showModal();void refreshAssetMaster();setTimeout(()=>{const f=$('f'+Math.max(0,S.req));if(f){S.noOpen=1;f.focus();setTimeout(()=>S.noOpen=0,50)}},60)}
-function dupOf(i,v){return v&&S.rows.find(o=>!thermal(o.v)&&(o.v[i]||'').trim().toLowerCase()===v.toLowerCase()&&(!S.ed||o.row!==S.ed.row))}
-function chkSer(i){const e=$('f'+i),s=$('s'+i);if(!e||!s)return;if(thermal(H().map((_,j)=>$("f"+j)?.value))){s.textContent="";return}const v=e.value.trim(),d=dupOf(i,v);s.className=d?'w2':'';s.textContent=d?`Already used in row ${d.row}: ${d.v[0]||''}`:v&&P.placeholder.test(v)?'This looks like a placeholder; enter the real serial if you have it':''}
+ $('dls').innerHTML=dls.join('');h.forEach((_,i)=>{if(S.cm[i].t==='serial')chkSer(i)});$('dlgF').showModal();void refreshAssetMaster();setTimeout(()=>{const f=$('f'+Math.max(0,S.req));if(f){S.noOpen=1;f.focus();setTimeout(()=>S.noOpen=0,50)}},60)}
+function dupOf(i,v){return v&&S.rows.find(o=>(o.v[i]||'').trim().toLowerCase()===v.toLowerCase()&&(!S.ed||o.row!==S.ed.row))}
+function chkSer(i){const e=$('f'+i),s=$('s'+i);if(!e||!s)return;const v=e.value.trim(),d=dupOf(i,v);s.className=d?'w2':'';s.textContent=d?`Already used in row ${d.row}: ${d.v[0]||''}`:v&&P.placeholder.test(v)?'This looks like a placeholder; enter the real serial if you have it':''}
 async function submit(more){const ed=S.ed,h=H(),calc=S.meta.calc,E=$('fE');E.textContent='';
  const data=h.map((_,i)=>{if(calc[i])return ed?ed.v[i]:'';const e=$('f'+i);let v=e.value.trim();if(S.cm[i].t==='date'){const og=ed?ed.v[i]:'';return og&&v===toIn(og)?og:fromIn(v)}return v});
  if(S.req>=0&&!data[S.req]){E.textContent=`${h[S.req]} is required.`;return}
- if(S.seC>=0&&!thermal(data)){const v=data[S.seC],ch=!ed||ed.v[S.seC]!==v;if(ch&&v&&dupOf(S.seC,v)){E.textContent=`${h[S.seC]} is already used in row ${dupOf(S.seC,v).row}. Use a unique value.`;return}}
+ if(S.seC>=0){const v=data[S.seC],ch=!ed||ed.v[S.seC]!==v;if(ch&&v&&dupOf(S.seC,v)){E.textContent=`${h[S.seC]} is already used in row ${dupOf(S.seC,v).row}. Use a unique value.`;return}}
  const b=$(more?'fMore':'fOk');b.disabled=true;
  try{const j=await api(null,ed?{action:'update',gid:S.gid,row:ed.row,orig:ed.v,data}:{action:'add',gid:S.gid,data});b.disabled=false;
   if(!j.ok){if(j.error==='conflict'){$('dlgF').close();toast('This row was changed by someone else. Data reloaded, please try again.',true);refresh()}else E.textContent=j.message||j.error||'Save failed';return}
@@ -524,13 +516,13 @@ setInterval(()=>{if(!document.hidden&&!$('dlgF').open)load(false)},POLL_MS);docu
 addEventListener('message',event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==='orins:module-visible'&&!$('dlgF').open)load(false)});
 addEventListener('orins:records-changed',event=>{
  if(event.detail==='outlets'&&$('dlgF').open)void refreshAssetMaster();
- else if((event.detail==='assets'||event.detail==='people'||event.detail==='outlets')&&!$('dlgF').open)load(false);
+ else if((event.detail==='assets'||event.detail==='outlets')&&!$('dlgF').open)load(false);
 });
 function copy(t){if(navigator.clipboard&&isSecureContext)navigator.clipboard.writeText(t);else{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Copied to clipboard')}
 S.dense=!!store.get('aset_dn');S.opts={};S.sn={};S.pn=0;
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches,MO=window.Motion,an=(el,k,o)=>{try{return MO&&MO.animate&&!reduce?MO.animate(el,k,o):null}catch(e){return null}};
 const nKon=v=>{v=(v||'').trim();return P.kLegacy[v.toLowerCase()]||v};
-function optsFor(i){const c=S.cm[i],seen=new Map(),add=v=>{v=(v||'').trim();if(v&&v!=='-'&&!seen.has(v.toLowerCase()))seen.set(v.toLowerCase(),v)};if(H()[i]==='User')S.meta.people.forEach(p=>add(p.label));
+function optsFor(i){const c=S.cm[i],seen=new Map(),add=v=>{v=(v||'').trim();if(v&&v!=='-'&&!seen.has(v.toLowerCase()))seen.set(v.toLowerCase(),v)};
  if(c.t==='status')Object.keys(P.status).forEach(add);if(c.t==='kondisi')P.kondisi.forEach(add);const n=new Map();
  S.rows.forEach(o=>{let v=(o.v[i]||'').trim();if(c.t==='status')v=nStat(v);else if(c.t==='kondisi')v=nKon(v);if(v)n.set(v,(n.get(v)||0)+1)});
  [...n].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'en')).forEach(([v])=>add(v));return[...seen.values()]}

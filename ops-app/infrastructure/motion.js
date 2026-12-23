@@ -29,7 +29,7 @@ if (!window.gsap || !window.ScrollTrigger || !window.Lenis) {
   const h2txt = s => (s.querySelector("h2")?.childNodes[0]?.textContent || "").trim();
   NAV.forEach(n => {
   n.id = "sec-" + n.id;
-  n.node = document.getElementById(n.id) || (n.el ? n.el() : secs.find(s => h2txt(s) === n.m));
+  n.node = n.el ? n.el() : secs.find(s => h2txt(s) === n.m);
   if (n.node) n.node.id = n.id;
 });
   const items = NAV.filter(n => n.node);

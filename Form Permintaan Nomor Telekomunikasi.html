@@ -108,11 +108,11 @@ input[data-t]:focus,input[data-k]:focus,select:focus{border-color:var(--k);box-s
 <div class="formcol">
   <section class="card glass" data-sec="pemohon"><h2>Informasi pemohon</h2>
     <div class="g2">
-      <label class="f"><span>Pemohon</span><input required data-t="pemohon" autocomplete="off"></label>
-      <label class="f"><span>Unit/Departemen</span><input required data-t="unit" list="requestOutlets" autocomplete="off"></label>
-      <label class="f"><span>Jabatan</span><input required data-t="jabatan" autocomplete="off"></label>
-      <label class="f"><span>Tanggal permintaan</span><input type="date" required data-t="tanggal"></label>
-      <label class="f full"><span>Digunakan oleh Unit/Dept.</span><input required data-t="digunakan" list="requestOutlets" autocomplete="off"></label>
+      <label class="f"><span>Pemohon</span><input data-t="pemohon" autocomplete="off"></label>
+      <label class="f"><span>Unit/Departemen</span><input data-t="unit" list="requestOutlets" autocomplete="off"></label>
+      <label class="f"><span>Jabatan</span><input data-t="jabatan" autocomplete="off"></label>
+      <label class="f"><span>Tanggal permintaan</span><input type="date" data-t="tanggal"></label>
+      <label class="f full"><span>Digunakan oleh Unit/Dept.</span><input data-t="digunakan" list="requestOutlets" autocomplete="off"></label>
       <datalist id="requestOutlets" data-outlet-list="name"></datalist>
     </div></section>
   <section class="card glass" data-sec="rincian"><h2>Rincian permintaan <em>Total: <b id="tot">1</b> Item Pengajuan</em></h2>
@@ -121,8 +121,8 @@ input[data-t]:focus,input[data-k]:focus,select:focus{border-color:var(--k);box-s
     <div class="g2">
       <p class="full" style="margin:0;font-size:12px;color:var(--mut)">Nama dan jabatan pemohon diisi otomatis dari Informasi pemohon.</p>
       
-      <label class="f"><span>Atasan langsung</span><input required data-t="namaAtasan" autocomplete="off"></label>
-      <label class="f"><span>Jabatan atasan</span><input required data-t="jabAtasan" autocomplete="off"></label>
+      <label class="f"><span>Atasan langsung</span><input data-t="namaAtasan" autocomplete="off"></label>
+      <label class="f"><span>Jabatan atasan</span><input data-t="jabAtasan" autocomplete="off"></label>
       <div class="f full"><span>Tanda tangan pemohon</span><div class="up"><button type="button" id="sigUp">Unggah tanda tangan (PNG atau JPG)</button><button type="button" id="sigX" hidden>Hapus</button></div><input type="file" id="sigFile" accept="image/*" hidden></div>
     </div></section>
 </div>
@@ -165,11 +165,11 @@ var ALS={ganti:pr(['Kartu Hilang','Kartu Rusak / Error','Upgrade Jaringan 4G/5G'
 var CLSO={baru:['Perlu','Tidak Perlu'],ubah:['Tetap Seperti Sebelumnya','Ubah Limit']};
 var MODES={baru:['provider','tujuan','paket','kartu','cls'],ganti:['msisdn','provider','alasan','kartu'],ubah:['msisdn','provider','tujuan','paket','cls'],nonaktif:['msisdn','provider','tgl','alasan']};
 var SP={baru:{provider:4,tujuan:4,paket:6,kartu:3,cls:3},ganti:{msisdn:4,provider:4,alasan:6,kartu:6},ubah:{msisdn:4,provider:4,tujuan:4,paket:4,cls:4},nonaktif:{msisdn:4,provider:4,tgl:6,alasan:6}};
-function lab(k,m){var L={jenis:'Jenis Permintaan',msisdn:m==='nonaktif'?'Nomor Telepon yang Dinonaktifkan':'Nomor Telepon Eksisting',provider:'Provider',tujuan:m==='ubah'?'Tujuan Penggunaan Baru':'Tujuan Penggunaan Nomor',paket:m==='ubah'?'Jenis Paket Baru':'Jenis Paket',kartu:m==='ganti'?'Jenis Kartu Pengganti':'Jenis Kartu SIM',cls:m==='ubah'?'Pengaturan Credit Limit (CLS)':'Butuh Credit Limit (CLS)?',alasan:m==='ganti'?'Alasan Penggantian':'Alasan Penonaktifan',tgl:'Tanggal Efektif Penonaktifan',limit:m==='ubah'?'Nominal Batas Kredit Baru (Rp)':'Nominal Batas Kredit (Rp)'};return L[k]}
+function lab(k,m){var L={jenis:'Jenis Permintaan',msisdn:m==='nonaktif'?'Nomor Telepon yang Dinonaktifkan':'Nomor Telepon Eksisting',provider:'Provider',tujuan:m==='ubah'?'Tujuan Penggunaan Baru (opsional)':'Tujuan Penggunaan Nomor',paket:m==='ubah'?'Jenis Paket Baru':'Jenis Paket',kartu:m==='ganti'?'Jenis Kartu Pengganti':'Jenis Kartu SIM',cls:m==='ubah'?'Pengaturan Credit Limit (CLS)':'Butuh Credit Limit (CLS)?',alasan:m==='ganti'?'Alasan Penggantian':'Alasan Penonaktifan',tgl:'Tanggal Efektif Penonaktifan',limit:m==='ubah'?'Nominal Batas Kredit Baru (Rp)':'Nominal Batas Kredit (Rp)'};return L[k]}
 function pkOpts(it){return pr(PKP[it.provider]||[])}
 function fmt(v){return v?Number(v).toLocaleString('id-ID'):''}
 function val(it,k){if(k==='cls'){var c=it.cls;return c&&(c==='Perlu'||c==='Ubah Limit')&&it.limit?c+' \u2013 Rp '+fmt(it.limit):c}if(k==='kartu')return'Kartu Fisik';if(k==='tgl')return it.tgl?it.tgl.split('-').reverse().join('/'):'';return it[k]||''}
-function done(it){var m=MD[it.jenis];if(!m)return false;return MODES[m].every(function(k){if(k==='cls'&&(it.cls==='Perlu'||it.cls==='Ubah Limit')&&!(Number(it.limit)>0))return false;return!!String(it[k]||'').trim()})}
+function done(it){var m=MD[it.jenis];if(!m)return false;return MODES[m].every(function(k){if(k==='tujuan'&&m==='ubah')return true;if(k==='cls'&&(it.cls==='Perlu'||it.cls==='Ubah Limit')&&!it.limit)return false;return!!it[k]})}
 var reduce=matchMedia('(prefers-reduced-motion:reduce)').matches,L=null,cur='pemohon';
 var today=new Date().toISOString().slice(0,10);
 function nw(){return{jenis:'',provider:'',tujuan:'',paket:'',kartu:'Kartu Fisik',cls:'',limit:'',msisdn:'',alasan:'',tgl:'',qty:1}}
@@ -183,13 +183,13 @@ function pitems(){
     return'<div class="pit"><div class="pih"><i>'+(i+1)+'</i><span>Permintaan</span><b>Qty '+it.qty+'</b></div><div class="pig">'+ks.map(function(k){var v=val(it,k);return'<div class="pf" style="grid-column:span '+(k==='jenis'?4:SP[m][k])+'"><label>'+lab(k,m)+'</label><span class="pbox'+(v?'':' e')+'">'+esc(v||'\u2014')+'</span></div>'}).join('')+'</div></div>'}).join('');
   $('#tot').textContent=$('#ptot').textContent=S.items.reduce(function(a,b){return a+b.qty},0);prog();fit();
 }
-function sel(l,k,o,c,d){return'<label class="f"><span>'+l+'</span><select required data-k="'+k+'"'+(d?' disabled':'')+'><option value="">'+(d?'Pilih provider dulu':'Pilih\u2026')+'</option>'+o.map(function(x){return'<option value="'+esc(x[0])+'"'+(c===x[0]?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')+'</select></label>'}
+function sel(l,k,o,c,d){return'<label class="f"><span>'+l+'</span><select data-k="'+k+'"'+(d?' disabled':'')+'><option value="">'+(d?'Pilih provider dulu':'Pilih\u2026')+'</option>'+o.map(function(x){return'<option value="'+esc(x[0])+'"'+(c===x[0]?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')+'</select></label>'}
 function seg(l,k,o,c){return'<div class="f full"><span>'+l+'</span><div class="seg" role="group" aria-label="'+l+'">'+o.map(function(v){return'<button type="button" data-k="'+k+'" data-v="'+esc(v)+'" aria-pressed="'+(c===v)+'">'+v+'</button>'}).join('')+'</div></div>'}
 function fld(it,k,m){var l=lab(k,m);
   if(k==='kartu')return'<div class="f full"><span>'+l+'</span><div class="seg" role="group" aria-label="'+l+'"><button type="button" disabled aria-pressed="true">Kartu Fisik</button></div></div>';
-  if(k==='cls')return seg(l,'cls',CLSO[m],it.cls)+((it.cls==='Perlu'||it.cls==='Ubah Limit')?'<label class="f full"><span>'+lab('limit',m)+'</span><input required data-k="limit" inputmode="numeric" autocomplete="off" placeholder="20.000" value="'+fmt(it.limit)+'"></label>':'');
-  if(k==='msisdn')return'<label class="f"><span>'+l+'</span><input required data-k="msisdn" type="tel" inputmode="tel" autocomplete="off" placeholder="08xx-xxxx-xxxx" value="'+esc(it.msisdn)+'"></label>';
-  if(k==='tgl')return'<label class="f"><span>'+l+'</span><input required data-k="tgl" type="date" value="'+it.tgl+'"></label>';
+  if(k==='cls')return seg(l,'cls',CLSO[m],it.cls)+((it.cls==='Perlu'||it.cls==='Ubah Limit')?'<label class="f full"><span>'+lab('limit',m)+'</span><input data-k="limit" inputmode="numeric" autocomplete="off" placeholder="20.000" value="'+fmt(it.limit)+'"></label>':'');
+  if(k==='msisdn')return'<label class="f"><span>'+l+'</span><input data-k="msisdn" type="tel" inputmode="tel" autocomplete="off" placeholder="08xx-xxxx-xxxx" value="'+esc(it.msisdn)+'"></label>';
+  if(k==='tgl')return'<label class="f"><span>'+l+'</span><input data-k="tgl" type="date" value="'+it.tgl+'"></label>';
   var o=k==='provider'?PROV:k==='tujuan'?TUJ:k==='paket'?pkOpts(it,m):ALS[m];return sel(l,k,o,it[k],k==='paket'&&!o.length)}
 function fitems(ix){
   $('#items').innerHTML=S.items.map(function(it,i){var m=MD[it.jenis],lock=m&&m!=='baru',dis=lock?' disabled title="Terkunci: 1 nomor per permintaan"':'';
@@ -229,11 +229,6 @@ var pv=$('#pvcol');function tg(o){pv.classList.toggle('open',o);if(L)o?L.stop():
 $('#fab').onclick=function(){tg(true)};$('#pvx').onclick=function(){tg(false);$('#fab').focus()};
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&pv.classList.contains('open'))$('#pvx').click()});
 $('#gen').onclick=function(){var b=this;
-  var invalid=Array.from(document.querySelectorAll('[required]:enabled')).find(function(el){return !el.value.trim()});
-  if(invalid){invalid.focus();if(invalid.value)invalid.value='';invalid.reportValidity();return}
-  var idx=S.items.findIndex(function(it){return !done(it)});
-  if(idx>=0){$('.it[data-i="'+idx+'"]').scrollIntoView({block:'center'});alert('Lengkapi semua pilihan dan nominal yang diperlukan pada permintaan '+(idx+1));return}
-  if(!S.sig){$('#sigUp').focus();alert('Unggah tanda tangan pemohon terlebih dahulu.');return}
   if(!window.html2canvas||!window.jspdf){alert('Library PDF belum termuat. Periksa koneksi internet lalu coba lagi.');return}
   b.disabled=true;b.textContent='Membuat PDF\u2026';
   var k=+ft.dataset.k||1,top=sh.getBoundingClientRect().top,cuts=$$('.pit,.psec,.psig',sh).map(function(n){return(n.getBoundingClientRect().bottom-top)/k});

@@ -134,7 +134,7 @@ export class Records {
     if (this.key.length !== 32) throw new Error('Kunci database tidak valid.');
     return this.key;
   }
-  seal(data: unknown) {
+  private seal(data: unknown) {
     const nonce = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', this.encryptionKey(), nonce);
     const bytes = Buffer.concat([cipher.update(JSON.stringify(data), 'utf8'), cipher.final()]);
@@ -147,7 +147,7 @@ export class Records {
     return JSON.parse(Buffer.concat([cipher.update(bytes.subarray(28)), cipher.final()]).toString('utf8')) as T;
   }
   openAuditValue(data:string) { return this.open<unknown>(data); }
-  transaction<T>(fn: () => T) {
+  private transaction<T>(fn: () => T) {
     this.db.exec('BEGIN IMMEDIATE');
     try {
       const result = fn();
@@ -198,24 +198,6 @@ export class Records {
       }
       return incoming.size;
     });
-  }
-  extendComputers(){
-    for(const sheet of this.db.prepare('SELECT * FROM ops_asset_sheet').all()){
-      if(!/^pc[\s/&-]*laptop$/i.test(String(sheet.name)))continue;
-      const headers=JSON.parse(String(sheet.headers)),calc=JSON.parse(String(sheet.calc));
-      const extra=[['User',/^(user|nama user)$/i],['Departemen',/^(department|departemen)$/i],['MAC Address',/^mac( address)?$/i]]
-        .filter(([,pattern])=>!headers.some(h=>(pattern as RegExp).test(h))).map(([name])=>name);
-      if(!extra.length)continue;
-      this.transaction(()=>{
-        const update=this.db.prepare('UPDATE ops_asset_row SET cells=? WHERE gid=? AND row=?');
-        for(const r of this.db.prepare('SELECT * FROM ops_asset_row WHERE gid=?').all(sheet.gid)){
-          const values=this.open<string[]>(String(r.cells));
-          while(values.length<headers.length)values.push('');
-          update.run(this.seal([...values,...extra.map(()=>'')]),sheet.gid,r.row);
-        }
-        this.db.prepare('UPDATE ops_asset_sheet SET headers=?,calc=?,rev=rev+1 WHERE gid=?').run(JSON.stringify([...headers,...extra]),JSON.stringify([...calc,...extra.map(()=>false)]),sheet.gid);
-      });
-    }
   }
   assetSheets() {
     return this.db.prepare(`SELECT s.gid, s.name, COUNT(r.row) AS count FROM ops_asset_sheet s
@@ -285,28 +267,9 @@ export class Records {
     if (!row) throw new Error('Outlet belum diimpor.');
     const source = this.open<OutletDataset>(String(row.outlet_feed));
     const changes: OutletChange[] = this.db.prepare('SELECT * FROM ops_outlet_change ORDER BY code').all().map(row => ({
-      code: String(row.code), action: row.action as OutletChange['action'], fields: row.action==='delete'?{}:this.open<OutletChange['fields']>(String(row.fields)),
+      code: String(row.code), action: row.action as OutletChange['action'], fields: this.open<OutletChange['fields']>(String(row.fields)),
     }));
     return { source, changes };
-  }
-  directoryPhones(){
-    const lists=this.outletPhones();
-    const {source,changes}=this.outletData();
-    const h=source.info.findIndex(row=>row.includes('Outlet')&&row.includes('Alamat'));
-    const name=source.info[h]?.indexOf('Outlet'),phone=source.info[h]?.indexOf('Telepon');
-    const primary=new Map<string,string>();
-    if(phone>=0)for(const row of source.info.slice(h+1))primary.set(outletCode(row[name]||''),row[phone]||'');
-    for(const change of changes){
-      if(change.action==='delete')primary.delete(change.code);
-      else if(typeof change.fields.telp==='string')primary.set(change.code,change.fields.telp);
-    }
-    for(const [code,value] of primary){
-      const num=formatOutletPhone(formatOutletPhone(value).replace(/[\s().-]/g,''));
-      if(!/^0\d{7,14}$/.test(num))continue;
-      const list=lists.get(code)||[];
-      if(!list.some(p=>p.num===num))lists.set(code,[...list,{num,provider:'',type:'Phone',tags:[],review:false}]);
-    }
-    return lists;
   }
   outletPhones(){
     const {source,changes}=this.outletData();
@@ -366,39 +329,14 @@ export class Records {
       .sort((a, b) => Number(a.code) - Number(b.code));
   }
   outletWrite(body: Fields) {
-    if(body.action==='bulk'){
-      const rows=body.rows;
-      if(!Array.isArray(rows)||!rows.length||rows.length>500)return {ok:false,error:'Select 1–500 rows.'};
-      try{
-        return this.transaction(()=>{
-          const seen=new Set<string>();
-          for(const [i,item] of rows.entries()){
-            if(!item||!['create','update'].includes(item.action))throw Error('Invalid row '+(i+2));
-            const code=outletCode(String(item.kode||item.fields?.kode||item.outlet||''));
-            if(seen.has(code))throw Error('Duplicate row '+(i+2));
-            seen.add(code);
-            const result=this.writeOutlet(item);
-            if(!result.ok)throw Error('Row '+(i+2)+' · '+result.error);
-          }
-          return {ok:true};
-        });
-      }catch(error){return {ok:false,error:/^(Row|Duplicate row|Invalid row)/.test(error.message)?error.message:'Import cancelled.'}}
-    }
-    return this.transaction(()=>this.writeOutlet(body));
-  }
-  private writeOutlet(body:Fields){
     const action = body.action ?? 'update';
     const input = body.fields as Fields | undefined;
-    if (action !== 'delete' && action !== 'create' && action !== 'update') return { ok: false, error: 'Invalid action.' };
+    if (action !== 'create' && action !== 'update') return { ok: false, error: 'Invalid action.' };
     const code = outletCode(String(action === 'create' ? input?.kode ?? '' : body.kode ?? body.outlet ?? ''));
     if (!code || code === '000') return { ok: false, error: 'Invalid outlet code.' };
+    return this.transaction(() => {
       const existing = this.outlets().get(code);
       if (action === 'create' ? existing : !existing || existing.name !== body.outlet) return { ok: false, error: 'The outlet has changed. Reload the data.' };
-      if(action==='delete'){
-        this.db.prepare("INSERT INTO ops_outlet_change VALUES(?,'delete',?) ON CONFLICT(code) DO UPDATE SET action='delete'").run(code,this.seal({}));
-        return {ok:true};
-      }
-      if(action==='create'&&this.db.prepare("SELECT 1 FROM ops_outlet_change WHERE code=? AND action='delete'").get(code))return {ok:false,error:'Archived outlet code. Use a new code.'};
       if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, error: 'Outlet details are incomplete.' };
       const fields: Fields = {};
       for (const field of ['name','status','open','telp','email','alamat','kel','kec','kota','prov','pos','cv','geo','sa']) {
@@ -446,5 +384,6 @@ export class Records {
       this.db.prepare('INSERT INTO ops_outlet_change VALUES (?,?,?) ON CONFLICT(code) DO UPDATE SET action=excluded.action,fields=excluded.fields')
         .run(code, String(storedAction), this.seal(storedFields));
       return { ok: true };
+    });
   }
 }

@@ -395,7 +395,7 @@ function icon(k, x, y, s, color){
   let swBuilt = false;
 function swPanel(s){
   const el = $("#swBody");
-  if (!s || !s.enabled){ swBuilt = false; setHtml(el, "sw", "off", '<p class="empty">Switch is not configured. Check the collector settings on the portal server.</p>'); return; }
+  if (!s || !s.enabled){ swBuilt = false; setHtml(el, "sw", "off", '<p class="empty">Switch is not configured (set SWITCH_HOST and SWITCH_PASS in start.ps1).</p>'); return; }
   const d = s.data;
   if (!d){ swBuilt = false; setHtml(el, "sw", "err" + s.error, `<p class="empty">${s.error ? "Could not read switch: " + esc(s.error) : "Loading switch data…"}</p>`); return; }
   if (!swBuilt){
@@ -409,7 +409,7 @@ function swPanel(s){
   const slow = p => p.running && /^ether/.test(p.name) && /^(10|100)M/i.test(p.speed || "");
   const cls = p => p.disabled ? "dis" : p.flaps_recent > 0 ? "flap" : !p.running ? "" : slow(p) ? "slow" : "up";
   const up = d.ports.filter(p => p.running).length;
-  $("#swMeta").textContent = `${d.identity} · ${d.board||"MikroTik"} · ${(d.ips||[]).join(" / ")} · ${up}/${d.ports.length} ports up · CPU ${d.cpu}%${d.temperature != null ? " · " + d.temperature + " °C" : ""} · uptime ${d.uptime || "–"}${s.error ? " · Last successful sample" : ""}`;
+  $("#swMeta").textContent = `${esc(d.identity)} · ${up}/${d.ports.length} ports up · CPU ${d.cpu}%${d.temperature != null ? " · " + d.temperature + " °C" : ""} · uptime ${d.uptime || "–"}`;
   const attn = d.ports.filter(p => p.flaps_recent > 0 || p.errors > 0 || slow(p));
   const top = d.ports.filter(p => p.running).sort((a, b) => ((b.rx || 0) + (b.tx || 0)) - ((a.rx || 0) + (a.tx || 0))).slice(0, 5);
   const tip = p => esc([p.name + (p.comment ? " – " + p.comment : ""), "speed: " + (p.speed || "unknown"), `↓ ${rate(p.rx)}  ↑ ${rate(p.tx)}`, `total link downs: ${p.link_downs} (since dashboard started: ${p.flaps})`].join("\n"));
@@ -419,10 +419,9 @@ function swPanel(s){
   d.ports.filter(p => p.running).forEach(p => { const k = spd(p.speed); speedCount[k] = (speedCount[k] || 0) + 1; });
   const speedChips = Object.entries(speedCount).sort((a, b) => parseFloat(b[0]) * (/G/.test(b[0]) ? 1000 : 1) - parseFloat(a[0]) * (/G/.test(a[0]) ? 1000 : 1))
     .map(([k, n]) => `<span class="chip">${esc(k)} · ${n} port</span>`).join("");
-  setHtml($("#swPorts"), "sw", JSON.stringify(d) + (s.error || ""), `
+  setHtml($("#swPorts"), "sw", JSON.stringify(d), `
     <div class="ports">${d.ports.map(p => `<div class="port ${cls(p)} ${p.running ? spdCls(p.speed) : ""}" title="${tip(p)}"><span class="pn">${esc(p.name.replace(/^ether/, "").replace(/^sfp-?(sfpplus)?/, "S"))}</span><b class="ps">${p.running ? esc(spd(p.speed)) : "–"}</b><small>${p.disabled ? "off" : p.running ? "link" : "down"}</small></div>`).join("")}</div>
     ${speedChips ? `<div class="chips" style="margin-top:0">${speedChips}</div>` : ""}
-    ${s.error ? `<p class="errnote">Could not refresh switch: ${esc(s.error)}</p>` : ""}
     ${d.speed_note ? `<p class="errnote">The speeds above are the configured values, not the negotiated ones (${esc(d.speed_note)}). Give the dashboard user on the switch the "read" and "test" policies so the real link speed can be read.</p>` : ""}
     <div class="legend2"><span class="lg s10g">10G</span><span class="lg s25g">2.5G</span><span class="lg s1g">1G</span><span class="lg s100m">10/100M</span><span class="lg flapk">Flapping</span><span class="lg downk">Down</span></div>
     <div class="grid2"><div><b>Needs attention</b>${attn.length ? `<ul class="list">${attn.map(p => `<li><span><b>${esc(p.name)}</b><div class="sub">${esc(p.comment || "")}</div></span><span class="sub" style="text-align:right">${p.flaps_recent > 0 ? `<span class="crit-t">flap ${p.flaps_recent}x · last ${hhmm(p.last_flap)}</span> · ` : ""}${slow(p) ? `<span class="warn-t">${esc(p.speed)}</span> · ` : ""}${p.errors ? p.errors + " error · " : ""}link down ${p.link_downs}</span></li>`).join("")}</ul>` : '<p class="empty">All ports normal.</p>'}</div>

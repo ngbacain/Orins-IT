@@ -161,7 +161,7 @@ footer{text-align:center;color:var(--mut);padding:40px 16px 130px;font-size:13px
 
 nav.glass .links{display:flex;flex-wrap:wrap;justify-content:center;margin:auto}
 nav.glass .links a{white-space:nowrap;font-size:13px;padding:9px}
-nav.glass .links a[aria-current]{background:#efe6fa;color:var(--v);font-weight:700}
+nav.glass .links a:first-child{background:#efe6fa;color:var(--v);font-weight:700}
 body>section[id]{scroll-margin-top:145px}
 .billhead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:linear-gradient(115deg,#f3eafa,#fff4df);border-radius:18px;padding:16px;color:var(--v)}
 .billhead select,.billhead strong{display:block;font:inherit;font-weight:700;margin-top:5px}
@@ -186,28 +186,15 @@ body>section[id]{scroll-margin-top:145px}
 .bill-number div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-top:8px;font-size:13px}
 @media(max-width:520px){.billhead,.export-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}.billhead span{grid-column:1/-1}.billhead select,.export-period select{width:100%;padding:6px}.bill-number strong{float:none;display:block}.bill-download .btn{flex:auto;padding-inline:8px}}
 </style>
-<style>
-body:not([data-page="home"]) :is(#outletHome,#newopen,#upcoming),
-body:not([data-page="directory"]) :is(#directory,#grid,#outletList),
-body:not([data-page="statistik"]) #statistik,body[data-page="statistik"] #outlet,
-[data-can-edit="false"] .edit-only{display:none!important}
-body:not([data-page="home"]) :is(#outlet,#statistik){padding-top:var(--nav-gap,145px)}
-#addBtn{position:fixed;z-index:45;right:22px;bottom:max(92px,calc(var(--filters,60px) + 20px));width:54px;height:54px;display:grid;place-content:center;padding:0;border-radius:50%;font-size:30px;box-shadow:0 8px 28px #52257642}
-.sagrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:20px}
-.sagrid .sa{padding:22px;border:1px solid #e4dbf2;border-top:4px solid #8657ba;background:linear-gradient(150deg,#faf7ff,white 65%);box-shadow:0 8px 22px #4e27660b}
-.sa .row{flex-wrap:wrap;gap:10px;padding-bottom:14px;border-bottom:1px solid #eee8f6}
-.sa .chips{margin-top:16px;gap:8px}
-.sa .mini{padding:8px 12px;background:white;border:1px solid #e3d9ee;border-radius:10px}
-.sa .mini:hover{background:#f5efff}
-</style></head>
-<body data-page="home">
+</head>
+<body>
 <div class="blobs"><i></i><i></i><i></i></div>
 <nav class="glass">
   <img src="assets/logo.png" onerror="this.onerror=null;this.src='logo.png'" alt="Orins Martabak Pizza">
-  <div class="links"><a href="#outletHome" aria-current="location">Home</a><a href="#newopen">New openings</a><a href="#upcoming">Upcoming</a><a href="#directory">Outlets</a><a href="#statistik">SA Teams</a></div>
+  <div class="links"><a href="#outletHome" aria-current="location">↑ Top</a><a href="#newopen">New openings</a><a href="#upcoming">Upcoming</a><a href="#directory">Outlets</a><a href="#statistik">SA Teams</a></div>
   <span class="pill" id="sync"><i class="dot"></i><span>Connecting…</span></span>
+  <button class="btn" id="addBtn" style="padding:8px 16px;white-space:nowrap">+ Add outlet</button>
 </nav>
-<button class="btn" id="addBtn" aria-label="Add outlet" title="Add outlet">+</button>
 
 <section class="hero" id="outletHome">
   <span class="pill hr">Reference updated: <b id="lastUp">–</b></span>
@@ -229,9 +216,6 @@ body:not([data-page="home"]) :is(#outlet,#statistik){padding-top:var(--nav-gap,1
     <div class="directory-actions">
       <div class="seg" role="group" aria-label="Outlet view"><button type="button" data-view="cards" aria-pressed="true" class="on">Cards</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
 
-      <button type="button" class="btn ghost edit-only" id="template">Template</button>
-      <button type="button" class="btn ghost edit-only" id="bulk">Bulk update</button>
-      <input type="file" id="bulkFile" accept=".xlsx" hidden>
       <button type="button" class="btn ghost" id="exportCsv">Export CSV</button>
       <button type="button" class="btn ghost" id="exportExcel">Export Excel</button>
       <button type="button" class="btn ghost" id="clearOutletFilter" hidden>Clear outlet filter</button>
@@ -282,31 +266,11 @@ let DATA=[],AREAS=[],HASH="",filt={q:"",s:"",c:"",a:"",o:""},pending={},pendNew=
 gsap.registerPlugin(ScrollTrigger);
 const lenis=reducedMotion.matches?null:new Lenis({lerp:.09});
 if(lenis){lenis.on("scroll",ScrollTrigger.update);gsap.ticker.add(t=>lenis.raf(t*1000));gsap.ticker.lagSmoothing(0)}
-function markPage(id){
-  $$("nav .links a").forEach(a=>{if(a.hash==="#"+id)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current")});
-}
-function measureNav(){
- document.body.style.setProperty("--nav-gap",($("nav").getBoundingClientRect().bottom+24)+"px");
- document.body.style.setProperty("--filters",$("#fbar").offsetHeight+"px");
-}
-function showPage(id){
- const page=["statistik","directory"].includes(id)?id:"home";
- document.body.dataset.page=page;measureNav();markPage(id);
- lenis?.resize();ScrollTrigger.refresh();
- const y=page==="home"&&id!=="outletHome"?Math.max(0,scrollY+$("#"+id).getBoundingClientRect().top-$("nav").offsetHeight-24):0;
- if(lenis)lenis.scrollTo(y,{immediate:true});else scrollTo(0,y);
-}
-$$("nav .links a").forEach(a=>a.onclick=e=>{e.preventDefault();showPage(a.hash.slice(1))});
-addEventListener("resize",measureNav);
-addEventListener("scroll",()=>{
- if(document.body.dataset.page!=="home")return;
- let id="outletHome";
- for(const n of [$("#newopen"),$("#upcoming")])
-   if(!n.hidden&&scrollY>5&&(n.getBoundingClientRect().top<innerHeight*.4||scrollY+innerHeight>=document.documentElement.scrollHeight-3))id=n.id;
- markPage(id);
-},{passive:true});
-let archivedMax=0;
-function results(){list(true);showPage("directory")}
+$$('nav a[href^="#"]').forEach(a=>a.onclick=e=>{
+  $$('nav a[href^="#"]').forEach(link=>{if(link===a)link.setAttribute("aria-current","location");else link.removeAttribute("aria-current")});
+  if(!lenis){e.preventDefault();$(a.getAttribute('href')).scrollIntoView();return;}
+  e.preventDefault();lenis.scrollTo(a.getAttribute("href"),{offset:-($("nav").offsetHeight+22)});
+});
 
 /* ===== PARSE & MERGE (key: outlet code) ===== */
 const kode=s=>{const m=String(s).match(/MPO-?\s*(\d+)/i)||String(s).match(/^\s*(\d{1,3})\b/);return m?String(+m[1]).padStart(3,"0"):null};
@@ -359,7 +323,7 @@ async function sync(first){
     const m=merge(info,jam,spv,phone,pos);
     const map=new Map(m.list.map(o=>[o.kode,o]));
     for(const {code,action,fields} of changes){
-      if(action==="delete"){map.delete(code);archivedMax=Math.max(archivedMax,+code);delete pendNew[code];delete pending[code]}
+      if(action==="delete")map.delete(code);
       else if(action==="create")map.set(code,{...fields,kode:code,phones:fields.phones||[],logins:fields.logins||[],sa:fields.sa||"",spv:fields.spv||[]});
       else if(map.has(code))Object.assign(map.get(code),fields);
     }
@@ -431,7 +395,7 @@ function render(first,old={}){
   cs.innerHTML='<option value="">All cities</option>'+cities.map(x=>`<option>${esc(x)}</option>`).join("");cs.value=cv;
   const ss=$("#sasel"),sv=ss.value;ss.innerHTML='<option value="">All SA</option>'+AREAS.map(a=>`<option>${esc(a.sa)}</option>`).join("");ss.value=sv;
   renderTop(first);list(first,old);
-  if(first&&linkedOutlet)requestAnimationFrame(()=>showPage("directory"));
+  if(first&&linkedOutlet)requestAnimationFrame(()=>$("#directory").scrollIntoView({block:"start"}));
   $("#sas").innerHTML=AREAS.map(a=>`<div class="glass sa rv"><div class="row"><b>SA · ${esc(a.sa)}</b><span class="badge">${a.n} outlet${a.n===1?"":"s"} · ${a.so} SO</span></div><div class="chips">${DATA.filter(o=>o.sa===a.sa).map(o=>`<button class="mini" data-k="${o.kode}">${esc(o.name.replace(/^MPO-/,""))}</button>`).join("")}</div>${a.flo.length?`<small class="flo">Backup SO: ${a.flo.map(f=>esc(f.name)+(f.hp?" · "+wa(f.hp):"")).join(" · ")}</small>`:""}</div>`).join("");
   $$(".mini").forEach(b=>b.onclick=()=>detail(b.dataset.k,pagerCodes(b.closest(".sa"),".mini"),b));
   scrollFx(first)}
@@ -708,11 +672,11 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   <div class="oviews">${viewLabels.map((key,i)=>`<button data-view="${key}" aria-pressed="${i===0}">${key}</button>`).join("")}</div>
   <section data-page="Overview"><div id="snapshot" data-live>Loading overview…</div>
   <div class="note" style="margin:12px 0 0" ${canEditOutlet?"":"hidden"}>Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
-  <dl class="kv">${row("Opening date",o.open?`${fmtD(o.open)} (${rel(days(o.open))})`:(o.status==="Upcoming"?"Not set":""))}${row("Location",o.geo?`<a href="https://www.google.com/maps?q=${encodeURIComponent(o.geo.replace(/\s/g,""))}" target="_blank" rel="noopener">${esc(o.geo)} ↗</a>`:"")}${row("Address",esc([o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos].filter(Boolean).join(", ")))}${row("Phone",o.telp?`<a href="https://wa.me/${o.telp.replace(/^0/,"62")}" target="_blank" rel="noopener">${esc(o.telp)}</a>`:"")}${row("Email",esc(o.email))}${row("Company (CV)",esc(o.cv))}
+  <dl class="kv">${row("Opening date",o.open?`${fmtD(o.open)} (${rel(days(o.open))})`:(o.status==="Upcoming"?"Not set":""))}${row("Location",o.geo?`<a href="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}" target="_blank" rel="noopener">${esc(o.geo)} ↗</a>`:"")}${row("Address",esc([o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos].filter(Boolean).join(", ")))}${row("Phone",o.telp?`<a href="https://wa.me/${o.telp.replace(/^0/,"62")}" target="_blank" rel="noopener">${esc(o.telp)}</a>`:"")}${row("Email",esc(o.email))}${row("Company (CV)",esc(o.cv))}
   ${row("Weekday",o.jam?jamTxt(o.jam.wd):"")}${row("Weekend",o.jam?jamTxt(o.jam.we):"")}${row("SA (Area Supervisor)",esc(o.sa)||NA)}${row("SO (Outlet Supervisor)",o.spv.map(x=>`${esc(x.name)}${x.hp?" · "+wa(x.hp):""}`).join("<br>")||NA)}</dl>
   ${o.geo?`<iframe class="map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}&z=16&output=embed"></iframe>`:""}
 
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="ed">Edit</button><button class="btn ghost edit-only" id="deleteOutlet">Delete</button></div></section>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px"><button class="btn" id="ed">Edit</button></div></section>
   <section data-page="Numbers" hidden>${phoneHtml(o)}</section><section data-page="POS" hidden>${posHtml(o)}</section>
   <section data-page="Assets" hidden><div class="sec">Linked assets</div><div id="related-assets" data-live>Loading…</div></section>
   <section data-page="Bills" data-live hidden>Loading…</section>`,direction);
@@ -722,9 +686,6 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   $('[data-outlet-step="1"]').disabled=index>=count-1;
   $("#ed").onclick=()=>edit(o);
   outletTabs(o,page);
-  $("#deleteOutlet").onclick=async()=>{
-    if(canEditOutlet&&confirm("Remove "+o.name+" from active records?")&&await post({action:"delete",outlet:o.name},"Outlet archived"))close();
-  };
   $$("#box .cp[data-c]").forEach(b=>b.onclick=()=>copyTxt(b.dataset.c));
 
   $$("#seg button").forEach(b=>b.onclick=async()=>{if(!canEditOutlet||b.dataset.s===status)return;
@@ -846,7 +807,7 @@ async function post(body,okMsg){
   try{const r=await fetch(apiUrl(),{method:"POST",headers:{"Content-Type":"text/plain"},body:JSON.stringify(body)}).then(r=>r.json());
     if(r.ok){setTimeout(sync,250);window.opsChanged?.("outlets")}toast(r.ok?okMsg:"Failed: "+(r.error||"unknown error"));return !!r.ok}
   catch(e){toast("Could not reach the outlet database.");return false}}
-function addOutlet(){if(!canEditOutlet)return;const nx=String(Math.max(archivedMax,...DATA.map(o=>+o.kode))+1).padStart(3,"0"),
+function addOutlet(){if(!canEditOutlet)return;const nx=String(Math.max(0,...DATA.map(o=>+o.kode))+1).padStart(3,"0"),
   t=(id,l,v,w,ph)=>`<label class="${w||""}">${l}<input id="${id}" value="${esc(v||"")}" placeholder="${ph||""}"></label>`;
   modal(`<h2 style="color:var(--v);margin-bottom:14px">Add outlet</h2><div class="f">
   ${t("n_kode","Outlet code (number)",nx)}${t("n_name","Outlet name","","","e.g. Andara")}
@@ -968,39 +929,6 @@ void refreshBillRange();
 addEventListener("orins:records-changed",event=>{if(event.detail==="billing")void refreshBillRange()});
 addEventListener("message",event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==="orins:module-visible")void refreshBillRange()});
 $("#addBtn").onclick=addOutlet;
-measureNav();
-const bulkColumns=["kode","name","status","email","telp","alamat","kel","kec","kota","prov","pos","cv","geo","sa"];
-$("#template").onclick=async()=>{
- if(!canEditOutlet)return;
- try{
-   const X=await loadExcel(),book=X.utils.book_new();
-   const values=[bulkColumns,...filteredOutlets().map(o=>bulkColumns.map(k=>String(o[k]??"")))];
-   const sheet=X.utils.aoa_to_sheet(values);
-   sheet["!cols"]=bulkColumns.map(k=>({wch:["name","alamat","email"].includes(k)?38:18}));
-   X.utils.book_append_sheet(book,sheet,"Outlets");X.writeFile(book,"Outlet-template.xlsx");
- }catch{toast("Template unavailable")}
-};
-$("#bulk").onclick=()=>{if(canEditOutlet)$("#bulkFile").click()};
-$("#bulkFile").onchange=async e=>{
- const file=e.target.files[0];e.target.value="";if(!canEditOutlet||!file)return;
- try{
-   const X=await loadExcel(),book=X.read(await file.arrayBuffer(),{type:"array"});
-   const [header,...values]=X.utils.sheet_to_json(book.Sheets[book.SheetNames[0]],{header:1,raw:false,defval:"",blankrows:false});
-   if(JSON.stringify(header)!==JSON.stringify(bulkColumns))throw Error("Use the original template headings.");
-   const rows=[];
-   for(const [i,row] of values.entries()){
-     const kode=String(row[0]).trim().padStart(3,"0"),o=DATA.find(x=>x.kode===kode);
-     if(!/^\d{3,}$/.test(kode)||!+kode)throw Error("Invalid code in row "+(i+2));
-     const fields={};
-     bulkColumns.forEach((k,j)=>{const v=row[j].trim();if(j&&v&&v!==String(o?.[k]??"").trim())fields[k]=v});
-     if(fields.geo){fields.geo=pg(fields.geo);if(!fields.geo)throw Error("Invalid coordinates in row "+(i+2))}
-     if(!o)rows.push({action:"create",fields:{kode,...fields}});
-     else if(Object.keys(fields).length)rows.push({action:"update",outlet:o.name,fields});
-   }
-   if(!rows.length)return toast("No changes.");
-   if(confirm("Apply "+rows.length+" outlet changes? Blank cells will be ignored."))await post({action:"bulk",rows},"Outlets updated");
- }catch(error){toast(error.message||"Invalid workbook")}
-};
 $("#clearOutletFilter").onclick=()=>{linkedOutlet="";list(false)};
 $("#outletList").addEventListener("click",event=>{
   const button=event.target.closest("[data-list-outlet]");if(button)detail(button.dataset.listOutlet,filteredOutlets().map(o=>o.kode),button);
@@ -1010,12 +938,12 @@ $$(".directory-head [data-view]").forEach(button=>button.onclick=()=>{
 });
 $("#exportCsv").onclick=()=>exportOutlets("csv");
 $("#exportExcel").onclick=()=>exportOutlets("xlsx");
-$("#ftog").onclick=event=>{event.currentTarget.setAttribute("aria-expanded",String($("#fbar").classList.toggle("open")));measureNav()};
+$("#ftog").onclick=event=>{event.currentTarget.setAttribute("aria-expanded",String($("#fbar").classList.toggle("open")))};
 (function(){if(document.documentElement.dataset.module==="outlet")return;const t=["assets/logo.png","logo.png"];(function n(){if(!t.length)return;const u=t.shift(),i=new Image();i.onload=()=>$("link[rel=icon]").href=u;i.onerror=n;i.src=u})()})();
 addEventListener("error",e=>toast("Error: "+e.message));
-$("#q").oninput=e=>{filt.q=e.target.value;results()};$("#sasel").onchange=e=>{filt.a=e.target.value;results()};$("#city").onchange=e=>{filt.c=e.target.value;results()};
-$$(".chip[data-o]").forEach(b=>b.onclick=()=>{$$(".chip[data-o]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.o=b.dataset.o;results()});
-$$(".chip[data-s]").forEach(b=>b.onclick=()=>{$$(".chip[data-s]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.s=b.dataset.s;results()});
+$("#q").oninput=e=>{filt.q=e.target.value;list(true)};$("#sasel").onchange=e=>{filt.a=e.target.value;list(true)};$("#city").onchange=e=>{filt.c=e.target.value;list(true)};
+$$(".chip[data-o]").forEach(b=>b.onclick=()=>{$$(".chip[data-o]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.o=b.dataset.o;list(true)});
+$$(".chip[data-s]").forEach(b=>b.onclick=()=>{$$(".chip[data-s]").forEach(x=>x.classList.remove("on"));b.classList.add("on");filt.s=b.dataset.s;list(true)});
 document.addEventListener("visibilitychange",()=>!document.hidden&&sync());
 addEventListener("message",event=>{if(event.origin===location.origin&&event.source===window.parent&&event.data==="orins:module-visible")sync()});
 addEventListener("orins:records-changed",event=>{if(event.detail==="outlets")sync()});

@@ -15,7 +15,6 @@ $inventory = [ordered]@{
     hostname = $computer.Name
     manufacturer = $computer.Manufacturer
     model = $computer.Model
-    macAddresses = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.MacAddress -and $_.Status -eq 'Up' } | Select-Object -ExpandProperty MacAddress -Unique)
     serialNumber = ([string]$bios.SerialNumber).Trim()
     os = [ordered]@{ name = $os.Caption; version = $os.Version; build = $os.BuildNumber }
     processors = @($processors | ForEach-Object { $_.Name.Trim() })

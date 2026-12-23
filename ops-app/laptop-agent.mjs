@@ -3,7 +3,7 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 export const agentGroup = 'windows-laptop-agents';
 const agentName = 'Windows Laptop Agents';
 const headers = ['Hostname', 'Manufacturer', 'Model', 'Serial Number', 'Operating System',
-  'Windows Build', 'Processor', 'RAM (GB)', 'Storage (GB)', 'Last Report (WIB)', 'MAC Address'];
+  'Windows Build', 'Processor', 'RAM (GB)', 'Storage (GB)', 'Last Report (WIB)'];
 const reportClock = new Intl.DateTimeFormat('en-GB', {dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const text = (value, length) => typeof value === 'string' && value.length <= length;
 const capacity = value => Number.isSafeInteger(value) && value >= 0;
@@ -32,7 +32,6 @@ function reportedCells(data, receivedAt) {
     [data.os.version,data.os.build].filter(Boolean).join(' / '), data.processors.join(' / '),
     gb(data.memoryBytes), data.storage.map(d=>[d.model,gb(d.sizeBytes)].filter(Boolean).join(' · ')).join(' / '),
     reportClock.format(receivedAt),
-    Array.isArray(data.macAddresses)?data.macAddresses.filter(m=>typeof m==='string'&&/^(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}$/i.test(m)).slice(0,8).join(', '):'',
   ];
 }
 
@@ -82,6 +81,6 @@ export class LaptopAgents {
     const data=this.db.prepare('SELECT rowid AS row,cells,received FROM laptop_agent WHERE cells IS NOT NULL ORDER BY hostname').all();
     const rev=createHash('sha256').update(JSON.stringify(data)).digest('hex');
     return {ok:true,name:agentName,headers,calc:headers.map(()=>true),readonly:true,rev,unchanged:rev===previous,
-      rows:rev===previous?[]:data.map(r=>({row:r.row,v:headers.map((_,i)=>JSON.parse(r.cells)[i]||'')}))};
+      rows:rev===previous?[]:data.map(r=>({row:r.row,v:JSON.parse(r.cells)}))};
   }
 }

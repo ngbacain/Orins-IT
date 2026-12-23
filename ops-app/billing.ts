@@ -101,7 +101,7 @@ export class Billing {
       else list.push({code,name:outlet.name,provider,internet});
       numbers.set(num,list);
     };
-    for(const [code,phones] of this.records.directoryPhones())for(const p of phones)add(code,p.num,p.provider,p.type);
+    for(const [code,phones] of this.records.outletPhones())for(const p of phones)add(code,p.num,p.provider,p.type);
     return [...numbers].map(([number,list])=>({number,...list[0],ambiguous:new Set(list.map(o=>o.code)).size>1}));
   }
 

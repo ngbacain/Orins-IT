@@ -1,14 +1,12 @@
-import {computer,computerView,prepareComputerWrite,bridgeIps,saveAgentLinks} from './device-links.ts';
-import { Directory } from './directory.ts';
 import { Billing, billingPhone } from './billing.ts';
 import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
 import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFileSync, mkdirSync, statSync } from 'node:fs';
+import { readFileSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, resolve, extname } from 'node:path';
+import { join, resolve, extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { stripTypeScriptTypes } from 'node:module';
 import { csvRows, files, legacyPage, phoneDirectory, summarizePhoneDirectory } from './integrations.ts';
@@ -66,44 +64,6 @@ const billing = new Billing(db,records,billingLabels);
 const operations = new Operations(db, records);
 db.exec("CREATE TABLE IF NOT EXISTS shift_schedule (user_id INTEGER PRIMARY KEY, document TEXT NOT NULL) STRICT");
 export const access=new Access(db);
-records.extendComputers();
-const registry=new Directory(db,records,billing,access);
-registry.seedPeople();
-const dataDirectory=resolve(database,'..');
-let directoryImportStatus='waiting';
-let lastDirectoryPackage='';
-let nextDirectoryCheck=0;
-function importDirectoryPackage(){
-  if(database===':memory:'||Date.now()<nextDirectoryCheck)return;
-  nextDirectoryCheck=Date.now()+5000;
-  let signature='';
-  try{
-    // The Windows installer and operators stage files in the app's data folder.
-    // OPS_DB may point to a separate drive, but still controls the encryption key.
-    const folders=[...new Set([dataDirectory,join(app,'data')])];
-    const locate=(name:string)=>folders.map(folder=>join(folder,name))
-      .find(path=>statSync(path,{throwIfNoEntry:false})?.isFile());
-    const portable=locate('directory-transfer.enc');
-    const path=portable||locate('directory-pack.enc');
-    if(!path){directoryImportStatus='package-missing';return}
-    const pack=statSync(path);
-    const transferStore=join(dirname(path),'directory-transfer');
-    const key=portable?statSync(transferStore+'.key',{throwIfNoEntry:false}):null;
-    if(portable&&!key){directoryImportStatus='transfer-key-missing';return}
-    signature=[path,pack.mtimeMs,pack.size,key?.mtimeMs,key?.size].join(':');
-    if(signature===lastDirectoryPackage)return;
-    if(pack.size>16_000_000||key&&key.size!==32)throw Error('Invalid transfer files');
-    const source=portable?new Records(db,transferStore):records;
-    const count=registry.importPackage(readFileSync(path,'utf8'),source);
-    lastDirectoryPackage=signature;
-    directoryImportStatus='imported';
-    if(count)console.info('Directory entries imported:',count);
-  }catch{
-    if(directoryImportStatus!=='failed')console.warn('Directory import failed. Verify the transfer files and their keys.');
-    directoryImportStatus='failed';
-  }
-}
-importDirectoryPackage();
 access.installAudit(value=>records.openAuditValue(value));
 
 const html = readFileSync(join(app, 'index.html'), 'utf8');
@@ -190,19 +150,8 @@ async function assetSource(params: URLSearchParams, body?: Record<string, unknow
     return { ok: true, sheets: [...(catalog?assetCatalog(records):records.assetSheets()), laptopAgents.summary()] };
   }
   if (records.ready()) {
-    if(body){
-      const sheet=records.assetSheets().find(x=>x.gid===String(body.gid));
-      if(sheet&&computer(String(sheet.name))){
-        const problem=prepareComputerWrite(body,records.assetList(String(sheet.gid)));
-        if(problem)return {ok:false,error:problem};
-      }
-      return records.assetWrite(body);
-    }
+    if (body) return records.assetWrite(body);
     const gid=params.get('gid')||'', revision=params.get('rev')||undefined;
-    if(catalog&&computer(String(records.assetSheets().find(x=>x.gid===gid)?.name||''))){
-      const wifi=monitorUrl?await monitor().then(p=>p.wifi).catch(()=>null):null;
-      return computerView(records.assetList(gid),wifi,laptopAgents.list(null).rows,registry.stored('people').map(({label,value})=>({label,value})),revision);
-    }
     return groupedAssetList(records,gid,revision)||records.assetList(gid,revision);
   }
   if (!body && params.get('action') === 'sheets' && !assetsUrl) return {ok:true,sheets:[laptopAgents.summary()]};
@@ -374,8 +323,7 @@ async function summary(): Promise<Summary> {
   const outletPhones = outletData
     ? summarizePhoneDirectory(outletData.source.phone, new Set(records.outlets().keys()), outletData.changes)
     : null;
-  const telecom=registry.numbers();
-  const phones = telecom.length ? {numbers:telecom.length,outlets:outletPhones?.outlets||0,review:outletPhones?.review||0,source:'nomor' as const} : outletPhones ? { ...outletPhones, source: 'outlets' as const } : archivedPhones;
+  const phones = outletPhones ? { ...outletPhones, source: 'outlets' as const } : archivedPhones;
   const now = new Date();
   operations.inventory(now);
   operations.openings(now);
@@ -398,7 +346,7 @@ function permittedSummary(view:Summary,user:Actor):Summary{
   const hidden:Source={status:'unconfigured',at:null,values:{}};
   const network=allowed(user,'infrastruktur'),assets=allowed(user,'aset'),outlet=allowed(user,'outlet');
   return {...view,network:network?view.network:hidden,assets:assets?view.assets:hidden,outlets:outlet?view.outlets:hidden,
-    directory:allowed(user,'nomor')?view.directory:null,
+    directory:outlet?view.directory:null,
     activity:view.activity.map(day=>({...day,counts:Object.fromEntries(Object.entries(day.counts).filter(([key])=>allowed(user,activityModule[key])))})),
     attention:view.attention.filter(item=>allowed(user,attentionModule[item.source])),
     trends:view.trends.map(day=>({...day,
@@ -415,7 +363,6 @@ function permitsApi(path:string,method:string,user:Actor){
     case '/api/summary': case '/api/attention/history': case '/api/attention': case '/api/activity':
     case '/api/session': case '/api/logout': case '/api/password': return true;
     case '/api/access': case '/api/access/role': case '/api/access/user': case '/api/audit': case '/api/organization': return user.admin;
-    case '/api/directory':return true;
     case '/api/data': return allowed(user,'infrastruktur');
     case '/api/assets': return allowed(user,'aset',write?'edit':'view');
     case '/api/outlet-records': case '/api/outlets': return allowed(user,'outlet',write?'edit':'view');
@@ -518,11 +465,6 @@ export const server = createServer(async (req, res) => {
       if (!body || typeof body !== 'object' || Array.isArray(body)) return json(res,400,{ok:false});
       const device=typeof body.id==='string'?db.prepare('SELECT hostname FROM laptop_agent WHERE id=?').get(body.id):null;
       const status = asActor({id:0,username:'agent:'+String(device?.hostname||'unknown')},()=>laptopAgents.accept(body));
-      if(status===200&&records.ready()){
-        try{
-          asActor({id:0,username:'system:inventory'},()=>saveAgentLinks(records,laptopAgents.list(null).rows));
-        }catch{console.warn('Could not update asset MAC links. Will retry after the next agent report.')}
-      }
       return json(res,status,{ok:status===200});
     }
     const originMatches=()=>req.headers.origin===(publicOrigin||`http://${req.headers.host}`);
@@ -562,19 +504,7 @@ export const server = createServer(async (req, res) => {
     const moduleId=/^\/modul\/([a-z]+)(?:\/|$)/.exec(path)?.[1];
     if(moduleId&&!allowed(user,moduleId))return respond(res,403,'Access denied. Return to the portal to see your available modules.', 'text/plain; charset=utf-8');
     return await asActor(user,async()=>{
-    if(path==='/api/directory'&&['GET','POST'].includes(req.method||'')){
-      if(req.method==='POST'&&!req.headers['content-type']?.startsWith('application/json'))return json(res,400,{ok:false});
-      const body=req.method==='POST'?await requestBody(req).catch(()=>null):undefined;
-      if(body===null||Array.isArray(body)||(body!==undefined&&typeof body!=='object'))return json(res,400,{ok:false});
-      const local=['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress||'')&&/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host||'');
-      const area=searchParams.get('area')||'';
-      if(!body&&['email','dokumentasi'].includes(area)&&allowed(user,area))importDirectoryPackage();
-      const result=registry.request(user,area,body,secureCookie||local);
-      const status=user.admin&&!body&&['email','dokumentasi'].includes(area)?{importStatus:directoryImportStatus}:{};
-      return json(res,result.status,{...result.data,...status});
-    }
     if (req.method === 'GET') {
-      if(path==='/people'&&user.admin)return respond(res,200,(await legacyPage(root,'email')).replace('data-module="email"','data-module="people"'),htmlType);
       if (path === '/') return respond(res, 200, html, htmlType);
       if (path === '/access') return respond(res,200,accessHtml,htmlType);
       if (path === '/api/session') return json(res,200,{user});
@@ -611,11 +541,7 @@ export const server = createServer(async (req, res) => {
           if (typeof data.error === 'string' && /AuthError|\b401\b|\b403\b/.test(data.error)) {
             data.error = 'MikroTik rejected REST authentication. Check the collector account.';
           }
-          const discovered=bridgeIps(data);
-          if(data.wifi?.data)delete data.wifi.data.client_ips;
-          if(data.switch?.data)delete data.switch.data.bridge;
-          if(data.data)delete data.data.devices;
-          return json(res, 200, { ...data, topology:{...topology,...discovered}, topologyLeaseDiscovery });
+          return json(res, 200, { ...data, topology, topologyLeaseDiscovery });
         } catch {
           const startupErrors:Partial<Record<CollectorStartup['state'],string>>={
             'missing-router-config':'Router settings are incomplete. Check the collector configuration.',
@@ -767,12 +693,8 @@ export const server = createServer(async (req, res) => {
           body.version as number | undefined, body.picId as string | undefined);
         return json(res, result === 'saved' ? 200 : result === 'conflict' ? 409 : 404, { ok: result === 'saved' });
       }
-      if (path === '/api/outlet-records'){
-        if(!records.ready())return json(res,503,{ok:false,error:'Outlet belum diimpor.'});
-        const result=records.outletWrite(body);
-        if(result.ok&&body.action==='delete')access.audit('outlet','delete',String(body.outlet),{archived:true});
-        return json(res,200,result);
-      }
+      if (path === '/api/outlet-records') return json(res, records.ready() ? 200 : 503,
+        records.ready() ? records.outletWrite(body) : { ok: false, error: 'Outlet belum diimpor.' });
       if (path === '/api/activity') {
         if (!events.includes(body.kind) || !/^[\da-f-]{36}$/i.test(body.id)) return json(res, 400, { ok: false });
         if(!allowed(user,activityModule[body.kind]))return json(res,403,{ok:false});

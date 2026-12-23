@@ -376,10 +376,6 @@ class Collector:
         rules = safe("rule", "/routing/rule", None)
         peers = safe("vpn", "/interface/wireguard/peers", []) or []
         leases = safe("dhcp", "/ip/dhcp-server/lease?status=bound", []) or []
-        arp = safe("arp", "/ip/arp?.proplist=mac-address,address,disabled,invalid,status", []) or []
-        devices = [{"mac": r.get("mac-address"), "ip": r.get("address")} for r in arp
-                   if not truthy(r.get("disabled")) and not truthy(r.get("invalid")) and r.get("status") not in ("failed","incomplete")]
-        devices.extend({"mac": r.get("active-mac-address") or r.get("mac-address"), "ip": r.get("active-address") or r.get("address")} for r in leases if r.get("status") == "bound")
         dhcp_servers = safe("dhcp-server", "/ip/dhcp-server", []) or []
         ip_pools = safe("pool", "/ip/pool", []) or []
         addr = safe("addresslist", "/ip/firewall/address-list", []) or []
@@ -626,7 +622,7 @@ class Collector:
                              v("indibiz", "dl"), v("indibiz", "ul"), system["cpu"]])
 
         vprofile.add(now, {r["key"]: sum((r[d]["hyp"] or 0) + (r[d]["ind"] or 0) for d in ("dl", "ul")) for r in vlans})
-        return {"ts": now, "devices": devices, "system": system, "isp": isps, "gateways": gateways,
+        return {"ts": now, "system": system, "isp": isps, "gateways": gateways,
                 "vlan_profile": vprofile.view(), "failover": failover, "dns_isp": dns_isp, "vlans": vlans, "vpn": vpn, "security": security, "log": log,
                 "alerts": alerts, "errors": errors, "infra": infra}
 
@@ -716,8 +712,7 @@ def collect_wifi(om):
                       "ssid": c.get("ssid"), "band": {0: "2.4G", 1: "5G", 2: "5G", 3: "6G"}.get(c.get("radioId")),
                       "sig": c.get("signalLevel"), "rssi": c.get("rssi"),
                       "bytes": num(c.get("trafficDown")) + num(c.get("trafficUp"))} for c in rows[:200]]
-    return {"observed": time.time(), "client_ips": [{"mac": c.get("mac"), "ip": c.get("ip")} for c in clients if c.get("mac") and c.get("ip")],
-            "aps": aps, "other": dict(others), "clients_all": len(clients), "clients_wifi": len(wifi),
+    return {"aps": aps, "other": dict(others), "clients_all": len(clients), "clients_wifi": len(wifi),
             "ssids": [{"name": k, "count": v} for k, v in ssids.most_common()],
             "top": [{"name": c.get("name") or c.get("hostName") or c.get("mac"), "ip": c.get("ip"), "ssid": c.get("ssid"),
                      "ap": c.get("apName"), "bytes": num(c.get("trafficDown")) + num(c.get("trafficUp"))} for c in top]}
@@ -747,51 +742,21 @@ SW = {"host": os.getenv("SWITCH_HOST", ""), "port": int(os.getenv("SWITCH_PORT",
       "password": os.getenv("SWITCH_PASS", ""), "verify_tls": os.getenv("SWITCH_VERIFY_TLS", "0") == "1"}
 
 
-class SwitchReadError(RuntimeError):
-    pass
-
-
 class SwitchCollector:
     enabled = bool(SW["host"] and SW["password"])
 
     def __init__(self):
         self.r, self.prev, self.base, self.data, self.error = Router(SW), {}, {}, None, None
-        self.primary_host = SW["host"]
         self.last_ld, self.flap_log = {}, {}   # port -> link-downs terakhir, port -> waktu flap
 
     def run(self):
         while True:
             try:
-                self.data, self.error = self.collect_with_fallback(), None
+                self.data, self.error = self.collect(), None
             except Exception as exc:  # noqa: BLE001
                 self.r.close()
-                self.error = str(exc) if isinstance(exc, SwitchReadError) else f"{type(exc).__name__}: {exc}"
+                self.error = f"{type(exc).__name__}: {exc}"
             time.sleep(CFG["poll"])
-
-    def collect_with_fallback(self):
-        try:
-            return self.collect()
-        except SwitchReadError:
-            # The Orins CRS326 has static VLAN IT management and DHCP on VLAN Server.
-            # Only use the documented server address when the router confirms it.
-            peer = next((item for item in (collector.snapshot or {}).get("infra", [])
-                         if item["key"] == "SWITCH" and item["status"] == "up"
-                         and item["host"] == "10.10.1.2"), None)
-            if self.primary_host != "10.10.60.2" or not peer:
-                raise
-            current = self.r.cfg["host"]
-            alternate = peer["host"] if current == self.primary_host else self.primary_host
-            self.r.close()
-            candidate = Router({**self.r.cfg, "host": alternate})
-            try:
-                identity = candidate.get("/system/identity") or {}
-                if identity.get("name") != "OrinsCorp-CoreSwitch":
-                    raise SwitchReadError("The alternate address did not identify as OrinsCorp-CoreSwitch.")
-            except Exception as exc:
-                candidate.close()
-                raise SwitchReadError(f"REST unavailable on VLAN IT and VLAN Server: {type(exc).__name__}") from exc
-            self.r = candidate
-            return self.collect()
 
     def optional(self, path, default):
         try:
@@ -803,19 +768,7 @@ class SwitchCollector:
 
     def collect(self):
         now = time.time()
-        try:
-            interfaces = self.r.get("/interface?.proplist=name,type,comment,running,disabled,rx-byte,tx-byte,link-downs,rx-error,tx-error")
-        except AuthError:
-            raise
-        except Exception as exc:
-            self.r.close()
-            try:
-                interfaces = self.r.get("/interface/ethernet")
-            except AuthError:
-                raise
-            except Exception as fallback:
-                raise SwitchReadError(f"Port inventory via RouterOS REST: {type(fallback).__name__}: {fallback}") from exc
-        res = self.optional("/system/resource", {}) or {}
+        res = self.r.get("/system/resource")
         ident = self.optional("/system/identity", {}) or {}
         temp = pick_temperature(self.optional("/system/health", []))
         eth = {e.get("name"): e for e in (self.optional("/interface/ethernet", []) or [])}
@@ -836,9 +789,9 @@ class SwitchCollector:
         if not link and eth and not note:
             note = "the switch returned no 'rate' (older RouterOS or the user lacks the 'test' policy)"
         ports = []
-        for i in interfaces or []:
+        for i in self.r.get("/interface") or []:
             n = i.get("name", "")
-            if n not in eth and i.get("type") not in ("ether", "ethernet") and not re.match(r"^(ether|sfp)", n):
+            if not re.match(r"^(ether|sfp)", n):
                 continue
             rx, tx, ld = num(i.get("rx-byte")), num(i.get("tx-byte")), num(i.get("link-downs"))
             p, rr, tr = self.prev.get(n), None, None
@@ -858,12 +811,7 @@ class SwitchCollector:
                           "flaps_recent": sum(1 for t in log if now - t <= 900),   # 15 menit terakhir
                           "last_flap": max(log) if log else None,
                           "errors": num(i.get("rx-error")) + num(i.get("tx-error"))})
-        learned = self.optional("/interface/bridge/host?.proplist=mac-address,on-interface,local,invalid", []) or []
-        bridge = [{"port": r.get("on-interface"), "mac": r.get("mac-address")} for r in learned
-                  if not truthy(r.get("local")) and not truthy(r.get("invalid")) and r.get("on-interface") in eth]
-        addresses = self.optional("/ip/address?.proplist=address,interface,invalid,disabled", []) or []
-        ips = [r["address"].split("/")[0] for r in addresses if r.get("address") and not truthy(r.get("disabled")) and not truthy(r.get("invalid"))]
-        return {"bridge": bridge, "ips": ips, "management_ip": self.r.cfg["host"], "observed": now, "identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
+        return {"identity": ident.get("name", "Switch"), "board": res.get("board-name"), "version": res.get("version"),
                 "uptime": res.get("uptime"), "cpu": num(res.get("cpu-load")), "mem_total": num(res.get("total-memory")),
                 "mem_free": num(res.get("free-memory")), "temperature": temp, "ports": ports,
                 "speed_source": "monitor" if link else "config", "speed_note": note}
