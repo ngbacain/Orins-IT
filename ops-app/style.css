@@ -891,7 +891,9 @@ h3 { color: var(--purple); font-size: 1.08rem; font-weight: 800; letter-spacing:
 #sign-in button span { font-size:1.3rem; }
 .login-art { position:relative; isolation:isolate; overflow:hidden; display:grid; place-items:center;
   background:radial-gradient(ellipse at 10% 100%,#ffbc54,transparent 43%),radial-gradient(ellipse at 95% 15%,#db418b,transparent 60%),linear-gradient(140deg,#271145,#7438a8 55%,#bc297f); }
-.login-art strong { font-size:clamp(3rem,7vw,8rem); line-height:1; letter-spacing:-.075em; color:white; text-shadow:0 5px 35px #36123e66; }
+.login-brand { display:flex; align-items:center; gap:clamp(10px,1.6vw,24px); }
+.login-brand img { display:block; width:clamp(132px,23vw,300px); height:auto; }
+.login-brand strong { font-size:clamp(3rem,7vw,8rem); line-height:1; letter-spacing:-.075em; color:white; text-shadow:0 5px 35px #36123e66; }
 .orbits { position:absolute; z-index:-1; width:86%; aspect-ratio:1; }
 .orbits i,.orbits b { position:absolute; inset:12% -8%; border-radius:50%; border:1px solid #ffffff70; transform:rotate(var(--turn,0deg)); box-shadow:inset 0 2px 16px #ffffff18; }
 .orbits i:nth-child(2) { --turn:24deg; }
