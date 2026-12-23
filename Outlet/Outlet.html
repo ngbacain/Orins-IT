@@ -1111,10 +1111,20 @@ $$(".directory-head [data-view]").forEach(button=>button.onclick=()=>{
 });
 $("#exportCsv").onclick=()=>exportOutlets("csv");
 $("#exportExcel").onclick=()=>exportOutlets("xlsx");
-$("#ftog").onclick=event=>{event.currentTarget.setAttribute("aria-expanded",String($("#fbar").classList.toggle("open")))};
-new ResizeObserver(([entry])=>{
-  document.documentElement.style.setProperty("--outlet-controls-height",entry.target.offsetHeight+"px");
-}).observe($("#fbar"));
+const floatingFilter=$("#fbar"),outletFooter=$("footer");
+$("#ftog").onclick=event=>{event.currentTarget.setAttribute("aria-expanded",String(floatingFilter.classList.toggle("open")))};
+let footerResizeFrame=0;
+new ResizeObserver(()=>{
+  if(footerResizeFrame)return;
+  // Update the footer after the resize notifications finish.
+  footerResizeFrame=requestAnimationFrame(()=>{
+    footerResizeFrame=0;
+    const height=floatingFilter.offsetHeight+"px";
+    if(outletFooter.style.getPropertyValue("--outlet-controls-height")!==height){
+      outletFooter.style.setProperty("--outlet-controls-height",height);
+    }
+  });
+}).observe(floatingFilter,{box:"border-box"});
 (function(){if(document.documentElement.dataset.module==="outlet")return;const t=["assets/logo.png","logo.png"];(function n(){if(!t.length)return;const u=t.shift(),i=new Image();i.onload=()=>$("link[rel=icon]").href=u;i.onerror=n;i.src=u})()})();
 addEventListener("error",e=>toast("Error: "+e.message));
 $("#q").oninput=e=>{filt.q=e.target.value;applyOutletFilters()};
