@@ -72,12 +72,21 @@ export function assetCatalog(records:Records){
   const sheets=records.assetSheets();
   const grouped=[smart,network,printers].flatMap(gid=>{
     const sheet=groupedAssetList(records,gid);
-    return sheet?.sources.length&&(gid!==printers||sheet.rows.length)?[{gid,name:sheet.name,count:sheet.rows.length}]:[];
+    return sheet?.sources.length?[{gid,name:sheet.name,count:sheet.rows.length}]:[];
   });
   return [...grouped,...sheets.filter(sheet=>typeOf(String(sheet.name))==='other')];
 }
 
 export function assetAddTargets(records:Records){
-  return records.assetSheets().filter(sheet=>!sheet.readonly&&typeOf(String(sheet.name))!=='archive')
-    .map(({gid,name})=>({gid,name}));
+  return records.assetSheets().flatMap(sheet=>{
+    const gid=String(sheet.gid),name=String(sheet.name),kind=typeOf(name);
+    if(sheet.readonly||kind==='archive')return [];
+    if(kind==='other')return [{gid,categoryGid:gid,category:name,ownership:'',types:[] as string[]}];
+    const ownership=kind.startsWith('office-')?'Office':'Outlet';
+    if(kind.endsWith('-network'))return [{gid,categoryGid:network,category:'Server & Networking',ownership,types:[]}];
+    return [
+      {gid,categoryGid:smart,category:'Smart Device',ownership,types:['Handphone','Tablet']},
+      {gid,categoryGid:printers,category:'Printers',ownership,types:['Printer','Thermal Printer']},
+    ];
+  });
 }

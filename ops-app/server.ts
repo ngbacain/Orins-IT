@@ -621,7 +621,8 @@ export const server = createServer(async (req, res) => {
           if(records.ready())return json(res,200,{ok:true,sheets:assetAddTargets(records)});
           const catalog=await assetSource(new URLSearchParams({action:'sheets'}));
           const sheets=Array.isArray(catalog.sheets)?catalog.sheets:[];
-          return json(res,catalog.ok?200:502,{ok:catalog.ok,sheets:sheets.filter(sheet=>sheet.gid!==agentGroup&&!sheet.readonly)});
+          return json(res,catalog.ok?200:502,{ok:catalog.ok,sheets:sheets.filter(sheet=>sheet.gid!==agentGroup&&!sheet.readonly)
+            .map(sheet=>({gid:String(sheet.gid),categoryGid:String(sheet.gid),category:sheet.name,ownership:'',types:[]}))});
         }
         const result=await assetSource(searchParams);
         if(!allowed(user,'aset','edit')&&Array.isArray(result.headers)&&Array.isArray(result.rows)){
