@@ -76,3 +76,8 @@ export function assetCatalog(records:Records){
   });
   return [...grouped,...sheets.filter(sheet=>typeOf(String(sheet.name))==='other')];
 }
+
+export function assetAddTargets(records:Records){
+  return records.assetSheets().filter(sheet=>!sheet.readonly&&typeOf(String(sheet.name))!=='archive')
+    .map(({gid,name})=>({gid,name}));
+}

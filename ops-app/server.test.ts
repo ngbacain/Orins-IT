@@ -107,6 +107,10 @@ test('PC user history and admin restore keep the original asset row and audit tr
     const headers={Cookie:await cookie('history-viewer','ViewerPassword')};
     const admin={Cookie:await cookie('history-admin','FixturePassword')};
     const get=(path:string)=>fetch(base+path,{headers});
+    const addTargets='/api/assets?action=sheets&add=1';
+    assert.equal((await get(addTargets)).status,403);
+    const targets=await (await fetch(base+addTargets,{headers:admin})).json();
+    assert.deepEqual(targets.sheets,[{gid:'pc',name:'PC/Laptop'},{gid:'tablet',name:'Tablet'}]);
     assert.equal((await get('/api/audit')).status,403);
     assert.equal((await get('/api/assets?action=user-history&gid=tablet&row=2')).status,404);
     assert.equal((await get('/api/assets?action=user-history&gid=pc&row=0')).status,400);
@@ -166,7 +170,7 @@ test('PC user history and admin restore keep the original asset row and audit tr
     catch(error) {if(!failure)throw error;}
   }
 });
-import { assetCatalog, groupedAssetList } from './asset-catalog.ts';
+import { assetAddTargets, assetCatalog, groupedAssetList } from './asset-catalog.ts';
 
 test('Grouped assets keep ownership and editable source links without deleting source categories', () => {
   const db=new DatabaseSync(':memory:');
@@ -185,6 +189,7 @@ test('Grouped assets keep ownership and editable source links without deleting s
       sheet('17','PC/Laptop',['Brand'],[['A']]),
     ],{info:[['Outlet','Alamat','Status'],['MPO-001 Test','A','Aktif']],jam:[],spv:[],pos:[],phone:[]});
     assert.deepEqual(assetCatalog(records).map(tab=>[tab.name,tab.count]),[['Smart Device',2],['Server & Networking',2],['Printers',1],['PC/Laptop',1]]);
+    assert.deepEqual(assetAddTargets(records).map(sheet=>sheet.gid),['11','12','15','16','17']);
     const smart=groupedAssetList(records,'smart-devices')!;
     assert.deepEqual(smart.rows.map(row=>row.v.slice(0,2)),[['Handphone','Office'],['Tablet','Outlet']]);
     assert.deepEqual(smart.rows[1].source,{gid:'12',row:2});

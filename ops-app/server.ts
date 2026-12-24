@@ -1,6 +1,6 @@
 import { Billing, billingPhone } from './billing.ts';
 import { LaptopAgents, agentGroup } from './laptop-agent.mjs';
-import { assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
+import { assetAddTargets, assetCatalog, groupedAsset, groupedAssetList } from './asset-catalog.ts';
 import { assetUserColumns, collectAssetUsers, computerCategory, omadaClientsByHostname, withOmadaAddresses, type AssetUser } from './asset-network.ts';
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -616,6 +616,13 @@ export const server = createServer(async (req, res) => {
           return json(res, 200, { ok: true, ...access.assetUserHistory(gid, row, before) });
         }
         if (!['sheets', 'list'].includes(searchParams.get('action') || '')) return json(res, 400, { ok: false });
+        if (searchParams.get('action')==='sheets'&&searchParams.get('add')==='1') {
+          if(!allowed(user,'aset','edit'))return json(res,403,{ok:false,error:'Access denied.'});
+          if(records.ready())return json(res,200,{ok:true,sheets:assetAddTargets(records)});
+          const catalog=await assetSource(new URLSearchParams({action:'sheets'}));
+          const sheets=Array.isArray(catalog.sheets)?catalog.sheets:[];
+          return json(res,catalog.ok?200:502,{ok:catalog.ok,sheets:sheets.filter(sheet=>sheet.gid!==agentGroup&&!sheet.readonly)});
+        }
         const result=await assetSource(searchParams);
         if(!allowed(user,'aset','edit')&&Array.isArray(result.headers)&&Array.isArray(result.rows)){
           const secret=result.headers.map((name:string)=>/pass|kata sandi|admin router|token|secret|credential|\bpin\b/i.test(name));

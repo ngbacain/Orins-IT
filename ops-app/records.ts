@@ -230,7 +230,7 @@ export class Records {
     });
   }
   assetSheets() {
-    return this.db.prepare(`SELECT s.gid, s.name, COUNT(r.row) AS count FROM ops_asset_sheet s
+    return this.db.prepare(`SELECT s.gid, s.name, s.readonly, COUNT(r.row) AS count FROM ops_asset_sheet s
       LEFT JOIN ops_asset_row r ON r.gid = s.gid GROUP BY s.gid ORDER BY s.rowid`).all();
   }
   assetUsers() {
