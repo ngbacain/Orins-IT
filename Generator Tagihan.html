@@ -11,6 +11,10 @@
   --accent:#5b338a; --accent-ink:#ffffff; --accent-soft:#f3edf9; --pink-soft:#fff0f8; --yellow-soft:#fff8d6;
   --ok:#1b7a43; --ok-soft:#e6f5ec; --warn:#7a5c00; --warn-soft:#fff6cc; --bad:#c8007a; --bad-soft:#ffe8f5;
   --shadow:0 1px 2px rgba(91,51,138,.05),0 8px 24px rgba(91,51,138,.06);
+  --billing-outline:color-mix(in srgb,var(--ink) 50%,var(--surface));
+  --billing-focus:var(--module-accent,var(--purple));
+  --billing-selected:color-mix(in srgb,var(--ink) 13%,var(--surface));
+  --billing-drag:var(--module-pink,#b42579);
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -36,9 +40,10 @@ header.top .sp{flex:1}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
 .btn.ghost:hover{color:var(--pink);background:var(--pink-soft)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-#drop{position:relative;border:1.5px dashed var(--line2);border-radius:20px;background:var(--surface);padding:34px 20px 30px;text-align:center;transition:.15s;cursor:pointer}
+#drop{position:relative;border:2px dashed var(--line2);border-radius:20px;background:var(--surface);padding:34px 20px 30px;text-align:center;transition:border-color .15s,background-color .15s,box-shadow .15s;cursor:pointer}
 #drop:hover{border-color:var(--purple)}
-#drop.over{border-color:var(--pink);background:var(--pink-soft)}
+#drop.over{border-color:var(--billing-drag);border-style:solid;background:var(--pink-soft);box-shadow:0 0 0 3px color-mix(in srgb,var(--billing-drag) 30%,transparent),0 0 24px color-mix(in srgb,var(--billing-drag) 38%,transparent)}
+@media(prefers-reduced-motion:reduce){#drop{transition:none}}
 #drop .ico{width:52px;height:52px;margin:0 auto 12px;border-radius:16px;background:var(--yellow-soft);display:grid;place-items:center;color:var(--purple)}
 #drop h2{margin:0 0 6px;font-size:19px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
 #drop p{margin:0;color:var(--muted)}
@@ -60,10 +65,10 @@ header.top .sp{flex:1}
 .col+.col{border-left:1px solid var(--line);background:var(--soft)}
 @media(max-width:860px){.col+.col{border-left:0;border-top:1px solid var(--line)}}
 .col h4,.ppl h4{margin:0 0 12px;font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--pink);font-weight:800}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px 14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
 .grid .full{grid-column:1/-1}
 @media(max-width:520px){.grid{grid-template-columns:1fr}}
-label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
+.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500}
 label.f textarea{resize:vertical;min-height:62px;line-height:1.45}
 label.f input,label.f select,label.f textarea,.amt input{padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--surface);font-size:13.5px;color:var(--ink);min-width:0;transition:border-color .15s,box-shadow .15s}
 label.f input:hover,label.f select:hover,label.f textarea:hover,.amt input:hover{border-color:#cbbfdc}
@@ -140,21 +145,75 @@ footer.ft .dots i{width:7px;height:7px;border-radius:50%;display:block}
 .multiRow{margin-bottom:10px}
 .multiRow>div{margin-right:auto}
 #batchTotal{display:block;font-size:1.32rem}
-#batchBar select,[data-pair] select{max-width:100%;min-width:0;border:1px solid #d6c9e3;border-radius:14px;font:inherit;color:#562d83;background:#fffd;padding:10px}
 #batchReport{overflow-wrap:anywhere;font-weight:600;margin-top:6px}
 [data-pair]:not(:empty){padding:10px 16px;background:#fff6}
-[data-pair] select{max-width:min(100%,360px)}
 [data-include],#allBills{accent-color:#6736a0;width:17px;height:17px;vertical-align:middle}
-@media(max-width:560px){.multiRow select,.multiRow button{width:100%}}
+@media(max-width:560px){.multiRow>.batch-format,.multiRow>#batchDownload{width:100%}}
 </style><style>
 #numberSync{width:min(860px,95vw)}
 #numberSync .db{max-height:calc(90dvh - 150px)}
-#numberSync select{max-width:100%;border-radius:12px;padding:9px;font:inherit;color:var(--purple);background:white;border:1px solid #dccfea}
 #numberSync summary{cursor:pointer;font-weight:bold;color:#9d2454;margin:16px 0}
 .syncRow{display:grid;grid-template-columns:1fr minmax(0,45%);gap:12px;align-items:center;overflow-wrap:anywhere;padding:12px 0;border-top:1px solid #ded3ef}
 .syncRow small{display:block;color:var(--muted)}
-#numberSync input{width:18px;height:18px;accent-color:#64368b;justify-self:end}
+#numberSync input[type="checkbox"]{width:18px;height:18px;accent-color:#64368b;justify-self:end}
 @media(max-width:560px){.syncRow{grid-template-columns:minmax(0,1fr)}#numberSync details .syncRow{grid-template-columns:1fr auto}}
+</style><style>
+/* Material 3 selection and action controls */
+select, label.f select, .billing-combo input, label.f .billing-combo input, .billing-action {
+  min-height:48px;min-width:0;max-width:100%;padding:8px 12px;border:1px solid var(--billing-outline);
+  border-radius:8px;background:var(--surface);color:var(--ink);
+}
+select{padding-inline-end:24px}
+select:disabled{opacity:.55}
+:is(select,input[list],.billing-combo input,.billing-action):focus-visible,
+label.f :is(select,input[list],.billing-combo input):focus-visible {
+  outline:2px solid var(--billing-focus);outline-offset:2px;box-shadow:none
+}
+input[list]{min-height:48px}
+.batch-format{border:0;margin:0;padding:0;min-width:0}
+.billing-sr,.batch-format input{
+  position:absolute;inline-size:1px;block-size:1px;margin:0;padding:0;clip-path:inset(50%);
+}
+.format-options{display:flex}
+.format-options label{display:flex;flex:1 1 auto;cursor:pointer}
+.format-options span{
+  display:grid;place-items:center;position:relative;flex:1;min-height:48px;padding:6px 11px;
+  border:1px solid var(--billing-outline);background:var(--surface);color:var(--ink);font-weight:600;text-align:center;
+}
+.format-options label+label span{border-inline-start:0}
+.format-options label:first-child span{border-radius:24px 0 0 24px}
+.format-options label:last-child span{border-radius:0 24px 24px 0}
+.format-options input:checked+span,.format-options label:hover span{background:var(--billing-selected)}
+.format-options input:checked+span::after{content:"";position:absolute;inset:auto 12px 4px;border-bottom:2px solid currentColor}
+.format-options input:focus-visible+span{outline:2px solid var(--billing-focus);outline-offset:-4px}
+.billing-combo,.billing-actions{min-width:0;max-width:100%}
+.billing-combo-field{position:relative}
+.billing-combo-field input{width:100%;padding-inline-end:46px}
+label.f .billing-combo-field input{padding-inline-end:46px}
+.billing-combo-field button{
+  position:absolute;inset:1px 1px 1px auto;width:44px;border:0;border-radius:0 7px 7px 0;
+  background:transparent;color:var(--ink);cursor:pointer;display:grid;place-items:center;
+}
+.billing-action{display:inline-flex;align-items:center;gap:12px;text-align:start;cursor:pointer}
+.billing-combo-field button:hover,.billing-action:hover{background:var(--billing-selected)}
+.billing-caret{display:inline-block;width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.billing-popup{
+  padding:4px;margin:4px 0;border:1px solid var(--billing-outline);border-radius:8px;
+  background:var(--surface);color:var(--ink);box-shadow:0 8px 24px #1f163040;font-size:14px;
+}
+.billing-popup[popover]{
+  position:fixed;inset:auto;top:anchor(bottom);left:anchor(left);position-try-fallbacks:flip-block,flip-inline
+}
+.billing-combo .billing-popup[popover]{width:anchor-size(width)}
+.billing-popup :is(ul,[role="menu"]){margin:0;padding:0;list-style:none;max-height:min(15rem,38dvh);overflow:auto;overscroll-behavior:contain}
+.billing-actions .billing-popup{width:min(340px,calc(100vw - 36px))}
+.billing-popup :is([role="option"],[role="menuitem"]){
+  display:flex;align-items:center;gap:8px;min-height:44px;width:100%;padding:8px 10px;
+  border:0;border-radius:5px;background:transparent;text-align:start;overflow-wrap:anywhere;cursor:pointer;
+}
+.billing-popup :is([role="option"],[role="menuitem"]):hover,.billing-popup [data-active],.billing-popup [role="menuitem"]:focus-visible{background:var(--billing-selected)}
+.billing-popup [aria-selected="true"]::after{content:"✓" / "";margin-inline-start:auto}
+.billing-popup [role="status"]:not(:empty){padding:8px 10px;color:var(--muted)}
 </style></head>
 <body>
 <div class="wrap">
@@ -167,9 +226,9 @@ footer.ft .dots i{width:7px;height:7px;border-radius:50%;display:block}
     <button class="btn" id="btnSettings">Pengaturan</button>
   </header>
 
-  <div id="drop" tabindex="0">
+  <section id="drop" aria-labelledby="dropTitle">
     <div class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"></path><path d="m7 9 5-5 5 5"></path><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"></path></svg></div>
-    <h2>Drop semua file mentah di sini</h2>
+    <h2 id="dropTitle" aria-live="polite">Drop semua file mentah di sini</h2>
     <p>Boleh sekaligus campur: sistem mengenali sendiri mana XL, Telkomsel, atau ISP, lalu mengelompokkannya.</p>
     <div class="kinds">
       <span class="tag">.xlsx data tagihan XL</span><span class="tag">.xlsx detail Telkomsel (MSISDN + Sub Total)</span>
@@ -177,13 +236,20 @@ footer.ft .dots i{width:7px;height:7px;border-radius:50%;display:block}
     </div>
     <p style="margin-top:12px"><button class="btn primary" id="btnPick" type="button">Pilih file…</button></p>
     <input type="file" id="fileIn" multiple="" accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg,.webp,image/*" hidden="">
-  </div>
+  </section>
 
   <div id="banner"></div>
   <section id="batchBar" hidden>
     <div class="multiRow"><label><input id="allBills" type="checkbox"> Select all</label>
     <div><small id="batchCount"></small><strong id="batchTotal"></strong></div>
-    <select id="batchMode" aria-label="Batch output"><option value="both">PDF + Excel where available</option><option value="pdf">PDF only</option><option value="excel">Excel only</option></select>
+    <fieldset id="batchMode" class="batch-format">
+      <legend class="billing-sr">Batch output</legend>
+      <div class="format-options">
+        <label><input type="radio" name="batchMode" value="both" checked aria-label="PDF and Excel where available"><span>PDF + Excel</span></label>
+        <label><input type="radio" name="batchMode" value="pdf"><span>PDF only</span></label>
+        <label><input type="radio" name="batchMode" value="excel"><span>Excel only</span></label>
+      </div>
+    </fieldset>
     <button class="btn primary" id="batchDownload">Download ZIP</button></div>
     <div class="sm-note">Review periods and attachments. Unpaired documents can be moved using the menus on each bill.</div>
     <div id="batchReport" role="status"></div>
@@ -687,6 +753,192 @@ function groupBills(){
     }
   }
 }
+let billingPopupId=0;
+const billingCombos=new WeakMap();
+
+function billingPopup(anchor,panel,kind){
+  const id='billing-popup-'+(++billingPopupId);
+  const anchored=typeof panel.showPopover==='function'&&CSS.supports('top: anchor(bottom)');
+  panel.id=id;
+  panel.hidden=true;
+  if(anchored){
+    panel.setAttribute('popover',kind);
+    anchor.style.anchorName='--'+id;
+    panel.style.positionAnchor='--'+id;
+  }
+  return function setOpen(open){
+    if(open){
+      panel.hidden=false;
+      if(anchored&&!panel.matches(':popover-open'))panel.showPopover();
+    }else{
+      if(anchored&&panel.matches(':popover-open'))panel.hidePopover();
+      panel.hidden=true;
+    }
+  };
+}
+
+function billingCombo(select,label){
+  const wrapper=document.createElement('div');
+  wrapper.className='billing-combo';
+  wrapper.innerHTML='<div class="billing-combo-field"><input type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" spellcheck="false"><button type="button" tabindex="-1" aria-expanded="false"><span class="billing-caret" aria-hidden="true"></span></button></div><div class="billing-popup"><ul role="listbox"></ul><div role="status"></div></div>';
+  select.after(wrapper);
+  select.hidden=true;
+  const input=wrapper.querySelector('input');
+  const toggle=wrapper.querySelector('button');
+  const popup=wrapper.querySelector('.billing-popup');
+  const list=wrapper.querySelector('ul');
+  const status=wrapper.querySelector('[role="status"]');
+  const setOpen=billingPopup(input,popup,'manual');
+  list.id=popup.id+'-options';
+  list.setAttribute('aria-label',label);
+  input.setAttribute('aria-label',label);
+  input.placeholder='Cari outlet…';
+  input.setAttribute('aria-controls',list.id);
+  toggle.setAttribute('aria-label','Tampilkan pilihan · '+label);
+  toggle.setAttribute('aria-controls',list.id);
+  let matches=[],active=-1;
+
+  function sync(){if(popup.hidden)input.value=select.selectedOptions[0]?.text??''}
+  billingCombos.set(select,sync);
+  sync();
+  function highlight(index){
+    list.children[active]?.removeAttribute('data-active');
+    active=index;
+    const item=list.children[index];
+    if(item){
+      item.setAttribute('data-active','');
+      input.setAttribute('aria-activedescendant',item.id);
+      item.scrollIntoView({block:'nearest'});
+    }else input.removeAttribute('aria-activedescendant');
+  }
+  function open(query){
+    const words=query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    matches=Array.from(select.options).filter(option=>{
+      const text=(option.text+' '+option.value).toLowerCase();
+      return words.every(word=>text.includes(word));
+    });
+    list.replaceChildren(...matches.map((option,index)=>{
+      const item=document.createElement('li');
+      item.id=list.id+'-'+index;
+      item.dataset.index=index;
+      item.setAttribute('role','option');
+      item.setAttribute('aria-selected',String(option.selected));
+      item.textContent=option.text;
+      return item;
+    }));
+    setOpen(true);
+    input.setAttribute('aria-expanded','true');
+    toggle.setAttribute('aria-expanded','true');
+    status.textContent=matches.length?'':'Outlet tidak ditemukan.';
+    const selectedIndex=query.trim()?0:matches.indexOf(select.selectedOptions[0]);
+    highlight(matches.length?Math.max(0,selectedIndex):-1);
+  }
+  function close(){
+    setOpen(false);
+    input.setAttribute('aria-expanded','false');
+    toggle.setAttribute('aria-expanded','false');
+    input.removeAttribute('aria-activedescendant');
+    sync();
+  }
+  function choose(index){
+    const option=matches[index];
+    if(!option)return;
+    const changed=select.value!==option.value;
+    select.value=option.value;
+    close();
+    if(changed){
+      select.dispatchEvent(new Event('input',{bubbles:true}));
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+  }
+  input.addEventListener('focus',()=>input.select());
+  input.addEventListener('click',()=>{if(popup.hidden){open('');input.select()}});
+  input.addEventListener('input',()=>open(input.value));
+  input.addEventListener('blur',close);
+  input.addEventListener('keydown',event=>{
+    if(event.isComposing)return;
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+      event.preventDefault();
+      if(popup.hidden)open('');
+      else if(matches.length)highlight(Math.max(0,Math.min(matches.length-1,active+(event.key==='ArrowDown'?1:-1))));
+    }else if(!popup.hidden&&(event.key==='Escape'||event.key==='Enter')){
+      event.preventDefault();
+      event.stopPropagation();
+      if(event.key==='Enter')choose(active);
+      else close();
+    }
+  });
+  [toggle,list].forEach(el=>el.addEventListener('mousedown',event=>event.preventDefault()));
+  toggle.addEventListener('click',()=>{
+    input.focus({preventScroll:true});
+    if(popup.hidden){open('');input.select()}
+    else close();
+  });
+  list.addEventListener('click',event=>{
+    const item=event.target.closest('[data-index]');
+    if(item)choose(Number(item.dataset.index));
+  });
+}
+
+function attachmentMenu(box,label,options,move){
+  const wrapper=document.createElement('div');
+  wrapper.className='billing-actions';
+  wrapper.innerHTML='<button type="button" class="billing-action" aria-haspopup="menu" aria-expanded="false"><span></span><span class="billing-caret" aria-hidden="true"></span></button><div class="billing-popup"><div role="menu"></div></div>';
+  const button=wrapper.querySelector('button');
+  const popup=wrapper.querySelector('.billing-popup');
+  const menu=popup.firstElementChild;
+  button.firstElementChild.textContent=label;
+  const setOpen=billingPopup(button,popup,'auto');
+  button.setAttribute('aria-controls',popup.id);
+  menu.setAttribute('aria-label',label);
+  function close(restoreFocus){
+    setOpen(false);
+    button.setAttribute('aria-expanded','false');
+    if(restoreFocus)button.focus();
+  }
+  const items=options.map(target=>{
+    const item=document.createElement('button');
+    item.type='button';
+    item.tabIndex=-1;
+    item.setAttribute('role','menuitem');
+    item.textContent='Move to '+billName(target);
+    item.onclick=()=>{close(false);move(target)};
+    menu.append(item);
+    return item;
+  });
+  function open(index){
+    setOpen(true);
+    button.setAttribute('aria-expanded','true');
+    items[index].focus();
+  }
+  button.onclick=()=>{if(popup.hidden)open(0);else close(true)};
+  button.onkeydown=event=>{
+    if(!['ArrowDown','ArrowUp'].includes(event.key))return;
+    event.preventDefault();
+    open(event.key==='ArrowUp'?items.length-1:0);
+  };
+  menu.onkeydown=event=>{
+    const index=items.indexOf(document.activeElement);
+    const next={ArrowDown:(index+1)%items.length,ArrowUp:(index+items.length-1)%items.length,Home:0,End:items.length-1};
+    if(Object.hasOwn(next,event.key)){
+      event.preventDefault();
+      items[next[event.key]].focus();
+    }else if(event.key==='Escape'){
+      event.preventDefault();
+      close(true);
+    }else if(event.key==='Tab'){
+      close(true);
+    }
+  };
+  popup.addEventListener('toggle',event=>{
+    if(event.newState==='closed')close(false);
+  });
+  wrapper.addEventListener('focusout',event=>{
+    if(!popup.hidden&&event.relatedTarget&&!wrapper.contains(event.relatedTarget))close(false);
+  });
+  box.append(wrapper);
+}
+
 function batchControls(b,card){
   const box=card.querySelector('[data-pair]');
   if(requiresReview(b)){
@@ -698,17 +950,14 @@ function batchControls(b,card){
     if(!b[slot])continue;
     const options=targets(b,slot);
     if(!options.length)continue;
-    const select=document.createElement('select');
     const label=slot==='invoice'?'Invoice':'Tax invoice';
-    select.setAttribute('aria-label',label+' destination');
-    select.add(new Option(label+' · Keep here',''));
-    for(const t of options)select.add(new Option('Move to '+billName(t),t.key));
-    select.onchange=()=>{
-      if(!select.value)return;
-      attach(b,batches.get(select.value),slot);
+    attachmentMenu(box,'Move '+label.toLowerCase(),options,target=>{
+      attach(b,target,slot);
       renderBatches();
-    };
-    box.append(select);
+      const heading=target.el.querySelector('h3');
+      heading.tabIndex=-1;
+      heading.focus();
+    });
   }
   const tick=card.querySelector('[data-include]');
   tick.checked=b.selected;
@@ -1051,7 +1300,7 @@ function buildCard(b) {
         <label class="f">Jatuh tempo<input type="date" data-f="due"></label>
         <label class="f">Periode dari<input type="date" data-f="start"></label>
         <label class="f">Periode hingga<input type="date" data-f="end"></label>
-        ${b.vendor==='isp'?'<label class="f full">Outlet internet number<select data-f="line"><option value="">Unassigned / office</option>'+outletOptions(b)+'</select></label>':''}
+        ${b.vendor==='isp'?'<div class="f full"><span>Outlet internet number</span><select data-f="line"><option value="">Unassigned / office</option>'+outletOptions(b)+'</select></div>':''}
         <span class="sm-note" data-sync-bill></span>
       </div>
       <div class="amt">
@@ -1090,6 +1339,7 @@ function buildCard(b) {
     if (k === 'end' && !f.labelManual) { autoFill(b); card.querySelector('[data-f=label]').value = f.label; }
     refresh(b, true);
   }); });
+  if(b.vendor==='isp')billingCombo(card.querySelector('[data-f="line"]'),'Outlet internet number');
   card.querySelectorAll('[data-a]').forEach(i => i.addEventListener('input', () => { const k = i.dataset.a; f.amt[k] = parseFloat(i.value.replace(/[^\d.-]/g, '')) || 0; f.manual[k] = true; refresh(b, true); }));
   card.querySelectorAll('[data-p]').forEach(i => {
     i.value = f.people[i.dataset.p] || '';
@@ -1114,7 +1364,7 @@ function buildCard(b) {
 }
 function refresh(b, keepInputs) {
   const card = b.el, f = b.form, c = compute(b); b.calc = c;
-  if (!keepInputs) { card.querySelectorAll('[data-f]').forEach(i => { i.value = f[i.dataset.f] || ''; }); card.querySelectorAll('[data-p]').forEach(i => { i.value = f.people[i.dataset.p] || ''; }); const sg = card.querySelector('[data-sig]'); if (sg) sg.value = f.sigUser; }
+  if (!keepInputs) { card.querySelectorAll('[data-f]').forEach(i => { i.value = f[i.dataset.f] || ''; billingCombos.get(i)?.(); }); card.querySelectorAll('[data-p]').forEach(i => { i.value = f.people[i.dataset.p] || ''; }); const sg = card.querySelector('[data-sig]'); if (sg) sg.value = f.sigUser; }
   card.querySelectorAll('[data-a]').forEach(i => { if (document.activeElement !== i) i.value = f.amt[i.dataset.a] == null ? '' : fmt(f.amt[i.dataset.a]); });
   card.querySelector('[data-total]').textContent = idr(formTotal(b));
   card.querySelector('[data-sync-bill]').textContent=b.vendor==='domain'?'':'Outlet 360° · '+((f.end||f.start||'').slice(0,7)||'Set billing period')+' · Sync on export';
@@ -1560,7 +1810,7 @@ async function exportXlsx(b) {
 async function downloadBatch(){
   if(processing)return;
   const selected=[...batches.values()].filter(b=>b.selected);
-  const mode=$('#batchMode').value;
+  const mode=$('#batchMode input:checked').value;
   const jobs=selected.filter(b=>mode!=='excel'||b.data);
   const report=$('#batchReport');
   if(!jobs.length){report.textContent='Excel requires an XL or Telkomsel spreadsheet.';return}
@@ -1658,7 +1908,7 @@ function initOutletSync(){
           (provider.value==='isp'?current.some(c=>c.type==='internet'):current.every(c=>c.provider.trim().toLowerCase()===provider.value));
         if(same&&!entry.conflict&&(entry.assigned||!unit||target?.code===entry.code))continue;
         const old=current.map(c=>names.get(c.code)+' · '+(c.provider||'No provider')).join(', ')||'No outlet';
-        const line=document.createElement('label');
+        const line=document.createElement('div');
         line.className='syncRow';
         line.innerHTML='<span><b>'+esc(entry.number)+'</b> · '+esc(unit||'No billing lookup')+'<small>Outlet now · '+esc(old)+'</small></span>';
         if(entry.conflict)line.append('Conflicting billing providers · skipped');
@@ -1668,6 +1918,7 @@ function initOutletSync(){
           select.innerHTML='<option value="">Skip · Select outlet</option>'+options;
           select.value=target?.code||'';
           line.append(select);
+          billingCombo(select,'Outlet · '+entry.number);
         }
         changes.push(line);
       }
@@ -1770,6 +2021,39 @@ function lkSave(event) {
 function loadUiFonts() {
   try { Object.entries(FONT_B64).forEach(([w, b64]) => { const ff = new FontFace('Plus Jakarta Sans', b64Bytes(b64), { weight: String(w) }); document.fonts.add(ff); ff.load().catch(() => {}); }); } catch (e) { console.warn(e); }
 }
+function initFileDrop(){
+  const drop=$('#drop'),title=$('#dropTitle'),picker=$('#fileIn');
+  const idleTitle=title.textContent;
+  function setActive(active){
+    if(drop.classList.contains('over')===active)return;
+    drop.classList.toggle('over',active);
+    title.textContent=active?'Lepas file di sini':idleTitle;
+  }
+  function trackFiles(event){
+    if(!event.dataTransfer?.types.includes('Files'))return;
+    event.preventDefault();
+    setActive(!processing&&drop.contains(event.target));
+  }
+  $('#btnPick').onclick=event=>{event.stopPropagation();picker.click()};
+  drop.onclick=event=>{if(event.target!==picker)picker.click()};
+  picker.onchange=()=>{if(picker.files.length)void ingest([...picker.files]);picker.value=''};
+  document.addEventListener('dragenter',trackFiles);
+  document.addEventListener('dragover',trackFiles);
+  document.addEventListener('dragleave',event=>{
+    if(!drop.classList.contains('over'))return;
+    const next=event.relatedTarget??document.elementFromPoint(event.clientX,event.clientY);
+    if(!drop.contains(next))setActive(false);
+  });
+  document.addEventListener('drop',event=>{
+    setActive(false);
+    const files=event.dataTransfer?.files;
+    if(!files?.length)return;
+    event.preventDefault();
+    void ingest([...files]);
+  });
+  document.addEventListener('dragend',()=>setActive(false));
+  window.addEventListener('blur',()=>setActive(false));
+}
 function init() {
   initOutletSync();
   $('#lkPublish').onclick=async function(){
@@ -1789,12 +2073,7 @@ function init() {
   $('#allBills').onchange=e=>{batches.forEach(b=>{b.selected=e.target.checked&&!requiresReview(b);b.el.querySelector('[data-include]').checked=b.selected});updateBatchBar()};
   loadUiFonts();
   updateLkCount(); fillDatalists();
-  const drop = $('#drop'), fin = $('#fileIn');
-  $('#btnPick').onclick = e => { e.stopPropagation(); fin.click(); };
-  drop.onclick = () => fin.click(); fin.onchange = () => { ingest([...fin.files]); fin.value = ''; };
-  ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-  ['dragleave', 'drop'].forEach(ev => document.addEventListener(ev, e => { e.preventDefault(); if (ev === 'drop' || e.target === document.documentElement) drop.classList.remove('over'); }));
-  document.addEventListener('drop', e => { if (e.dataTransfer?.files?.length) ingest([...e.dataTransfer.files]); });
+  initFileDrop();
   document.addEventListener('paste', e => {
     if (e.target.closest && e.target.closest('input,textarea')) return;
     const fs = [...(e.clipboardData?.items || [])].filter(i => i.kind === 'file').map((i, n) => { const f = i.getAsFile(); return f && !f.name ? new File([f], `screenshot-${n + 1}.png`, { type: f.type }) : f; }).filter(Boolean);

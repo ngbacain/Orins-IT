@@ -68,9 +68,10 @@
           <section class="panel costs" aria-labelledby="cost-title" data-reveal>
             <header class="trend-header">
               <div><h2 id="cost-title">Billing Summary</h2><p id="cost-caption">Loading billing history…</p></div>
-              <div class="cost-controls"><label>Provider<select id="cost-provider"><option value="all">All providers</option><option value="isp">ISP</option><option value="telkomsel">Telkomsel</option><option value="xl">XL</option></select></label>
-                <label>From<select id="cost-from" disabled></select></label>
-                <label>To<select id="cost-to" disabled></select></label>
+              <div class="cost-controls">
+                <label>Provider<span class="board-select"><select id="cost-provider"><option value="all">All providers</option><option value="isp">ISP</option><option value="telkomsel">Telkomsel</option><option value="xl">XL</option></select><i class="ph ph-caret-down" aria-hidden="true"></i></span></label>
+                <label>From<span class="board-select"><select id="cost-from" disabled><option value="" selected>—</option></select><i class="ph ph-caret-down" aria-hidden="true"></i></span></label>
+                <label>To<span class="board-select"><select id="cost-to" disabled><option value="" selected>—</option></select><i class="ph ph-caret-down" aria-hidden="true"></i></span></label>
               </div>
             </header>
             <p id="cost-coverage"></p><div id="cost-cards"></div>
@@ -91,10 +92,13 @@
           <section class="trends" aria-labelledby="trend-title" data-reveal>
             <div class="trend-header">
               <div><h2 id="trend-title">Operational trends</h2><p>Recorded daily · WIB</p></div>
-              <div class="range-buttons" role="group" aria-label="Trend range">
-                <button type="button" data-days="7" aria-pressed="true">7 days</button>
-                <button type="button" data-days="30" aria-pressed="false">30 days</button>
-              </div>
+              <fieldset id="trend-range" class="board-segmented">
+                <legend class="board-visually-hidden">Trend range</legend>
+                <div class="board-segments">
+                  <label><input type="radio" name="trend-range" value="7" checked><span>7 days</span></label>
+                  <label><input type="radio" name="trend-range" value="30"><span>30 days</span></label>
+                </div>
+              </fieldset>
             </div>
             <div class="trend-grid" id="operations-trends"></div>
           </section>
@@ -123,10 +127,25 @@
       <h2 id="pic-title">Update handling</h2>
       <p id="pic-problem"></p>
       <label for="pic-value">Person in charge</label>
-      <select id="pic-value" aria-describedby="pic-role"></select>
+      <div class="board-combo">
+        <div class="board-combo-field">
+          <input id="pic-value" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="pic-options" aria-describedby="pic-role" autocomplete="off" spellcheck="false" placeholder="Search by name or job title">
+          <button type="button" tabindex="-1" aria-label="Show people" aria-controls="pic-options" aria-expanded="false"><i class="ph ph-caret-down" aria-hidden="true"></i></button>
+        </div>
+        <div class="board-combo-popup" hidden>
+          <ul id="pic-options" role="listbox" aria-label="People" data-lenis-prevent></ul>
+          <div class="board-combo-empty" role="status"></div>
+        </div>
+      </div>
       <p id="pic-role" aria-live="polite"></p>
-      <label for="pic-status">Handling status</label>
-      <select id="pic-status"><option>Open</option><option>In Progress</option><option>Done</option></select>
+      <fieldset class="board-segmented">
+        <legend>Handling status</legend>
+        <div class="board-segments">
+          <label><input type="radio" name="pic-status" value="Open" checked><span>Open</span></label>
+          <label><input type="radio" name="pic-status" value="In Progress"><span>In Progress</span></label>
+          <label><input type="radio" name="pic-status" value="Done"><span>Done</span></label>
+        </div>
+      </fieldset>
       <label for="pic-notes">Follow-up notes</label>
       <textarea id="pic-notes" rows="4" maxlength="1200"></textarea>
       <p id="pic-error" role="alert"></p>
@@ -142,7 +161,16 @@
       <textarea id="organization-roles" rows="3" maxlength="968" aria-describedby="organization-roles-help" required></textarea>
       <p id="organization-roles-help">Enter one job title per line.</p>
       <label for="organization-manager">Reports to</label>
-      <select id="organization-manager"></select>
+      <div class="board-combo">
+        <div class="board-combo-field">
+          <input id="organization-manager" type="text" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="organization-manager-options" autocomplete="off" spellcheck="false" placeholder="Search by name or job title">
+          <button type="button" tabindex="-1" aria-label="Show managers" aria-controls="organization-manager-options" aria-expanded="false"><i class="ph ph-caret-down" aria-hidden="true"></i></button>
+        </div>
+        <div class="board-combo-popup" hidden>
+          <ul id="organization-manager-options" role="listbox" aria-label="Managers" data-lenis-prevent></ul>
+          <div class="board-combo-empty" role="status"></div>
+        </div>
+      </div>
       <p id="organization-error" role="alert"></p>
       <div class="pic-actions"><button id="organization-cancel" type="button">Cancel</button><button id="organization-save" type="submit">Save member</button></div>
     </form>

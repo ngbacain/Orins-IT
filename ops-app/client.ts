@@ -62,6 +62,137 @@ const icon = (name: string) => `<span class="icon" aria-hidden="true"><i class="
 const arrow = '<i class="ph ph-arrow-up-right link-arrow" aria-hidden="true"></i>';
 const escape = (value: string) => value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
+type BoardChoice = { value: string; label: string; detail?: string };
+
+function boardCombobox(id: string, onSelect?: () => void) {
+  const input = select<HTMLInputElement>(id);
+  const wrapper = input.closest('.board-combo')!;
+  const toggle = wrapper.querySelector<HTMLButtonElement>('button')!;
+  const popup = wrapper.querySelector<HTMLElement>('.board-combo-popup')!;
+  const list = popup.querySelector('ul')!;
+  const empty = popup.querySelector('.board-combo-empty')!;
+  const anchored = typeof popup.showPopover === 'function' && CSS.supports('top: anchor(bottom)');
+  if (anchored) popup.setAttribute('popover', 'manual');
+  let choices: BoardChoice[] = [];
+  let selected: BoardChoice | undefined;
+  let matches: BoardChoice[] = [];
+  let query = '';
+  let active = -1;
+
+  function highlight(index: number) {
+    list.children[active]?.removeAttribute('data-active');
+    active = index;
+    const option = list.children[active];
+    if (!option) {
+      input.removeAttribute('aria-activedescendant');
+      return;
+    }
+    option.setAttribute('data-active', '');
+    input.setAttribute('aria-activedescendant', option.id);
+    option.scrollIntoView({ block: 'nearest' });
+  }
+
+  function render(preferredId?: string) {
+    const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    matches = choices.filter(choice => {
+      const text = `${choice.label} ${choice.detail ?? ''}`.toLowerCase();
+      return words.every(word => text.includes(word));
+    });
+    list.replaceChildren(...matches.map((choice, index) => {
+      const option = document.createElement('li');
+      option.id = `${list.id}-${index}`;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', String(choice === selected));
+      option.dataset.index = String(index);
+      option.textContent = choice.label;
+      if (choice.detail) {
+        const detail = document.createElement('small');
+        detail.textContent = choice.detail;
+        option.append(detail);
+      }
+      return option;
+    }));
+    empty.textContent = matches.length ? '' : 'No matches. Try another search.';
+    const preferred = matches.findIndex(choice => choice.value === preferredId);
+    highlight(matches.length ? Math.max(0, preferred) : -1);
+  }
+
+  function open(search: string) {
+    query = search;
+    popup.hidden = false;
+    if (anchored && !popup.matches(':popover-open')) popup.showPopover();
+    input.setAttribute('aria-expanded', 'true');
+    toggle.setAttribute('aria-expanded', 'true');
+    render(search ? undefined : selected?.value);
+  }
+
+  function close() {
+    if (anchored && popup.matches(':popover-open')) popup.hidePopover();
+    popup.hidden = true;
+    input.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
+    input.value = selected?.label ?? '';
+  }
+
+  function choose(index: number) {
+    const choice = matches[index];
+    if (!choice) return;
+    selected = choice;
+    close();
+    onSelect?.();
+  }
+
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('click', () => {
+    if (!popup.hidden) return;
+    open('');
+    input.select();
+  });
+  input.addEventListener('input', () => open(input.value));
+  input.addEventListener('blur', close);
+  input.addEventListener('keydown', event => {
+    if (event.isComposing) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (popup.hidden) open('');
+      else if (matches.length) highlight(Math.min(matches.length - 1, Math.max(0, active + (event.key === 'ArrowDown' ? 1 : -1))));
+    } else if (!popup.hidden && event.key === 'Enter') {
+      event.preventDefault();
+      choose(active);
+    } else if (!popup.hidden && event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+    }
+  });
+  // Keep focus on the text field when interacting with the options or toggle.
+  toggle.addEventListener('mousedown', event => event.preventDefault());
+  list.addEventListener('mousedown', event => event.preventDefault());
+  list.addEventListener('click', event => {
+    const option = (event.target as Element).closest<HTMLElement>('[data-index]');
+    if (option) choose(Number(option.dataset.index));
+  });
+  toggle.addEventListener('click', () => {
+    input.focus({ preventScroll: true });
+    if (popup.hidden) {
+      open('');
+      input.select();
+    } else close();
+  });
+
+  return {
+    input,
+    get value() { return selected?.value ?? ''; },
+    setChoices(next: BoardChoice[], value: string) {
+      choices = next;
+      selected = choices.find(choice => choice.value === value) ?? choices[0];
+      if (popup.hidden) input.value = selected?.label ?? '';
+      else render(matches[active]?.value);
+    },
+  };
+}
+
 nav.innerHTML = `<a href="#/" data-route="">${icon('grid')}<span>${homePage}</span></a><p><span>Ops. &amp; Maintenance</span></p>` +
   modules.map(module => `<a href="#/${module.id}" data-route="${module.id}">${icon(module.icon)}<span>${module.name}</span></a>`).join('')+
   (user.admin?'<p><span>Administration</span></p><a href="/access#admin">'+icon('grid')+'<span>Administrator Dashboard</span></a><a href="/access#audit">'+icon('receipt')+'<span>Audit Trail</span></a>':'');
@@ -74,7 +205,7 @@ const organizationAdd = select<HTMLButtonElement>('organization-add');
 const organizationDialog = select<HTMLDialogElement>('organization-dialog');
 const organizationName = select<HTMLInputElement>('organization-name');
 const organizationRoles = select<HTMLTextAreaElement>('organization-roles');
-const organizationManager = select<HTMLSelectElement>('organization-manager');
+const organizationManager = boardCombobox('organization-manager');
 let memberDraft: { id?: string; revision: number } | undefined;
 
 function organizationBranch(members: ITMember[], manager?: string, managerName?: string): string {
@@ -114,8 +245,9 @@ function editOrganization(member?: ITMember) {
     }
     return true;
   });
-  organizationManager.replaceChildren(new Option('No manager', ''), ...managers.map(person => new Option(person.name, person.id)));
-  organizationManager.value = member?.manager ?? '';
+  organizationManager.setChoices([{ label: 'No manager', value: '' }, ...managers.map(person => ({
+    label: person.name, value: person.id, detail: person.roles.join(' · '),
+  }))], member?.manager ?? '');
   select('organization-error').textContent = '';
   organizationDialog.showModal();
 }
@@ -359,9 +491,10 @@ function renderAttention(summary: Summary) {
 }
 
 const picDialog = select<HTMLDialogElement>('pic-dialog');
-const picInput = select<HTMLSelectElement>('pic-value');
+const picInput = boardCombobox('pic-value', updatePicRole);
 const picRole = select('pic-role');
-const picStatus = select<HTMLSelectElement>('pic-status');
+const picForm = select<HTMLFormElement>('pic-form');
+const picStatus = picForm.elements.namedItem('pic-status') as RadioNodeList;
 const picNotes = select<HTMLTextAreaElement>('pic-notes');
 let selectedIssue: AttentionItem | undefined;
 function updatePicRole() {
@@ -370,13 +503,13 @@ function updatePicRole() {
 }
 function populatePicOptions(value: string) {
   const existing = selectedIssue?.pic && !selectedIssue.picId ? selectedIssue.pic : '';
-  picInput.replaceChildren(new Option('Unassigned', ''), ...(organization?.members ?? []).map(person =>
-    new Option(`${person.name} — ${person.roles.join(' / ')}`, person.id)));
-  if (existing) picInput.add(new Option(`${existing} (existing assignment)`, 'existing'), 1);
-  picInput.value = value;
+  const choices = [{ label: 'Unassigned', value: '' }];
+  if (existing) choices.push({ label: `${existing} (existing assignment)`, value: 'existing' });
+  picInput.setChoices([...choices, ...(organization?.members ?? []).map(person => ({
+    label: person.name, value: person.id, detail: person.roles.join(' · '),
+  }))], value);
   updatePicRole();
 }
-picInput.addEventListener('change', updatePicRole);
 select('attention-list').addEventListener('click', event => {
   const button = (event.target as Element)?.closest<HTMLElement>('[data-assign]');
   if (!button) return;
@@ -388,10 +521,10 @@ select('attention-list').addEventListener('click', event => {
   picNotes.value = selectedIssue.notes;
   select('pic-error').textContent = '';
   picDialog.showModal();
-  picInput.focus();
+  picInput.input.focus();
 });
 select('pic-cancel').addEventListener('click', () => picDialog.close());
-select('pic-form').addEventListener('submit', async event => {
+picForm.addEventListener('submit', async event => {
   event.preventDefault();
   if (!selectedIssue) return;
   const save = select<HTMLButtonElement>('pic-save');
@@ -494,11 +627,10 @@ function renderTrends(summary?: Summary) {
   }).join('');
   if (focused) trends.querySelector<HTMLElement>(`[data-trend="${CSS.escape(focused)}"] summary`)?.focus({ preventScroll: true });
 }
-document.querySelectorAll<HTMLButtonElement>('[data-days]').forEach(button => button.addEventListener('click', () => {
-  trendDays = Number(button.dataset.days);
-  document.querySelectorAll('[data-days]').forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+select('trend-range').addEventListener('change', event => {
+  trendDays = Number((event.target as HTMLInputElement).value);
   renderTrends(lastSummary);
-}));
+});
 
 
 // All amounts in the summary API are integer hundredths of a rupiah.
@@ -560,7 +692,8 @@ async function loadCosts(){
     if(!months.length){
       select('cost-caption').textContent='No billing records yet. Export a bill from Billing Generator to start tracking.';
       costCards.innerHTML='<a href="#/tagihan">Open Billing Generator ↗</a>';
-      costFrom.replaceChildren();costTo.replaceChildren();select('cost-coverage').textContent='';chartObserver?.disconnect();
+      costFrom.replaceChildren(new Option('—', ''));costTo.replaceChildren(new Option('—', ''));
+      select('cost-coverage').textContent='';chartObserver?.disconnect();
       dismissCostTip?.();dismissCostTip=undefined;
       costChart.replaceChildren();costDetail.hidden=true;detailVersion++;costFilter=null;focusedMonth='';customPeriod=false;return;
     }
