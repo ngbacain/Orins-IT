@@ -70,7 +70,7 @@
 
   :root[data-module="label"] .side { margin: 12px; max-height: calc(100dvh - 24px); }
   :root[data-module="tagihan"] body::before { display: none; }
-  :root[data-module="tagihan"] #drop:not(.over) {
+  :root[data-module="tagihan"]:not([data-portal-theme]) #drop:not(.over) {
     background: var(--outlet-glass);
     border-radius: 24px;
     box-shadow: var(--outlet-shadow);
@@ -314,4 +314,295 @@
   :root[data-module="outlet"] nav.glass { grid-template-columns: minmax(0,1fr); border-radius: 22px; }
   :root[data-module="outlet"] nav.glass .links { grid-column: 1; grid-row: 1; justify-content: safe center; width: 100%; }
   :root[data-module="outlet"] #sync:not([hidden]) { grid-column: 1; grid-row: 2; }
+}
+
+/* Portal module surfaces. Keep printable documents on their original paper palette. */
+@media screen {
+  :root[data-module][data-portal-theme] {
+    color-scheme: dark;
+    --module-purple: #5b338a;
+    --module-pink: #ff009c;
+    --module-yellow: #ffce00;
+    --module-ink: #fff;
+    --module-muted: #ece0f5;
+    --module-accent: #ff91d4;
+    --module-edge: rgba(255,255,255,.18);
+    --module-start: #1e1030;
+    --module-end: #5b338a;
+    --module-panel-solid: #432b5d;
+    --module-panel: var(--module-panel-solid);
+    --module-raised: #2e1947;
+    --module-soft: #402654;
+    --module-hover: #583a72;
+    --module-warning: #58441f;
+    --module-success: #294b43;
+    --module-error: #632a50;
+    --module-blur: blur(14px);
+    --module-shadow: 0 12px 36px rgba(18,8,32,.24);
+    --outlet-canvas: radial-gradient(circle at 89% 10%, #ff009c21, transparent 30%),
+      radial-gradient(circle at 15% 82%, #ffce001a, transparent 26%),
+      linear-gradient(145deg,var(--module-start),var(--module-end));
+    --outlet-glass: var(--module-panel);
+    --glass-raised: var(--module-raised);
+    --glass-edge: var(--module-edge);
+    --glass-filter: var(--module-blur);
+    --outlet-shadow: var(--module-shadow);
+    color: var(--module-ink);
+    background: var(--outlet-canvas) fixed;
+  }
+
+  :root[data-module][data-portal-theme="light"] {
+    color-scheme: light;
+    --module-ink: #2a1845;
+    --module-muted: #574769;
+    --module-accent: #a31771;
+    --module-edge: rgba(91,51,138,.22);
+    --module-start: #faf6ff;
+    --module-end: #e3d1f5;
+    --module-panel-solid: #f8f3ff;
+    --module-raised: #f9f4fd;
+    --module-soft: #f1e7f8;
+    --module-hover: #ead9f5;
+    --module-warning: #f6e9bf;
+    --module-success: #dceee7;
+    --module-error: #f8dce9;
+    --module-shadow: 0 12px 36px rgba(65,35,99,.12);
+  }
+
+  @supports ((backdrop-filter: blur(14px)) or (-webkit-backdrop-filter: blur(14px))) {
+    :root[data-module][data-portal-theme] { --module-panel: rgba(255,255,255,.08); }
+    :root[data-module][data-portal-theme="light"] { --module-panel: rgba(255,255,255,.62); }
+  }
+
+  :root[data-module][data-portal-theme] {
+    & body { background: transparent; color: var(--module-ink); }
+    & :is(input:not([type=checkbox],[type=radio],[type=range],[type=color]), textarea, select) {
+      background: var(--module-raised);
+      border-color: var(--module-edge);
+      color: var(--module-ink);
+    }
+    & select option { background: var(--module-raised); color: var(--module-ink); }
+    & ::placeholder { color: var(--module-muted); opacity: 1; }
+    & :focus-visible { outline: 2px solid var(--module-accent); outline-offset: 2px; }
+    & #module-theme-control {
+      position: fixed;
+      z-index: 40;
+      inset: auto auto max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+      min-height: 44px;
+      padding: 6px 12px;
+      border: 1px solid var(--module-edge);
+      border-radius: 999px;
+      background: var(--module-raised);
+      color: var(--module-ink);
+      font: 700 13px/1.3 system-ui,sans-serif;
+      box-shadow: var(--module-shadow);
+      cursor: pointer;
+    }
+    & #module-theme-control:is(:hover,[aria-pressed=true]) {
+      background: var(--module-hover);
+      border-color: var(--module-accent);
+    }
+  }
+
+  :root[data-module="aset"][data-portal-theme] {
+    --ac: var(--module-accent);
+    --ink: var(--module-ink);
+    --mu: var(--module-muted);
+    --sf: var(--module-raised);
+    --sf2: var(--module-soft);
+    --tn: var(--module-soft);
+    --hov: var(--module-hover);
+    --ln: var(--module-edge);
+    --ln2: var(--module-edge);
+    --th: var(--module-soft);
+    --drb: var(--module-raised);
+    --sh: var(--module-shadow);
+    & body::before, & #bTheme { display: none; }
+    & .inventory-pane {
+      background: var(--module-panel);
+      border: 1px solid var(--module-edge);
+      border-radius: 16px;
+      padding: clamp(10px,2vw,20px);
+      box-shadow: var(--module-shadow);
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+    }
+    & :is(#dr,dialog) { background: var(--module-raised); border-color: var(--module-edge); }
+    & :is(.box,th) { background: var(--module-raised); }
+    & .ni[aria-selected=true] { background: var(--module-soft); border-color: var(--module-pink); }
+    & :is(.b.p,#fab), & :is(.b.p,#fab):hover { background: var(--module-yellow); color: var(--module-purple); }
+    & .cp[aria-pressed=true] { background: var(--module-hover); border-color: var(--module-pink); color: var(--module-ink); }
+  }
+
+  :root[data-module="outlet"][data-portal-theme] {
+    --ink: var(--module-ink);
+    --mut: var(--module-muted);
+    & :is(nav.glass,.stat,.card,.sa,.fbar,.outlet-list,.contact-section .nbox) {
+      background: var(--module-panel);
+      border: 1px solid var(--module-edge);
+      border-radius: 16px;
+      box-shadow: var(--module-shadow);
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+      color: var(--module-ink);
+    }
+    & .card:is(.up,.new) { border-inline-start: 3px solid var(--module-pink); }
+    & :is(#modal .box,.outlet-list thead,.outrow,.oviews button,#snapshot button,.btn.ghost,.bill-number) {
+      background: var(--module-raised);
+      border-color: var(--module-edge);
+      color: var(--module-ink);
+    }
+    & :is(.outlet-list tbody tr:hover,#snapshot button:hover,.oviews button:hover,.seg button:not(.on):hover) { background: var(--module-hover); }
+    & :is(nav.glass .links a[aria-current],.seg button.on,.chip.on) {
+      background: var(--module-hover);
+      color: var(--module-ink);
+      box-shadow: inset 0 -2px var(--module-pink);
+    }
+    & :is(.btn:not(.ghost,.danger),#addBtn) { background: var(--module-yellow); color: var(--module-purple); }
+    & :is(.stat.ok b,.stat.nw b,.card .kode,.up-title.nw,.contact-section h3) { color: var(--module-ink); }
+  }
+
+  :root[data-module="telekomunikasi"][data-portal-theme] {
+    --ink: var(--module-ink);
+    --mut: var(--module-muted);
+    --line: var(--module-edge);
+    --fb: var(--module-raised);
+    --soft: var(--module-soft);
+    & :is(header.nav,.card.glass,.pvframe) {
+      background: var(--module-panel);
+      border-color: var(--module-edge);
+      border-radius: 16px;
+      box-shadow: var(--module-shadow);
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+    }
+    & .hero h1 { background: none; color: var(--module-ink); }
+    & .btn:not(.alt) { background: var(--module-yellow); color: var(--module-purple); }
+    & :is(.btn.alt,.qty button,.rm,.seg button) { background: var(--module-raised); color: var(--module-ink); }
+    & .seg button[aria-pressed=true] { box-shadow: inset 0 -2px var(--module-pink); background: var(--module-hover); }
+    & #sheet { --ink: #1f1633; --mut: #6d6385; --line: #e3daf0; color: var(--ink); }
+  }
+
+  :root[data-module="tagihan"][data-portal-theme] {
+    --ink: var(--module-ink);
+    --muted: var(--module-muted);
+    --surface: var(--module-raised);
+    --soft: var(--module-soft);
+    --line: var(--module-edge);
+    --line2: var(--module-edge);
+    --accent: var(--module-accent);
+    --accent-soft: var(--module-soft);
+    --pink-soft: var(--module-error);
+    --yellow-soft: var(--module-warning);
+    --ok: var(--module-ink);
+    --warn: var(--module-ink);
+    --bad: var(--module-ink);
+    --ok-soft: var(--module-success);
+    --warn-soft: var(--module-warning);
+    --bad-soft: var(--module-error);
+    & .card, & #drop:not(.over) {
+      background: var(--module-panel);
+      border-color: var(--module-edge);
+      border-radius: 16px;
+      box-shadow: var(--module-shadow);
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+    }
+    & :is(.top h1,.card>.hd h3,dialog .dh h3) { background: none; color: var(--module-ink); }
+    & :is(dialog,table.rk th,table.rk tfoot td,#batchBar,[data-pair]:not(:empty),[data-include],#allBills) {
+      background: var(--module-raised);
+      border-color: var(--module-edge);
+      color: var(--module-ink);
+    }
+    & table.rk tbody tr:hover td { background: var(--module-hover); }
+    & .btn.primary, & .btn.primary:hover { background: var(--module-yellow); color: var(--module-purple); }
+  }
+
+  :root[data-module="label"][data-portal-theme] {
+    --ink: var(--module-ink);
+    --grey: var(--module-muted);
+    --line: var(--module-edge);
+    --card: var(--module-raised);
+    & :is(.side,.topnote,.picker) {
+      background: var(--module-panel);
+      border-color: var(--module-edge);
+      border-radius: 16px;
+      box-shadow: var(--module-shadow);
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+    }
+    & .brand h1 { background: none; color: var(--module-ink); }
+    & :is(.btn.ghost,.types button,.item .acts button,.sum,.picker button) {
+      background: var(--module-raised);
+      border-color: var(--module-edge);
+      color: var(--module-ink);
+    }
+    & .types button.on { background: var(--module-hover); box-shadow: inset 0 -2px var(--module-pink); }
+    & :is(.btn.primary,.btn.print,.picker button.start) { background: var(--module-yellow); color: var(--module-purple); }
+    & #pages { --ink: #26222e; --grey: #807a8e; --line: #e7e2ee; color: var(--ink); }
+  }
+
+  :root[data-module="shift"][data-portal-theme] {
+    --ink: var(--module-ink);
+    --muted: var(--module-muted);
+    --ui-card: var(--module-panel);
+    --ui-line: var(--module-edge);
+    & .panel {
+      border-radius: 16px;
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+    }
+    & .panel :is(h1,h2) { color: var(--module-ink); }
+    & button:not(.ghost) { background: var(--module-yellow); color: var(--module-purple); }
+    & button.ghost { background: var(--module-raised); border: 1px solid var(--module-edge); color: var(--module-ink); }
+    & .panel :is(.status.ok,.status.err) { color: var(--module-ink); }
+    & .panel .status.ok { background: var(--module-success); }
+    & .panel .status.err { background: var(--module-error); }
+    & #sheet { --ink: #1d1530; --muted: #6b637b; --ui-line: #ddd8e8; color: var(--ink); }
+  }
+
+  :root[data-module="infrastruktur"][data-portal-theme] {
+    --ink: var(--module-ink);
+    --muted: var(--module-muted);
+    --g-bg2: var(--module-raised);
+    & :is(.hero,main section,.grid2 > section,.fnav) {
+      background: var(--module-panel);
+      color: var(--module-ink);
+      border-color: var(--module-edge);
+      border-radius: 16px;
+      -webkit-backdrop-filter: var(--module-blur);
+      backdrop-filter: var(--module-blur);
+    }
+    & .top h1 { background: none; color: var(--module-ink); }
+    & :is(.fnav a,.fnav a:hover:not(.on)) { color: var(--module-ink); }
+    & .fnav a:is(.on,:hover) { background: var(--module-hover); color: var(--module-ink); }
+    & .fnav a.on { box-shadow: inset 0 -2px var(--module-pink); }
+    & :is(#calmBtn,#fsBtn,#tvBtn,.nchip,.chip:not(.warn,.crit),.apps span) {
+      background: var(--module-raised);
+      border-color: var(--module-edge);
+      color: var(--module-ink);
+    }
+    & .nchip span { color: var(--module-muted); }
+    & .ovs-r2 { border-color: var(--module-edge); }
+    & tbody tr:hover { background: var(--module-hover); }
+    /* Existing charts and topology diagrams use dark labels in their rendering code. */
+    & :is(.plot,.qcard,.ap,.physdoc,.vp-bars,.topo2,#ov,.mc) {
+      color-scheme: light;
+      --glass-raised: #f8f2fc;
+      --ink: #26173a;
+      --muted: #574769;
+      color: var(--ink);
+    }
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    :root[data-module][data-portal-theme] {
+      --module-panel: var(--module-panel-solid);
+      --module-blur: none;
+    }
+  }
+}
+
+@media print {
+  #module-theme-control { display: none !important; }
 }

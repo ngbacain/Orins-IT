@@ -10,19 +10,23 @@ if(!sessionResponse.ok)throw Error('Portal session unavailable');
 const {user}=await sessionResponse.json();
 const canViewBoard=user.canViewBoard===true;
 const boardTheme=select<HTMLButtonElement>('board-theme');
+const preferenceKey='orins:summary-board-theme';
 function setBoardTheme(light: boolean) {
   document.documentElement.dataset.boardTheme=light?'light':'dark';
   boardTheme.setAttribute('aria-pressed',String(light));
-}
-if(canViewBoard){
-  const preferenceKey='orins:summary-board-theme';
-  try{setBoardTheme(localStorage.getItem(preferenceKey)==='light')}catch{}
-  boardTheme.addEventListener('click',()=>{
-    const light=boardTheme.getAttribute('aria-pressed')!=='true';
-    setBoardTheme(light);
-    try{localStorage.setItem(preferenceKey,light?'light':'dark')}catch{}
+  document.querySelectorAll<HTMLIFrameElement>('#frame-place iframe').forEach(frame=>{
+    frame.contentWindow?.postMessage({type:'orins:theme',light},location.origin);
   });
 }
+try{setBoardTheme(localStorage.getItem(preferenceKey)==='light')}catch{}
+boardTheme.addEventListener('click',()=>{
+  const light=boardTheme.getAttribute('aria-pressed')!=='true';
+  setBoardTheme(light);
+  try{localStorage.setItem(preferenceKey,light?'light':'dark')}catch{}
+});
+addEventListener('storage',event=>{
+  if(event.key===preferenceKey||event.key===null)setBoardTheme(event.newValue==='light');
+});
 const homePage=canViewBoard?'Summary Board':'Operations Modules';
 const canView=(module:string)=>user.admin||Boolean(user.permissions[module]);
 const canEdit=(module:string)=>user.admin||user.permissions[module]==='edit';

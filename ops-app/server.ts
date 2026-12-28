@@ -75,6 +75,7 @@ const css = readFileSync(join(app, 'style.css'), 'utf8');
 const client = stripTypeScriptTypes(readFileSync(join(app, 'client.ts'), 'utf8'));
 const animation = stripTypeScriptTypes(readFileSync(join(app, 'animation.ts'), 'utf8'));
 const moduleLanguage = stripTypeScriptTypes(readFileSync(join(app, 'module-language.ts'), 'utf8'));
+const moduleAppearance = stripTypeScriptTypes(readFileSync(join(app, 'module-appearance.ts'), 'utf8'));
 const moduleTheme = readFileSync(join(app, 'module-theme.css'), 'utf8');
 const model = stripTypeScriptTypes(readFileSync(join(app, 'model.ts'), 'utf8'));
 const directory = phoneDirectory(root).catch(() => null);
@@ -427,7 +428,7 @@ function permitsApi(path:string,method:string,user:Actor){
   }
 }
 
-const bridge = `
+const bridge = `${moduleAppearance}
 const recordsChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('orins-it:records') : null;
 window.opsChanged = section => recordsChannel?.postMessage(section);
 window.opsOutletMaster = async () => {
