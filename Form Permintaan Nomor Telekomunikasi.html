@@ -46,11 +46,8 @@ input[data-t]:focus,input[data-k]:focus,select:focus{border-color:var(--k);box-s
 .ih{display:flex;align-items:center;gap:10px;margin-bottom:12px}.ih b{margin-right:auto;font-size:13px;color:var(--p)}
 .qty{display:inline-flex;align-items:center;gap:8px;font-weight:800;color:var(--p)}.qty output{min-width:24px;text-align:center}
 .qty button,.rm{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--fb);color:var(--p);font:700 16px/1 sans-serif;cursor:pointer;transition:all .2s}
-.qty button:hover{background:var(--p);color:#fff}.seg button:disabled{cursor:not-allowed}.qty button:disabled{opacity:.35;cursor:not-allowed}.qty button:disabled:hover{background:var(--fb);color:var(--p)}.rm:hover{background:var(--k);color:#fff;border-color:var(--k)}
+.qty button:hover{background:var(--p);color:#fff}.qty button:disabled{opacity:.35;cursor:not-allowed}.qty button:disabled:hover{background:var(--fb);color:var(--p)}.rm:hover{background:var(--k);color:#fff;border-color:var(--k)}
 .ig{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.seg{display:flex;gap:4px;padding:4px;border-radius:16px;background:var(--fb);border:1px solid var(--line)}
-.seg button{flex:1;padding:9px;border:0;border-radius:12px;background:transparent;color:var(--mut);font:700 13px 'Plus Jakarta Sans',sans-serif;cursor:pointer;transition:all .25s}
-.seg button[aria-pressed="true"]{background:var(--p);color:#fff;box-shadow:0 6px 14px rgba(91,51,138,.3)}
 .add,.up button{width:100%;padding:13px;border-radius:18px;border:1.5px dashed #b9a5d6;background:transparent;color:var(--p);font:700 13px 'Plus Jakarta Sans',sans-serif;cursor:pointer;transition:all .2s}
 .add:hover,.up button:hover{border-color:var(--k);color:var(--k);background:rgba(255,0,156,.06)}.add:disabled{opacity:.5;cursor:not-allowed}
 .up{display:flex;gap:10px;align-items:stretch}.up #sigX{width:auto;padding:13px 18px;border-style:solid}
@@ -90,6 +87,8 @@ input[data-t]:focus,input[data-k]:focus,select:focus{border-color:var(--k);box-s
 .pvcol.open #pvframe{height:calc(100% - 50px);overscroll-behavior:contain}
 .pvcol.open #pvfit{margin-inline:auto}
 </style>
+<link rel="stylesheet" href="ops-app/material-controls.css">
+<script src="ops-app/material-controls.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="lg" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".012 .02" numOctaves="2" seed="3" result="n"/><feGaussianBlur in="n" stdDeviation="2" result="b"/><feDisplacementMap in="SourceGraphic" in2="b" scale="16" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
@@ -109,10 +108,10 @@ input[data-t]:focus,input[data-k]:focus,select:focus{border-color:var(--k);box-s
   <section class="card glass" data-sec="pemohon"><h2>Informasi pemohon</h2>
     <div class="g2">
       <label class="f"><span>Pemohon</span><input data-t="pemohon" autocomplete="off" required></label>
-      <label class="f"><span>Unit/Departemen</span><input data-t="unit" list="requestOutlets" autocomplete="off" required></label>
+      <label class="f"><span>Unit/Departemen</span><input class="m3-autocomplete" data-t="unit" list="requestOutlets" autocomplete="off" required></label>
       <label class="f"><span>Jabatan</span><input data-t="jabatan" autocomplete="off" required></label>
       <label class="f"><span>Tanggal permintaan</span><input type="date" data-t="tanggal" required></label>
-      <label class="f full"><span>Digunakan oleh Unit/Dept.</span><input data-t="digunakan" list="requestOutlets" autocomplete="off" required></label>
+      <label class="f full"><span>Digunakan oleh Unit/Dept.</span><input class="m3-autocomplete" data-t="digunakan" list="requestOutlets" autocomplete="off" required></label>
       <datalist id="requestOutlets" data-outlet-list="name"></datalist>
     </div></section>
   <section class="card glass" data-sec="rincian"><h2>Rincian permintaan <em>Total: <b id="tot">1</b> Item Pengajuan</em></h2>
@@ -123,7 +122,17 @@ input[data-t]:focus,input[data-k]:focus,select:focus{border-color:var(--k);box-s
       
       <label class="f"><span>Atasan langsung</span><input data-t="namaAtasan" autocomplete="off" required></label>
       <label class="f"><span>Jabatan atasan</span><input data-t="jabAtasan" autocomplete="off" required></label>
-      <div class="f full"><span>Tanda tangan pemohon</span><div class="up"><button type="button" id="sigUp" aria-describedby="sigStatus">Unggah tanda tangan (PNG atau JPG)</button><button type="button" id="sigX" hidden>Hapus</button></div><input type="file" id="sigFile" accept="image/png,image/jpeg" hidden><span id="sigStatus" role="status"></span></div>
+      <div class="f full">
+        <span>Tanda tangan pemohon</span>
+        <div data-m3-drop data-m3-drop-error="Pilih satu file PNG atau JPG.">
+          <span data-m3-drop-idle>Seret tanda tangan PNG atau JPG ke sini</span>
+          <span data-m3-drop-message role="status" hidden>Lepas file di sini</span>
+          <div class="up"><button type="button" id="sigUp" aria-describedby="sigStatus">Unggah tanda tangan (PNG atau JPG)</button><button type="button" id="sigX" hidden>Hapus</button></div>
+          <input type="file" id="sigFile" accept="image/png,image/jpeg" hidden>
+          <span data-m3-drop-error role="status"></span>
+        </div>
+        <span id="sigStatus" role="status"></span>
+      </div>
     </div></section>
 </div>
 <aside class="pvcol glass" id="pvcol" aria-label="Pratinjau lembar permintaan">
@@ -184,9 +193,9 @@ function pitems(){
     return'<div class="pit"><div class="pih"><i>'+(i+1)+'</i><span>Permintaan</span><b>Qty '+it.qty+'</b></div><div class="pig">'+ks.map(function(k){var v=val(it,k);return'<div class="pf" style="grid-column:span '+(k==='jenis'?4:SP[m][k])+'"><label>'+lab(k,m)+'</label><span class="pbox'+(v?'':' e')+'">'+esc(v||'\u2014')+'</span></div>'}).join('')+'</div></div>'}).join('');
   $('#tot').textContent=$('#ptot').textContent=S.items.reduce(function(a,b){return a+b.qty},0);prog();fit();
 }
-function sel(l,k,o,c,d){return'<label class="f"><span>'+l+'</span><select required data-k="'+k+'"'+(d?' disabled':'')+'><option value="">'+(d?'Pilih provider dulu':'Pilih\u2026')+'</option>'+o.map(function(x){return'<option value="'+esc(x[0])+'"'+(c===x[0]?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')+'</select></label>'}
+function sel(l,k,o,c,d){return'<label class="f"><span>'+l+'</span><select class="m3-select" required data-k="'+k+'"'+(d?' disabled':'')+'><option value="">'+(d?'Pilih provider dulu':'Pilih\u2026')+'</option>'+o.map(function(x){return'<option value="'+esc(x[0])+'"'+(c===x[0]?' selected':'')+'>'+esc(x[1])+'</option>'}).join('')+'</select></label>'}
 function fld(it,k,m){var l=lab(k,m);
-  if(k==='kartu')return'<div class="f full"><span>'+l+'</span><div class="seg" role="group" aria-label="'+l+'"><button type="button" disabled aria-pressed="true">Kartu Fisik</button></div></div>';
+  if(k==='kartu')return'<div class="f full"><span>'+l+'</span><output>Kartu Fisik</output></div>';
   if(k==='cls')return sel(l,'cls',pr(CLSO[m]),it.cls)+(needsLimit(it)?'<label class="f full"><span>'+lab('limit',m)+'</span><input required data-k="limit" inputmode="numeric" autocomplete="off" placeholder="20.000" value="'+fmt(it.limit)+'"></label>':'');
   if(k==='msisdn')return'<label class="f"><span>'+l+'</span><input required data-k="msisdn" type="tel" inputmode="tel" autocomplete="off" placeholder="08xx-xxxx-xxxx" value="'+esc(it.msisdn)+'"></label>';
   if(k==='tgl')return'<label class="f"><span>'+l+'</span><input required data-k="tgl" type="date" value="'+it.tgl+'"></label>';
@@ -204,8 +213,8 @@ $('#items').addEventListener('click',function(e){var b=e.target.closest('button'
   else return;
   $('output',w).textContent=it.qty;pitems()});
 $('#items').addEventListener('change',function(e){var s=e.target.closest('select,input[type=date]');if(!s)return;var it=S.items[+s.closest('.it').dataset.i],k=s.dataset.k;it[k]=s.value;
-  if(k==='jenis'){var m=MD[it.jenis];it.cls='';it.alasan='';it.limit='';if(m!=='baru')it.qty=1;fitems();return}
-  if(k==='provider'){if(!pkOpts(it).some(function(x){return x[0]===it.paket}))it.paket='';fitems();return}
+  if(k==='jenis'){var ix=s.closest('.it').dataset.i,m=MD[it.jenis];it.cls='';it.alasan='';it.limit='';if(m!=='baru')it.qty=1;fitems();$('[data-i="'+ix+'"] [data-k="jenis"]').focus();return}
+  if(k==='provider'){var ix=s.closest('.it').dataset.i;if(!pkOpts(it).some(function(x){return x[0]===it.paket}))it.paket='';fitems();$('[data-i="'+ix+'"] [data-k="provider"]').focus();return}
   if(k==='cls'){var ix=s.closest('.it').dataset.i;if(!needsLimit(it))it.limit='';fitems();$('[data-i="'+ix+'"] [data-k="'+(needsLimit(it)?'limit':'cls')+'"]').focus();return}
   pitems()});
 $('#items').addEventListener('input',function(e){var x=e.target;if(x.tagName!=='INPUT'||x.type==='date')return;var it=S.items[+x.closest('.it').dataset.i];

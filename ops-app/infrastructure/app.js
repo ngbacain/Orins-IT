@@ -651,7 +651,7 @@ function notifPanel(alerts){
   if (muted.length) parts.push(`${muted.length} muted`);
   const label = shown.length ? parts.join(" · ") : "All clear" + (muted.length ? ` · ${muted.length} muted` : "");
   const hero = crit.map(a => `<div class="alert crit">${esc(a.text)}</div>`).join("") +
-    `<button class="nchip ${lvl}" type="button" data-n="open"><i></i>${esc(label)}<span>View details</span></button>`;
+    `<button class="nchip ${lvl}" type="button" data-n="open" aria-haspopup="dialog" aria-controls="notif" aria-expanded="${NOTIF.open}"><i></i>${esc(label)}<span>View details</span></button>`;
   setHtml($("#alerts"), "alerts", hero, hero);
 
   const order = ["Internet", "Router", "Switch & ports", "Bandwidth", "WiFi", "Storage", "Other"];
@@ -664,18 +664,26 @@ function notifPanel(alerts){
   setHtml($("#notif"), "notif", html, html);
   $("#notif").hidden = !NOTIF.open;
 }
+function closeNotifications(){
+  NOTIF.open = false;
+  notifPanel(NOTIF.last);
+  $('#alerts [data-n="open"]')?.focus();
+}
 document.addEventListener("click", e => {
   const b = e.target.closest("[data-n]");
   if (b){
     const a = b.dataset.n;
     if (a === "open") NOTIF.open = true;
-    else if (a === "close") NOTIF.open = false;
+    else if (a === "close"){ closeNotifications(); return; }
     else if (a === "mute"){ NOTIF.mute[decodeURIComponent(b.dataset.k)] = Date.now(); saveMute(); }
     else if (a === "unmute"){ delete NOTIF.mute[decodeURIComponent(b.dataset.k)]; saveMute(); }
     notifPanel(NOTIF.last);
-  } else if (e.target.id === "notif"){ NOTIF.open = false; $("#notif").hidden = true; }
+    if (NOTIF.open && (a === "open" || !$("#notif").contains(document.activeElement))) $('#notif [data-n="close"]')?.focus();
+  } else if (e.target.id === "notif") closeNotifications();
 });
-document.addEventListener("keydown", e => { if (e.key === "Escape" && NOTIF.open){ NOTIF.open = false; $("#notif").hidden = true; } });
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && NOTIF.open){ e.preventDefault(); closeNotifications(); }
+});
 /* ---------- render utama ---------- */
 let built = false;
 function render(p){

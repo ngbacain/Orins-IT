@@ -478,8 +478,7 @@
     }
     & .hero h1 { background: none; color: var(--module-ink); }
     & .btn:not(.alt) { background: var(--module-yellow); color: var(--module-purple); }
-    & :is(.btn.alt,.qty button,.rm,.seg button) { background: var(--module-raised); color: var(--module-ink); }
-    & .seg button[aria-pressed=true] { box-shadow: inset 0 -2px var(--module-pink); background: var(--module-hover); }
+    & :is(.btn.alt,.qty button,.rm) { background: var(--module-raised); color: var(--module-ink); }
     & #sheet { --ink: #1f1633; --mut: #6d6385; --line: #e3daf0; color: var(--ink); }
   }
 

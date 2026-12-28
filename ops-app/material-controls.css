@@ -1,0 +1,185 @@
+/* Material 3 selection surfaces. Module tokens supply the portal palette. */
+@media screen {
+  :root {
+    --m3-control-ink: var(--module-ink, var(--ink, #2a1845));
+    --m3-control-surface: var(--module-raised, var(--sf, var(--surface, #fff)));
+    --m3-control-outline: color-mix(in srgb, var(--m3-control-ink) 53%, var(--m3-control-surface));
+    --m3-control-selected: color-mix(in srgb, var(--m3-control-ink) 13%, var(--m3-control-surface));
+    --m3-control-focus: var(--module-accent, var(--ac, #61388d));
+    --m3-drop-accent: var(--module-pink, #b42579);
+  }
+
+  :root :is(select.m3-select, select[data-m3-combo], .m3-selects select, .m3-autocomplete, .m3-combo-input):not([hidden]) {
+    box-sizing: border-box;
+    min-block-size: 48px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding: 7px 12px;
+    border: 1px solid var(--m3-control-outline);
+    border-radius: 8px;
+    color: var(--m3-control-ink);
+    background: var(--m3-control-surface);
+  }
+
+  :root :is(select.m3-select, select[data-m3-combo], .m3-selects select):not([hidden]) {
+    padding-inline-end: 24px;
+  }
+  :root :is(select.m3-select, select[data-m3-combo], .m3-selects select) option {
+    color: var(--m3-control-ink);
+    background: var(--m3-control-surface);
+  }
+
+  :root :is(select.m3-select, select[data-m3-combo], .m3-selects select, .m3-autocomplete, .m3-combo-input):focus-visible {
+    outline: 2px solid var(--m3-control-focus);
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+
+  :is(select.m3-select, select[data-m3-combo], .m3-selects select, .m3-combo-input):disabled {
+    opacity: .6;
+    cursor: default;
+  }
+
+  :is(.m3-combo, .m3-combo-field) {
+    position: relative;
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  :root .m3-combo-input:not([hidden]) {
+    width: 100%;
+    padding-inline-end: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font: inherit;
+  }
+
+  .m3-combo-caret {
+    position: absolute;
+    inset-inline-end: 16px;
+    top: 50%;
+    color: var(--m3-control-ink);
+    width: 8px;
+    height: 8px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
+  }
+  .m3-combo-input[aria-expanded="true"] + .m3-combo-caret { transform: translateY(-30%) rotate(225deg); }
+  :is(.tb, #outlet-filters) > .m3-combo,
+  #filters > .m3-combo { flex: 0 1 13rem; width: min(13rem, 100%); }
+
+  .m3-combo-popup {
+    box-sizing: border-box;
+    display: block;
+    margin: 4px 0;
+    padding: 4px;
+    border: 1px solid var(--m3-control-outline);
+    border-radius: 8px;
+    background: var(--m3-control-surface);
+    color: var(--m3-control-ink);
+    box-shadow: 0 8px 24px #23143640;
+    font-size: .875rem;
+  }
+
+  :is(select[data-m3-combo], .m3-combo-popup, [data-m3-drop-message])[hidden] { display: none !important; }
+  .m3-combo-popup[popover] {
+    position: fixed;
+    inset: auto;
+    top: anchor(bottom);
+    left: anchor(left);
+    width: anchor-size(width);
+    position-try-fallbacks: flip-block;
+  }
+
+  .m3-combo-popup [role="listbox"] {
+    position: relative;
+    display: block;
+    max-block-size: min(15rem, 38dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .m3-combo-popup [role="option"] {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-block-size: 44px;
+    padding: 6px 10px;
+    border-radius: 5px;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .m3-combo-popup [role="option"]:is(:hover, [data-active]) { background: var(--m3-control-selected); }
+  .m3-combo-popup [aria-selected="true"]::after { content: "✓" / ""; margin-inline-start: auto; }
+  .m3-combo-empty:not(:empty) { display: block; padding: 8px 10px; }
+
+  :root .m3-segments {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 0;
+    max-width: 100%;
+    background: transparent;
+  }
+
+  :root .m3-segments button {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 6px clamp(6px, 2vw, 12px);
+    border: 1px solid var(--m3-control-outline);
+    border-radius: 6px;
+    background: var(--m3-control-surface);
+    color: var(--m3-control-ink);
+    box-shadow: none;
+    white-space: normal;
+  }
+  :root .m3-segments button:first-child { border-start-start-radius: 24px; border-end-start-radius: 24px; }
+  :root .m3-segments button:last-child { border-start-end-radius: 24px; border-end-end-radius: 24px; }
+  :root button.m3-toggle { min-height: 44px; border-radius: 24px; }
+  :root :is(.m3-segments button, button.m3-toggle)[aria-pressed="true"] {
+    background: var(--m3-control-selected);
+    color: var(--m3-control-ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  :root :is(.m3-segments button, button.m3-toggle, [data-m3-multi] summary):focus-visible {
+    outline: 2px solid var(--m3-control-focus);
+    outline-offset: -3px;
+  }
+
+  [data-m3-multi] :is(summary, [role="group"] label) { min-height: 44px; align-items: center; }
+  [data-m3-multi] [role="group"] { max-inline-size: min(16rem, 85vw); overscroll-behavior: contain; }
+  [data-m3-multi] input { accent-color: var(--m3-control-focus); }
+
+  [data-m3-drop] {
+    box-sizing: border-box;
+    display: grid;
+    align-content: center;
+    justify-items: start;
+    gap: 7px;
+    min-inline-size: 0;
+    padding: 10px 12px;
+    border: 2px dashed var(--m3-control-outline);
+    border-radius: 12px;
+    background: var(--m3-control-surface);
+    transition: border-color .15s, background-color .15s, box-shadow .15s;
+  }
+  [data-m3-drop] :is(input[type="file"], button) { min-width: 0; max-width: 100%; }
+  [data-m3-drop][data-m3-dragging] {
+    border-style: solid;
+    border-color: var(--m3-drop-accent);
+    background: color-mix(in srgb, var(--m3-drop-accent) 12%, var(--m3-control-surface));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--m3-drop-accent) 30%, transparent),
+                0 0 24px color-mix(in srgb, var(--m3-drop-accent) 38%, transparent);
+  }
+  [data-m3-drop][data-m3-dragging] [data-m3-drop-idle] { display: none; }
+  [data-m3-drop-message], [data-m3-drop-error]:not(:empty) { font-weight: 700; }
+  [data-m3-drop-error]:empty { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-m3-drop] { transition: none; }
+  }
+}

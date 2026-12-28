@@ -680,6 +680,8 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
       assert.equal(response.status, 200, module.id);
       const page = await response.text();
       assert.match(page, /\/bridge\.js/);
+      assert.match(page, /href="\/material-controls\.css"/);
+      if (module.id !== 'infrastruktur') assert.match(page, /src="\/material-controls\.js"/);
       if (module.id === 'aset') {
         assert.match(page, /const API_URL='\/api\/assets'/);
         assert.match(page, /const TOKEN=''/);
@@ -713,6 +715,11 @@ test('Summary Board, modul portal, dan pencatatan aktivitas', async t => {
     await window.opsEvent!('label_print');
     assert.match(tracked, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.match(await (await get('/ui/xlsx.js')).text(), /xlsx\.js/);
+    for (const asset of ['material-controls.css', 'material-controls.js']) {
+      const response = await fetch(base + '/' + asset);
+      assert.equal(response.status, 200, asset);
+      assert.match(await response.text(), /data-m3-drop/);
+    }
     assert.equal((await get('/modul/outlet/assets/logo.png')).status, 200);
     assert.equal((await get('/.env')).status, 404);
     assert.equal((await get('/Outlet/Phone_Numbers.csv')).status, 404);

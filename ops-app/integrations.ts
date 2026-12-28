@@ -18,6 +18,7 @@ export async function legacyPage(root: string, id: string, sqlite = false) {
   html = html.replace(/<html\b([^>]*)>/i, (_, attributes: string) =>
     `<html${attributes.replace(/\s+lang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '')} lang="${id==='shift'?'id':'en'}" data-module="${id}">`);
   html = html.replace(/<link\b[^>]*\brel\s*=\s*["'](?:shortcut )?icon["'][^>]*>/gi, '');
+  html = html.replace(/((?:href|src)=")(?:\.\.\/)?ops-app\/(material-controls\.(?:css|js))"/g, '$1/$2"');
   replace(/<head(?:\s[^>]*)?>/i, '<head><script src="/bridge.js"></script>' +
     (localized ? '<script type="module" src="/module-language.js"></script>' : ''));
   replace('</head>', '<link rel="icon" type="image/png" sizes="64x64" href="/static/favicon.png?v=2">' +

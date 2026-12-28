@@ -114,6 +114,8 @@ table.sum td.b{font-weight:700;color:var(--ink);font-size:13px}
   #sheet{box-shadow:none;width:210mm;min-height:297mm;padding:12mm 14mm;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
 </style>
+<link rel="stylesheet" href="ops-app/material-controls.css">
+<script src="ops-app/material-controls.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -124,7 +126,7 @@ table.sum td.b{font-weight:700;color:var(--ink);font-size:13px}
   <p class="sub">Rotasi tiap orang: 2 Pagi, 2 Malam, 2 Libur. Siklus berlanjut lintas bulan.</p>
 
   <div class="row">
-    <div><label for="bulan">Bulan</label><select id="bulan"></select></div>
+    <div><label for="bulan">Bulan</label><select class="m3-select" id="bulan"></select></div>
     <div><label for="tahun">Tahun</label><input type="number" id="tahun" min="2020" max="2100"></div>
   </div>
   <div class="btns">
@@ -157,8 +159,13 @@ table.sum td.b{font-weight:700;color:var(--ink);font-size:13px}
   <label for="alamat">Alamat footer</label>
   <textarea id="alamat" style="min-height:64px">Rumah Orins - Jl. Qadr Raya No. 9, Kelurahan Kelapa Dua, Kecamatan Kelapa Dua,
 Kab. Tangerang, Banten 15810 | Telepon (+62) 811 1198 001</textarea>
-  <label for="logoFile">Logo (opsional, PNG/SVG)</label>
-  <input type="file" id="logoFile" accept="image/*">
+  <div data-m3-drop>
+    <label for="logoFile">Logo (opsional, PNG/SVG)</label>
+    <span data-m3-drop-idle>Seret file logo ke sini</span>
+    <span data-m3-drop-message role="status" hidden>Lepas file di sini</span>
+    <input type="file" id="logoFile" accept="image/*">
+    <span data-m3-drop-error role="status"></span>
+  </div>
 
   <div class="btns" style="margin-top:18px">
     <button class="ghost" id="loadShared" type="button" hidden>Muat jadwal portal</button>

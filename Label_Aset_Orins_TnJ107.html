@@ -118,6 +118,8 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(91
 @media screen and (max-width:480px){.side{padding-inline:14px}.row2{grid-template-columns:repeat(2,minmax(0,1fr))}.row3,.types{grid-template-columns:repeat(3,minmax(0,1fr))}.side input,.side select{min-width:0}.item .acts{flex-wrap:wrap}}
 </style>
 <style id="pagecss">@page{size:210mm 297mm;margin:0}</style>
+<link rel="stylesheet" href="ops-app/material-controls.css">
+<script src="ops-app/material-controls.js" defer></script>
 </head>
 <body>
 <div class="app">
@@ -131,8 +133,8 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(91
 
     <h2>2 · Data aset</h2>
     <label class="f"><span>Pilih cepat outlet</span>
-      <select id="outlet"></select></label>
-    <label class="f"><span>Nama entitas</span><input id="fCo" list="labelCompanyMaster" placeholder="PT / CV ..."><datalist id="labelCompanyMaster" data-outlet-list="company"></datalist></label>
+      <select id="outlet" data-m3-combo="Pilih cepat outlet"></select></label>
+    <label class="f"><span>Nama entitas</span><input class="m3-autocomplete" id="fCo" list="labelCompanyMaster" placeholder="PT / CV ..."><datalist id="labelCompanyMaster" data-outlet-list="company"></datalist></label>
     <div class="row2">
       <label class="f"><span>Kode aset</span><input id="fCode" placeholder="MPO-000"></label>
       <label class="f"><span>Lokasi</span><input id="fLoc" placeholder="Nama lokasi"></label>
@@ -171,7 +173,7 @@ input:focus,select:focus{border-color:var(--purple);box-shadow:0 0 0 3px rgba(91
 
     <h2>5 · Pengaturan cetak</h2>
     <label class="f"><span>Ukuran kertas di dialog cetak</span>
-      <select id="paper"><option value="a4">A4 (210 × 297 mm), sheet label diumpan di tengah tray</option><option value="sheet">Custom 16,5 × 21 cm (sheet label)</option></select></label>
+      <select class="m3-select" id="paper"><option value="a4">A4 (210 × 297 mm), sheet label diumpan di tengah tray</option><option value="sheet">Custom 16,5 × 21 cm (sheet label)</option></select></label>
     <details class="cal" id="cal">
       <summary>Fine-tune posisi <span id="calsum"></span></summary>
       <div class="row2" style="margin-top:10px">
@@ -336,7 +338,7 @@ $('pRow').onchange=$('pCol').onchange=onPos;
 /* ----- form ----- */
 function buildTypes(){
   var h=$('types');h.innerHTML='';
-  TYPES.forEach(function(t){var b=el('button','',t.name);b.type='button';if(t.id===state.type)b.className='on';
+  TYPES.forEach(function(t){var b=el('button','',t.name);b.type='button';b.setAttribute('aria-pressed',String(t.id===state.type));if(t.id===state.type)b.className='on';
     b.onclick=function(){
       if(state.type===t.id)return;
       state.type=t.id;$('fJenis').value='';buildTypes();applyPh();
@@ -357,7 +359,7 @@ function buildOutlets(){var s=$('outlet'),selected=s.value||$('fCode').value;
 }
 function applyOutlet(code){
   var o=outletChoices.find(function(x){return x.code===code});if(!o)return;
-  $('outlet').value=o.code;$('fCo').value=o.co;$('fCode').value=o.code;$('fLoc').value=o.loc;
+  $('outlet').value=o.code;window.orinsMaterial?.sync($('outlet'));$('fCo').value=o.co;$('fCode').value=o.code;$('fLoc').value=o.loc;
 }
 async function refreshLabelOutlets(){
   if(!window.opsOutletMaster)return;
@@ -377,11 +379,11 @@ function readForm(){return{type:state.type,jenis:$('fJenis').value.trim(),co:$('
   brand:$('fBrand').value.trim(),model:$('fModel').value.trim(),spec:$('fSpec').value.trim(),sn:$('fSn').value.trim(),buy:$('fBuy').value,dist:$('fDist').value,
   qty:Math.max(1,Math.min(60,parseInt($('fQty').value,10)||1))}}
 function fillForm(it){state.type=it.type;buildTypes();$('fJenis').value=it.jenis||'';applyPh();$('fCo').value=it.co||'';$('fCode').value=it.code||'';$('fLoc').value=it.loc||'';
-  $('fBrand').value=it.brand||'';$('fModel').value=it.model||'';$('fSpec').value=it.spec||'';$('fSn').value=it.sn||'';$('fBuy').value=it.buy||'';$('fDist').value=it.dist||'';$('fQty').value=it.qty||1;$('outlet').value='';if(window.opsOutletMaster)applyOutlet(it.code||'')}
+  $('fBrand').value=it.brand||'';$('fModel').value=it.model||'';$('fSpec').value=it.spec||'';$('fSn').value=it.sn||'';$('fBuy').value=it.buy||'';$('fDist').value=it.dist||'';$('fQty').value=it.qty||1;$('outlet').value='';if(window.opsOutletMaster)applyOutlet(it.code||'');window.orinsMaterial?.sync($('outlet'))}
 function clearForm(keepOutlet){
   ['fJenis','fSpec','fSn','fBuy','fDist','fBrand','fModel'].forEach(function(i){$(i).value=''});$('fQty').value=1;
   applyPh();
-  if(!keepOutlet){['fCo','fCode','fLoc'].forEach(function(i){$(i).value=''});$('outlet').value=''}
+  if(!keepOutlet){['fCo','fCode','fLoc'].forEach(function(i){$(i).value=''});$('outlet').value='';window.orinsMaterial?.sync($('outlet'))}
   state.editing=-1;$('add').textContent='Tambah ke daftar';renderList()}
 $('add').onclick=function(){
   var it=readForm();

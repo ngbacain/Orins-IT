@@ -34,7 +34,9 @@ while ($l.IsListening) {
   $p = [uri]::UnescapeDataString($c.Request.Url.AbsolutePath.TrimStart('/'))
   if ($p -eq "") { $p = if (Test-Path (Join-Path $root "index.html")) { "index.html" } else { (Get-ChildItem $root -Filter *.html | Select-Object -First 1).Name } }
   $f = Join-Path $root $p
-  if ((Test-Path $f -PathType Leaf) -and ((Resolve-Path $f).Path.StartsWith($root))) {
+  $materialAsset = $p -in @("ops-app/material-controls.css", "ops-app/material-controls.js")
+  if ($materialAsset) { $f = Join-Path (Split-Path $root -Parent) $p }
+  if ((Test-Path -LiteralPath $f -PathType Leaf) -and ($materialAsset -or ((Resolve-Path -LiteralPath $f).Path.StartsWith($root)))) {
     $b = [IO.File]::ReadAllBytes($f)
     $e = [IO.Path]::GetExtension($f).ToLower()
     $c.Response.ContentType = if ($mime[$e]) { $mime[$e] } else { "application/octet-stream" }

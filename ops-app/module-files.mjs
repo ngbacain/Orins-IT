@@ -12,7 +12,9 @@ export const moduleFiles = Object.freeze({
 });
 
 export const collectorFile = 'ops-app/collector/server.py';
-export const deploymentFiles = Object.freeze([...Object.values(moduleFiles), collectorFile]);
+export const deploymentFiles = Object.freeze([
+  ...Object.values(moduleFiles), collectorFile, 'ops-app/material-controls.css', 'ops-app/material-controls.js',
+]);
 
 export function assertModuleFiles(root) {
   const missing=deploymentFiles.filter(path=>{

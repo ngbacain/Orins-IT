@@ -210,6 +210,8 @@ footer{padding-bottom:max(130px,calc(var(--outlet-controls-height,0px) + var(--o
 .bill-number div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-top:8px;font-size:13px}
 @media(max-width:520px){.billhead,.export-period{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}.billhead span{grid-column:1/-1}.billhead select,.export-period select{width:100%;padding:6px}.bill-number strong{float:none;display:block}.bill-download .btn{flex:auto;padding-inline:8px}}
 </style>
+<link rel="stylesheet" href="../ops-app/material-controls.css">
+<script src="../ops-app/material-controls.js" defer></script>
 </head>
 <body>
 <div class="blobs"><i></i><i></i><i></i></div>
@@ -224,7 +226,7 @@ footer{padding-bottom:max(130px,calc(var(--outlet-controls-height,0px) + var(--o
   <div class="fp" id="outlet-filters">
     <button class="chip on" data-s="">All</button><button class="chip" data-s="Aktif">Active</button><button class="chip" data-s="Upcoming">Upcoming</button><button class="chip" data-s="Non Aktif">Inactive</button><span class="sep"></span>
     <button class="chip on" data-o="">Any hours</button><button class="chip" data-o="buka">● Open</button><button class="chip" data-o="tutup">● Closed</button>
-    <select id="city" aria-label="Filter by city"><option value="">All cities</option></select><select id="sasel" aria-label="Filter by area supervisor"><option value="">All SA</option></select>
+    <select id="city" data-m3-combo="Filter by city" aria-label="Filter by city"><option value="">All cities</option></select><select id="sasel" class="m3-select" aria-label="Filter by area supervisor"><option value="">All SA</option></select>
   </div>
 </div>
 
@@ -247,7 +249,7 @@ footer{padding-bottom:max(130px,calc(var(--outlet-controls-height,0px) + var(--o
   <div class="directory-head" id="directory">
     <h2 id="directory-title">All Outlets</h2>
     <div class="directory-actions">
-      <div class="seg" role="group" aria-label="Outlet view"><button type="button" data-view="cards" aria-pressed="true" class="on">Cards</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
+      <div class="seg m3-segments" role="group" aria-label="Outlet view"><button type="button" data-view="cards" aria-pressed="true" class="on">Cards</button><button type="button" data-view="list" aria-pressed="false">List</button></div>
 
       <button type="button" class="btn ghost" id="bulkOutlet" hidden>Bulk update</button>
       <button type="button" class="btn ghost" id="exportCsv">Export CSV</button>
@@ -269,13 +271,18 @@ footer{padding-bottom:max(130px,calc(var(--outlet-controls-height,0px) + var(--o
   <h2 id="bulk-title">Bulk update outlets</h2>
   <p>Download the template, fill the fields to update, then upload it. Leave cells blank to keep existing values. Use CLEAR to empty a field.</p>
   <button type="button" class="btn ghost" id="bulkTemplate">Download Excel template</button>
-  <label>Completed template <input id="bulkFile" type="file" accept=".xlsx"></label>
+  <div data-m3-drop>
+    <span data-m3-drop-idle>Drop the completed Excel template here</span>
+    <span data-m3-drop-message role="status" hidden>Lepas file di sini</span>
+    <label>Completed template <input id="bulkFile" type="file" accept=".xlsx"></label>
+    <span data-m3-drop-error role="status"></span>
+  </div>
   <p id="bulkStatus" role="status"></p>
   <div class="directory-actions"><button type="button" class="btn" id="bulkApply" disabled>Apply updates</button><button type="button" class="btn ghost" id="bulkClose">Close</button></div>
 </dialog>
 <div id="modal">
   <div class="outlet-shell">
-    <div class="glass box" id="box" data-lenis-prevent></div>
+    <div class="glass box m3-selects" id="box" data-lenis-prevent></div>
     <div class="outlet-float" role="group" aria-label="Browse outlets" hidden>
       <button type="button" data-outlet-step="-1" aria-label="Previous outlet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
       <button type="button" data-outlet-step="1" aria-label="Next outlet"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
@@ -735,7 +742,7 @@ function _detail(k,page="Overview",direction=0){const o=DATA.find(x=>x.kode===k)
   <h2 style="margin:10px 0 6px;color:var(--v)">${esc(o.name)}</h2>${pill(o,n).replace('class="open','class="open big')}</div>
   <div class="oviews">${viewLabels.map((key,i)=>`<button data-view="${key}" aria-pressed="${i===0}">${key}</button>`).join("")}</div>
   <section data-page="Overview"><div id="snapshot" data-live>Loading overview…</div>
-  <div class="note" style="margin:12px 0 0" ${canEditOutlet?"":"hidden"}>Change status</div><div class="seg" id="seg" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
+  <div class="note" style="margin:12px 0 0" ${canEditOutlet?"":"hidden"}>Change status</div><div class="seg m3-segments" id="seg" role="group" aria-label="Change status" style="margin-top:6px">${["Aktif","Non Aktif","Upcoming"].map(x=>`<button type="button" class="${x===status?"on":""}" aria-pressed="${x===status}" data-s="${x}">${stl[x]}</button>`).join("")}</div>
   <dl class="kv">${row("Opening date",o.open?`${fmtD(o.open)} (${rel(days(o.open))})`:(o.status==="Upcoming"?"Not set":""))}${row("Location",o.geo?`<a href="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}" target="_blank" rel="noopener">${esc(o.geo)} ↗</a>`:"")}${row("Address",esc([o.alamat,o.kel,o.kec,o.kota,o.prov,o.pos].filter(Boolean).join(", ")))}${row("Phone",o.telp?`<a href="https://wa.me/${o.telp.replace(/^0/,"62")}" target="_blank" rel="noopener">${esc(o.telp)}</a>`:"")}${row("Email",esc(o.email))}${row("Company (CV)",esc(o.cv))}
   ${row("Weekday",o.jam?jamTxt(o.jam.wd):"")}${row("Weekend",o.jam?jamTxt(o.jam.we):"")}${row("SA (Area Supervisor)",esc(o.sa)||NA)}${row("SO (Outlet Supervisor)",o.spv.map(x=>`${esc(x.name)}${x.hp?" · "+wa(x.hp):""}`).join("<br>")||NA)}</dl>
   ${o.geo?`<iframe class="map" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps?q=${o.geo.replace(/\s/g,"")}&z=16&output=embed"></iframe>`:""}
@@ -1100,6 +1107,7 @@ $("#bulkApply").onclick=async event=>{
 $("#clearOutletFilter").onclick=()=>{
   linkedOutlet="";filt={q:"",s:"",c:"",a:"",o:""};
   $("#q").value=$("#city").value=$("#sasel").value="";
+  window.orinsMaterial?.sync($("#city"));
   $$("#outlet-filters .chip").forEach(button=>button.classList.toggle("on",!(button.dataset.s??button.dataset.o)));
   applyOutletFilters();
 };

@@ -132,7 +132,7 @@ async function loadDepartments(){
   for(const user of users){
     const row=rows.insertRow(),button=document.createElement('button');
     button.type='button';button.textContent=userLabel(user);
-    button.onclick=()=>{departmentUser.value=user.id;showAssignment();departmentTarget.focus();};
+    button.onclick=()=>{departmentUser.value=user.id;window.orinsMaterial?.sync(departmentUser);showAssignment();departmentTarget.focus();};
     row.insertCell().append(button);
     row.insertCell().textContent=user.assetDepartments.join(', ')||'Unassigned';
     row.insertCell().textContent=names.get(user.departmentId)||(user.assetDepartments.length?'Uses Asset Inventory':'Unassigned');

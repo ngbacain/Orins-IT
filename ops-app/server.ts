@@ -77,6 +77,8 @@ const animation = stripTypeScriptTypes(readFileSync(join(app, 'animation.ts'), '
 const moduleLanguage = stripTypeScriptTypes(readFileSync(join(app, 'module-language.ts'), 'utf8'));
 const moduleAppearance = stripTypeScriptTypes(readFileSync(join(app, 'module-appearance.ts'), 'utf8'));
 const moduleTheme = readFileSync(join(app, 'module-theme.css'), 'utf8');
+const materialControls = readFileSync(join(app, 'material-controls.js'), 'utf8');
+const materialTheme = readFileSync(join(app, 'material-controls.css'), 'utf8');
 const model = stripTypeScriptTypes(readFileSync(join(app, 'model.ts'), 'utf8'));
 const directory = phoneDirectory(root).catch(() => null);
 const assetsUrl = process.env.OPS_ASSETS_URL;
@@ -495,7 +497,7 @@ const uiAssets = new Map([
 
 const guest:Actor & {guest:true}={id:0,username:'guest',name:'Sign in',role:'guest',admin:false,canViewBoard:false,guest:true,
   permissions:{outlet:'view',telekomunikasi:'view'}};
-const publicPaths=new Set(['/', '/client.js','/animation.js','/model.js','/bridge.js','/module-language.js','/module-theme.css',
+const publicPaths=new Set(['/', '/client.js','/animation.js','/model.js','/bridge.js','/module-language.js','/module-theme.css','/material-controls.js','/material-controls.css',
   '/static/favicon.png','/modul/outlet/','/modul/outlet/logo.png','/modul/outlet/assets/logo.png','/modul/telekomunikasi/',
   '/api/outlet-records','/api/outlet-assets','/api/outlet-master']);
 const host = portalHost(process.env.OPS_HOST);
@@ -575,6 +577,8 @@ export const server = createServer(async (req, res) => {
       if (path === '/animation.js') return respond(res, 200, animation, jsType);
       if (path === '/module-language.js') return respond(res, 200, moduleLanguage, jsType);
       if (path === '/module-theme.css') return respond(res, 200, moduleTheme, staticTypes['.css']);
+      if (path === '/material-controls.css') return respond(res, 200, materialTheme, staticTypes['.css']);
+      if (path === '/material-controls.js') return respond(res, 200, materialControls, jsType);
       const uiAsset = uiAssets.get(path);
       if (uiAsset) return respond(res, 200, await readFile(join(app, 'node_modules', uiAsset)), staticTypes[extname(path)]);
       if (path === '/model.js') return respond(res, 200, model, jsType);

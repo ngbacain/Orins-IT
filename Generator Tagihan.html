@@ -214,7 +214,10 @@ label.f .billing-combo-field input{padding-inline-end:46px}
 .billing-popup :is([role="option"],[role="menuitem"]):hover,.billing-popup [data-active],.billing-popup [role="menuitem"]:focus-visible{background:var(--billing-selected)}
 .billing-popup [aria-selected="true"]::after{content:"✓" / "";margin-inline-start:auto}
 .billing-popup [role="status"]:not(:empty){padding:8px 10px;color:var(--muted)}
-</style></head>
+</style>
+<link rel="stylesheet" href="ops-app/material-controls.css">
+<script src="ops-app/material-controls.js" defer></script>
+</head>
 <body>
 <div class="wrap">
   <header class="top">
@@ -297,8 +300,13 @@ label.f .billing-combo-field input{padding-inline-end:46px}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <input id="lkSearch" placeholder="Cari nomor / nama unit…" style="flex:1;min-width:180px;padding:6px 9px;border:1px solid var(--line2);border-radius:7px;background:var(--surface)">
       <button class="btn sm primary" id="lkPublish" type="button">Use in Monthly Billing</button><button class="btn sm" id="lkDownload">Unduh .xlsx</button>
-      <button class="btn sm" id="lkReplace">Ganti dari file…</button>
+    </div>
+    <div data-m3-drop data-m3-drop-error="Pilih satu file XLSX, XLS, atau CSV.">
+      <span data-m3-drop-idle>Seret file lookup ke sini</span>
+      <span data-m3-drop-message role="status" hidden>Lepas file di sini</span>
+      <button class="btn sm" id="lkReplace" type="button">Ganti dari file…</button>
       <input type="file" id="lkFile" accept=".xlsx,.xls,.csv" hidden="">
+      <span data-m3-drop-error role="status"></span>
     </div>
     <form id="lkForm" class="lk-form">
       <input id="lkNewNo" type="tel" placeholder="No. telepon" aria-label="No. telepon" required>
@@ -2046,6 +2054,7 @@ function initFileDrop(){
   });
   document.addEventListener('drop',event=>{
     setActive(false);
+    if(event.target.closest?.('[data-m3-drop]'))return;
     const files=event.dataTransfer?.files;
     if(!files?.length)return;
     event.preventDefault();
@@ -2056,6 +2065,14 @@ function initFileDrop(){
 }
 function init() {
   initOutletSync();
+  document.querySelectorAll('.sigbox input[type="file"]').forEach(picker=>{
+    const zone=document.createElement('div');
+    zone.setAttribute('data-m3-drop','');
+    zone.dataset.m3DropError='Pilih satu file PNG atau JPG.';
+    zone.innerHTML='<span data-m3-drop-idle>Seret gambar ke sini</span><span data-m3-drop-message role="status" hidden>Lepas file di sini</span><span data-m3-drop-error role="status"></span>';
+    picker.before(zone);
+    zone.insertBefore(picker,zone.lastElementChild);
+  });
   $('#lkPublish').onclick=async function(){
     if(!confirm('Use this unit lookup for Monthly Billing across the portal?'))return;
     this.disabled=true;
